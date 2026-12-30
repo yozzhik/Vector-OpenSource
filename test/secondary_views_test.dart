@@ -644,10 +644,10 @@ void main() {
     );
     await t.tap(find.text('Список'));
     await t.pumpAndSettle();
-    expect(
-      find.text('${shortCalendarDate(today, today)} · Не указано · Монтаж'),
-      findsWidgets,
-    );
+    expect(find.byKey(ValueKey('calendar-agenda-day:$today')), findsOneWidget);
+    expect(find.text(shortCalendarDate(today, today)), findsWidgets);
+    expect(find.text('Монтаж'), findsWidgets);
+    expect(find.textContaining('Не указано'), findsWidgets);
     expect(find.textContaining(today), findsNothing);
     await t.tap(find.text('Месяц'));
     await t.pumpAndSettle();
