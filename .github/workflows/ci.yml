@@ -31,17 +31,20 @@ jobs:
       - name: Configure pinned Flutter SDK
         run: |
           $ErrorActionPreference = 'Stop'
-          $sdk = Join-Path $env:RUNNER_TEMP 'flutter-sdk'
-          git init $sdk
-          if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
-          git -C $sdk fetch --depth 1 https://github.com/flutter/flutter.git refs/tags/3.50.2
-          if ($LASTEXITCODE -ne 0) { throw 'SDK fetch failed' }
-          git -C $sdk checkout --detach FETCH_HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'SDK checkout failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'flutter_windows_3.50.2-stable.zip'
+          & curl.exe --fail --location --silent --show-error --retry 2 --output $archive 'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.2-stable.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'SDK download failed' }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '66e36808bef44e7eea605e13cb18e809ff6529d4fbda8bb330a0a1e6603775e8') { throw 'SDK archive digest mismatch' }
+          $sdkRoot = Join-Path $env:RUNNER_TEMP 'flutter-sdk'
+          New-Item -ItemType Directory -Path $sdkRoot | Out-Null
+          & tar.exe -xf $archive -C $sdkRoot
+          if ($LASTEXITCODE -ne 0) { throw 'SDK archive extraction failed' }
+          $sdk = Join-Path $sdkRoot 'flutter'
           if ((git -C $sdk rev-parse HEAD).Trim() -ne '7ba05ddf9b7af365a5d690bd7c42718d74a17a75') { throw 'SDK revision mismatch' }
           Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $sdk 'bin') -Encoding utf8
-          & (Join-Path $sdk 'bin\flutter.bat') --version
-          if ($LASTEXITCODE -ne 0) { throw 'Flutter initialization failed' }
+          $version = & (Join-Path $sdk 'bin\flutter.bat') --version --machine | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $version.frameworkVersion -ne '3.50.2') { throw 'SDK version mismatch' }
+          Write-Host "Flutter $($version.frameworkVersion) Dart $($version.dartSdkVersion)"
           & (Join-Path $sdk 'bin\flutter.bat') precache --windows
           if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows precache failed' }
       - name: Restore dependencies
