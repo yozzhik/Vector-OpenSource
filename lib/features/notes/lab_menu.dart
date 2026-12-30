@@ -127,6 +127,7 @@ extension _LabMenu on _ProjectNotesState {
     final spec = _labMenuItems(kind, item, header: header);
     return Builder(
       builder: (buttonContext) => PopupMenuButton<String>(
+        enabled: _canOrganize(item),
         tooltip: header ? 'Ещё' : 'Действия',
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 165),
@@ -185,6 +186,7 @@ extension _LabMenu on _ProjectNotesState {
     String kind = 'root',
     JsonObject? item,
   }) async {
+    if (!_canOrganize(item)) return;
     final items = kind == 'root'
         ? const [
             _LabMenuItem('new-note', 'Новая заметка'),
@@ -205,7 +207,7 @@ extension _LabMenu on _ProjectNotesState {
     Offset pos, {
     bool header = false,
   }) async {
-    if (!mounted) return;
+    if (!mounted || !_canOrganize(item)) return;
     switch (action) {
       case 'new':
         if (item != null) _startNewFolder(item['id'] as String);
@@ -322,7 +324,6 @@ extension _LabMenu on _ProjectNotesState {
     final p = parent != null && folders.any((f) => f['id'] == parent)
         ? parent
         : null;
-    _ensureManualOrders(_fallbackEntries(p));
     var up = p;
     final seen = <String>{};
     while (up != null && seen.add(up)) {
@@ -339,11 +340,24 @@ extension _LabMenu on _ProjectNotesState {
       renameCtrl.text = '';
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !creatingFolder || !_treeScroll.hasClients) return;
+      // The inline field can be far beyond the current lazy viewport.
+      final i = rows.indexWhere((r) => r.kind == 'new');
+      if (i < 0) return;
+      final position = _treeScroll.position;
+      final y = 4 + i * _labRowHeight;
+      if (y < position.pixels ||
+          y + _labRowHeight > position.pixels + position.viewportDimension) {
+        position.jumpTo(
+          (y - position.viewportDimension / 2).clamp(
+            0,
+            position.maxScrollExtent,
+          ),
+        );
+      }
       renameFocus.requestFocus();
-      renameCtrl.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: renameCtrl.text.length,
+      renameCtrl.selection = TextSelection.collapsed(
+        offset: renameCtrl.text.length,
       );
     });
   }
@@ -384,7 +398,7 @@ extension _LabMenu on _ProjectNotesState {
 
   Future<void> _finishRename({bool cancel = false}) async {
     if (savingRename) return;
-    if (cancel) {
+    if (cancel || !_canWriteProject) {
       _refresh(() {
         renamingKey = null;
         creatingFolder = false;
@@ -401,10 +415,24 @@ extension _LabMenu on _ProjectNotesState {
         });
         return;
       }
-      final parent =
-          creatingIn != null && folders.any((f) => f['id'] == creatingIn)
-          ? creatingIn
-          : null;
+      final parent = creatingIn;
+      if (parent != null &&
+          !folders.any((f) => f['id'] == parent && _canOrganize(f))) {
+        _refresh(() {
+          creatingFolder = false;
+          creatingIn = null;
+        });
+        _notify('Папка больше недоступна.');
+        return;
+      }
+      final siblings = _fallbackEntries(parent);
+      final before = {
+        for (final e in siblings)
+          e.item: (
+            had: e.item.containsKey('labOrder'),
+            value: e.item['labOrder'],
+          ),
+      };
       final folderItem = <String, dynamic>{
         'id': newEntityId('lf'),
         'name': name,
@@ -419,13 +447,26 @@ extension _LabMenu on _ProjectNotesState {
         creatingIn = null;
       });
       final ok = await widget.commit(
-        () => folders.add(folderItem),
-        () => folders.remove(folderItem),
+        () {
+          _ensureManualOrders(siblings);
+          folderItem['labOrder'] = _orderAfter(siblings);
+          folders.add(folderItem);
+        },
+        () {
+          folders.remove(folderItem);
+          for (final e in before.entries) {
+            if (e.value.had) {
+              e.key['labOrder'] = e.value.value;
+            } else {
+              e.key.remove('labOrder');
+            }
+          }
+        },
       );
       savingRename = false;
       if (!mounted) return;
       if (ok) {
-        _refresh(() => folder = parent);
+        _refresh(() => folder = folderItem['id']);
       } else {
         renameFocus.unfocus();
       }
@@ -438,7 +479,7 @@ extension _LabMenu on _ProjectNotesState {
     final kind = key.substring(0, separator);
     final id = key.substring(separator + 1);
     final item = _findLabItem(kind, id);
-    if (item == null) {
+    if (item == null || !_canOrganize(item)) {
       _refresh(() => renamingKey = null);
       return;
     }

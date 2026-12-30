@@ -23,6 +23,7 @@ import '../projects/projects.dart';
 import 'note_preview.dart';
 import '../../shared/quote_menu.dart';
 import 'lab_graph.dart';
+import 'lab_layout.dart';
 import 'lab_files.dart';
 
 part 'lab_editor.dart';
@@ -31,6 +32,8 @@ part 'lab_outline.dart';
 part 'lab_backlinks.dart';
 part 'lab_split_preview.dart';
 part 'lab_tree.dart';
+part 'lab_library.dart';
+part 'lab_reader.dart';
 part 'lab_navigation.dart';
 part 'lab_search.dart';
 part 'lab_matches.dart';
@@ -40,7 +43,15 @@ part 'lab_tasks.dart';
 part 'lab_import.dart';
 
 const _labRowHeight = 28.0;
-const _labPaneWidth = 248.0;
+const _labPaneWidth = LabLayout.normal;
+
+/// One-shot handoff, scoped to the exact new note and original overview tab.
+class LabCapture {
+  LabCapture(this.note, this.back);
+  final JsonObject note;
+  final VoidCallback back;
+  bool delivered = false;
+}
 
 const _labStatusAuto = 'Автосохранение';
 
@@ -70,6 +81,9 @@ class ProjectNotes extends StatefulWidget {
     this.registerFlush,
     this.openEditors,
     this.projectHeader,
+    this.layout,
+    this.onLayoutChanged,
+    this.capture,
   });
   final WorkspaceStore? store;
   final Iterable<Object>? openEditors;
@@ -82,6 +96,9 @@ class ProjectNotes extends StatefulWidget {
   final LabSearchRequest? searchRequest;
   final ValueChanged<LabSearchRequest>? openSearch;
   final Widget? projectHeader;
+  final LabLayout? layout;
+  final VoidCallback? onLayoutChanged;
+  final LabCapture? capture;
   final JsonObject project;
   final List<JsonObject> projects;
   final List<JsonObject> tasks;
@@ -101,6 +118,50 @@ class _ProjectNotesState extends State<ProjectNotes>
   String? folder;
   int section = 0;
   bool _folded = false, _drawer = false, _narrow = false;
+  _LibraryView _library = _LibraryView.tree;
+  bool _focusMode = false;
+  String? _outlineSource;
+  JsonObject? _outlineNote;
+  List<NoteHeading> _readerSections = const [];
+  final _browseScroll = ScrollController();
+  List? _temporaryClosed;
+
+  void _rememberLayout() {
+    final layout = widget.layout;
+    if (layout == null ||
+        (layout.width == _panelWidth.value && layout.hidden == _folded)) {
+      return;
+    }
+    layout.width = _panelWidth.value;
+    layout.hidden = _folded;
+    widget.onLayoutChanged?.call();
+  }
+
+  void _receiveCapture() {
+    final request = widget.capture;
+    if (request == null ||
+        request.delivered ||
+        !identical(widget.current, request.note)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_visible ||
+          !identical(widget.capture, request) ||
+          request.delivered ||
+          editing ||
+          !identical(widget.current, request.note) ||
+          !_canEditNote(request.note)) {
+        return;
+      }
+      request.delivered = true;
+      _beginEdit(request.note, focusBody: true);
+      bodyCtrl.selection = TextSelection.collapsed(
+        offset: bodyCtrl.text.length,
+      );
+    });
+  }
+
   bool _reviewing = false;
   bool _backlinksOpen = false;
   bool get _pickingLocation => _outlineOpen || _backlinksOpen;
@@ -206,7 +267,11 @@ class _ProjectNotesState extends State<ProjectNotes>
       (widget.project['notes'] as List? ?? const []).cast<JsonObject>();
   List<JsonObject> get files =>
       (widget.project['attachments'] as List? ?? const []).cast<JsonObject>();
-  List get closed => (widget.project['labClosed'] ??= <dynamic>[]) as List;
+  List get closed => _canWriteProject
+      ? (widget.project['labClosed'] ??= <dynamic>[]) as List
+      : _temporaryClosed ??= List.of(
+          widget.project['labClosed'] as List? ?? const [],
+        );
   Color Function(VectorColor) get _color => context.appearance.color;
 
   void _refresh([VoidCallback? change]) {
@@ -217,6 +282,9 @@ class _ProjectNotesState extends State<ProjectNotes>
   @override
   void initState() {
     super.initState();
+    _folded = widget.layout?.hidden ?? false;
+    _panelWidth.value = widget.layout?.width ?? _labPaneWidth;
+    _receiveCapture();
     if (widget.reveal case final request?) _revealQuote(request);
     if (widget.backlink case final request?) _receiveBacklink(request);
     if (widget.searchRequest case final request?) _receiveMatch(request);
@@ -237,6 +305,7 @@ class _ProjectNotesState extends State<ProjectNotes>
   @override
   void didUpdateWidget(ProjectNotes oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.capture != oldWidget.capture) _receiveCapture();
     if (widget.backlink != null && widget.backlink != oldWidget.backlink) {
       _receiveBacklink(widget.backlink!);
     }
@@ -289,6 +358,7 @@ class _ProjectNotesState extends State<ProjectNotes>
     searchCtrl.removeListener(_searchChanged);
     _panelWidth.dispose();
     _treeScroll.dispose();
+    _browseScroll.dispose();
     _editScroll.dispose();
     _bodyScroll.dispose();
     _liveScroll.dispose();
@@ -498,7 +568,7 @@ class _ProjectNotesState extends State<ProjectNotes>
                 ? color(VectorColor.accent)
                 : color(VectorColor.text3),
           ),
-          onPressed: _togglePin,
+          onPressed: _canEditNote(note) ? _togglePin : null,
         ),
         const SizedBox(width: 2),
         Tooltip(
@@ -519,9 +589,8 @@ class _ProjectNotesState extends State<ProjectNotes>
     );
   }
 
-  Widget _noteView(JsonObject note, NoteLinks links) {
+  Widget _noteView(JsonObject note, NoteLinks links, Widget? related) {
     final color = _color;
-    final back = links.incoming(widget.project, note);
     final bindings = importedBindings(widget.project, note);
     final anchor = _readerAnchor(note);
     final body = NotePreview(
@@ -565,59 +634,7 @@ class _ProjectNotesState extends State<ProjectNotes>
           _lastPreviewDownPos = event.position;
         }
       },
-      footer: back.isEmpty
-          ? null
-          : Container(
-              margin: const EdgeInsets.only(top: 28),
-              padding: const EdgeInsets.all(12),
-              decoration: context.workPanel(base: VectorColor.bg1),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-                    child: Row(
-                      children: [
-                        VectorIcon(
-                          Icons.subdirectory_arrow_left,
-                          size: 14,
-                          color: color(VectorColor.text3),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Ссылки сюда',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.6,
-                            color: color(VectorColor.text3),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${back.length}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: color(VectorColor.text4),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  for (final ref in back.take(6))
-                    _backlinkRow(ref, note, links),
-                  if (back.length > 6)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _labButton(
-                        'Показать все · ${back.length}',
-                        onPressed: () => _openBacklinks(note),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+      footer: related,
     );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: _gutter),
@@ -641,7 +658,12 @@ class _ProjectNotesState extends State<ProjectNotes>
     );
   }
 
-  Widget _backlinkRow(NoteRef ref, JsonObject note, NoteLinks links) {
+  Widget _backlinkRow(
+    NoteRef ref,
+    JsonObject note,
+    NoteLinks links, {
+    bool side = false,
+  }) {
     final row = links.firstMention(widget.project, note, ref);
     final request = LabBacklinkRequest._(widget, row, false);
     final color = _color;
@@ -662,30 +684,62 @@ class _ProjectNotesState extends State<ProjectNotes>
               decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
             ),
             const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                ref.note['title']?.toString() ?? '',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: color(VectorColor.text1),
+            if (side)
+              Expanded(
+                child: Tooltip(
+                  message: "${ref.project['title']} / ${ref.note['title']}",
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ref.note['title']?.toString() ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: color(VectorColor.text1),
+                        ),
+                      ),
+                      if (!identical(ref.project, widget.project))
+                        Text(
+                          ref.project['title']?.toString() ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: color(VectorColor.text3),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              Flexible(
+                child: Text(
+                  ref.note['title']?.toString() ?? '',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: color(VectorColor.text1),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                identical(ref.project, widget.project)
-                    ? 'этот проект'
-                    : ref.project['title']?.toString() ?? '',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: color(VectorColor.text4),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  identical(ref.project, widget.project)
+                      ? 'этот проект'
+                      : ref.project['title']?.toString() ?? '',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: color(VectorColor.text4),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),

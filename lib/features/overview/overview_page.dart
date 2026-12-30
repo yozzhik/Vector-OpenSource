@@ -25,6 +25,7 @@ import 'overview_data.dart';
 import 'overview_tasks.dart';
 
 part 'overview_ideas.dart';
+part 'idea_note.dart';
 part 'proposal_list.dart';
 part 'idea_task_dialog.dart';
 part 'idea_task_rows.dart';
@@ -42,6 +43,7 @@ final _button = IconButton.styleFrom(
 class OverviewDraft {
   TextEditingValue _saved = TextEditingValue.empty;
   JsonObject? destination;
+  String? sourceProject, sourceFolder;
   TextEditingController? _active;
 
   TextEditingController _attach() =>
@@ -78,6 +80,7 @@ class OverviewPage extends StatefulWidget {
     required this.openEvent,
     required this.openHome,
     required this.openLab,
+    this.editCapture,
     required this.openGoal,
     required this.createProject,
     required this.createEvent,
@@ -93,6 +96,7 @@ class OverviewPage extends StatefulWidget {
   final ValueChanged<String> openProject, openEvent;
   final ValueChanged<String?> openGoal;
   final void Function(JsonObject, [String?]) openLab;
+  final void Function(JsonObject, JsonObject)? editCapture;
   final VoidCallback openFocus,
       openProjects,
       openEvents,
@@ -109,10 +113,11 @@ class OverviewPageState extends State<OverviewPage> {
   late final TextEditingController input;
   final focus = FocusNode();
   late OverviewData data;
+  late List<JsonObject> writableProjects;
   late DateTime now;
   JsonObject? get destination => widget.draft.destination;
   set destination(JsonObject? value) => widget.draft.destination = value;
-  bool writing = false;
+  bool writing = false, _showAllIdeas = false;
   Timer? clock;
   final _scroll = ScrollController();
 
@@ -146,7 +151,10 @@ class OverviewPageState extends State<OverviewPage> {
   void refresh() {
     now = DateTime.now();
     data = OverviewData(widget.store.document, now, widget.opened);
-    if (!data.projects.contains(destination)) destination = null;
+    writableProjects = IdeaDestination.writableProjects(
+      widget.store.document.data,
+    );
+    if (!writableProjects.contains(destination)) destination = null;
   }
 
   void scheduleClock() {
@@ -177,6 +185,20 @@ class OverviewPageState extends State<OverviewPage> {
 
   bool handleNewTaskKey(KeyEvent event) {
     final keyboard = HardwareKeyboard.instance;
+    if (event is KeyDownEvent &&
+        focus.hasFocus &&
+        TickerMode.valuesOf(context).enabled &&
+        keyboard.isControlPressed &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isMetaPressed &&
+        event.logicalKey == LogicalKeyboardKey.enter &&
+        input.value.composing.isCollapsed &&
+        data.projects.isNotEmpty &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _makeNote(IdeaInbox(widget.store.document.data));
+      return true;
+    }
     if (!TickerMode.valuesOf(context).enabled ||
         event is! KeyDownEvent ||
         keyboard.isControlPressed ||
@@ -635,18 +657,27 @@ class OverviewPageState extends State<OverviewPage> {
                     ),
                   ),
                 SliverToBoxAdapter(child: _captureRow(inbox)),
-                if (showProjects && data.projects.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: _head('Проекты', widget.openProjects),
-                  ),
-                  SliverList.builder(
-                    itemCount: data.projects.length,
-                    itemBuilder: (_, i) => _project(data.projects[i], roomy),
-                  ),
-                ],
                 if (!inbox.available || inbox.entries.isNotEmpty)
                   SliverToBoxAdapter(
-                    child: _head('Мысли', focusIdea, icon: Icons.add),
+                    child: _head(
+                      'Мысли',
+                      focusIdea,
+                      icon: Icons.add,
+                      action: inbox.entries.length <= 3
+                          ? null
+                          : TextButton(
+                              style: vectorActionStyle(
+                                appearance: context.appearance,
+                              ),
+                              onPressed: () =>
+                                  _edit(() => _showAllIdeas = !_showAllIdeas),
+                              child: Text(
+                                _showAllIdeas
+                                    ? 'Свернуть'
+                                    : 'Все мысли · ${inbox.entries.length}',
+                              ),
+                            ),
+                    ),
                   ),
                 if (!inbox.available)
                   SliverToBoxAdapter(
@@ -657,9 +688,20 @@ class OverviewPageState extends State<OverviewPage> {
                   )
                 else if (inbox.entries.isNotEmpty)
                   SliverList.builder(
-                    itemCount: inbox.entries.length,
+                    itemCount: _showAllIdeas
+                        ? inbox.entries.length
+                        : math.min(3, inbox.entries.length),
                     itemBuilder: (_, i) => _idea(inbox, i),
                   ),
+                if (showProjects && data.projects.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: _head('Проекты', widget.openProjects),
+                  ),
+                  SliverList.builder(
+                    itemCount: data.projects.length,
+                    itemBuilder: (_, i) => _project(data.projects[i], roomy),
+                  ),
+                ],
                 if (data.projects.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _head(

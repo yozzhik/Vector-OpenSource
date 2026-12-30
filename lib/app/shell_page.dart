@@ -678,6 +678,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           ideas: _ideas,
           opened: _session.recentNotes,
           openLab: openLab,
+          editCapture: _editCapture,
           openHome: () => _go(AppPage.home),
           openGoal: (id) => _go(AppPage.planning, id),
           createProject: () => withCatalog((p) => p.edit()),

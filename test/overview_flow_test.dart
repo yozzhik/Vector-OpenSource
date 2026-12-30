@@ -450,4 +450,329 @@ void main() {
       expect(t.takeException(), isNull);
     }),
   );
+  Future<void> chord(
+    WidgetTester t,
+    LogicalKeyboardKey key, {
+    bool shift = false,
+  }) async {
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(key);
+    if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+  }
+
+  final body = find.byKey(const ValueKey('note-body-input'));
+  final capture = find.byKey(const ValueKey('idea-input'));
+  final path = find.byKey(const ValueKey('idea-note-path'));
+  final writeNote = find.byKey(const ValueKey('write-note'));
+  final pane = find.byKey(const ValueKey('lab-tree-pane'));
+
+  testWidgets(
+    'Inbox to named note in a nested folder, save, return and reuse the exact editor',
+    (t) => shell(t, (store) async {
+      final data = store.document.data;
+      final project = data['projects'].single as JsonObject;
+      project['labFolders'] = [
+        <String, dynamic>{'id': 'work', 'name': 'Работа'},
+        <String, dynamic>{'id': 'press', 'name': 'Печать', 'parentId': 'work'},
+      ];
+      const saved = 'Смета тиража';
+      await t.enterText(capture, saved);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      await t.enterText(capture, 'Другой черновик');
+      await t.tap(find.byKey(const ValueKey('idea-note-0')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('idea-note-title')),
+        'Бумага',
+      );
+      await t.enterText(path, 'Печать');
+      await t.pumpAndSettle();
+      expect(find.text('Студия / Работа / Печать'), findsOneWidget);
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(data['ideas'], isEmpty);
+      final note = project['notes'].single;
+      expect(note['title'], 'Бумага');
+      expect(note['folderId'], 'press');
+      expect(note['body'], saved);
+      final editor = t.widget<TextField>(body);
+      expect(editor.focusNode!.hasFocus, isTrue);
+      expect(editor.controller!.selection.extentOffset, saved.length);
+      await t.enterText(body, '$saved\n\n- [[План]]');
+      await chord(t, LogicalKeyboardKey.keyS);
+      expect(find.text('Сохранено'), findsOneWidget);
+      await t.tap(find.text('К мыслям'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(capture).controller!.text, 'Другой черновик');
+      await t.tap(find.text('Бумага').last);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(body).controller, same(editor.controller));
+      expect(note['body'], '$saved\n\n- [[План]]');
+      expect(project['notes'], hasLength(1));
+      expect(store.localTabs[data['activeWs']]['tabs'], hasLength(2));
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'Quick note shortcut, cancel, keyboard target and project origin',
+    (t) => shell(t, (store) async {
+      final project = store.document.data['projects'].single;
+      project['labFolders'] = [
+        <String, dynamic>{'id': 'work', 'name': 'Работа'},
+      ];
+      await t.enterText(capture, 'Письмо');
+      await chord(t, LogicalKeyboardKey.enter);
+      expect(path, findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(capture).controller!.text, 'Письмо');
+      expect(project['notes'], isEmpty);
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      expect(project['notes'].single['folderId'], 'work');
+      await chord(t, LogicalKeyboardKey.keyM, shift: true);
+      expect(t.widget<TextField>(capture).focusNode!.hasFocus, isTrue);
+      await t.enterText(capture, 'Продолжение');
+      await chord(t, LogicalKeyboardKey.enter);
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      expect(project['notes'], hasLength(2));
+      expect(project['notes'].last['folderId'], 'work');
+      expect(project['notes'].last['id'], isNot(project['notes'].first['id']));
+    }),
+  );
+
+  testWidgets(
+    'Recent and pinned notes, drawer width, focus mode and selection keep a single document',
+    (t) => shell(t, (store) async {
+      final data = store.document.data;
+      await t.enterText(capture, 'Первая');
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      final note = data['projects'].single['notes'].single;
+      final editor = t.widget<TextField>(body);
+      await t.enterText(body, 'Текст и фокус');
+      editor.controller!.selection = const TextSelection.collapsed(offset: 4);
+      await t.sendKeyEvent(LogicalKeyboardKey.f8);
+      await t.pumpAndSettle();
+      expect(pane, findsNothing);
+      expect(t.widget<TextField>(body).controller, same(editor.controller));
+      expect(editor.controller!.selection.extentOffset, 4);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(pane, findsOneWidget);
+      await t.tap(find.text('Готово'));
+      await t.pumpAndSettle();
+      expect(note['body'], 'Текст и фокус');
+      await t.tap(find.byTooltip('Закрепить заметку'));
+      await t.pumpAndSettle();
+      for (final view in ['pins', 'recent']) {
+        await t.tap(find.byKey(ValueKey('library-$view')));
+        await t.pumpAndSettle();
+        expect(find.byKey(ValueKey('browse-${note['id']}')), findsOneWidget);
+      }
+      await t.tap(find.byKey(const ValueKey('lab-location')));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('browse-${note['id']}')), findsNothing);
+      await t.drag(
+        find.byKey(const ValueKey('lab-resize')),
+        const Offset(94, 0),
+      );
+      await t.pumpAndSettle();
+      final width = t.getSize(pane).width;
+      expect(width, greaterThan(264));
+      await t.tap(find.byTooltip('Скрыть дерево'));
+      await t.pumpAndSettle();
+      final tab = store.localTabs[data['activeWs']]['tabs'].last;
+      expect(tab['lab'], {'width': width.round(), 'hidden': true});
+      expect(tab.toString(), isNot(contains('Текст и фокус')));
+      await chord(t, LogicalKeyboardKey.keyF);
+      expect(t.getSize(pane).width, width);
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'Note handoff keeps the real body editable at 800 px and 150 percent',
+    (t) => shell(t, (store) async {
+      t.view.physicalSize = const Size(800, 650);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Масштаб интерфейса'));
+      await t.pumpAndSettle();
+      await t.tap(
+        find.byWidgetPredicate(
+          (w) => w is CheckedPopupMenuItem<int> && w.value == 150,
+        ),
+      );
+      await t.pumpAndSettle();
+      await chord(t, LogicalKeyboardKey.keyM, shift: true);
+      await t.enterText(capture, 'Узкое окно');
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      await t.enterText(body, 'Выбранная строка');
+      final controller = t.widget<TextField>(body).controller!;
+      controller.selection = const TextSelection(
+        baseOffset: 2,
+        extentOffset: 7,
+      );
+      for (final dpi in [1.0, 1.25, 1.5]) {
+        t.view.devicePixelRatio = dpi;
+        t.view.physicalSize = const Size(800, 650) * dpi;
+        await t.pumpAndSettle();
+        await chord(t, LogicalKeyboardKey.keyF);
+        expect(pane, findsOneWidget);
+        await t.tap(find.byTooltip('Скрыть дерево'));
+        await t.pumpAndSettle();
+        expect(t.widget<TextField>(body).controller, same(controller));
+        expect(controller.selection.baseOffset, 2);
+        expect(controller.selection.extentOffset, 7);
+        expect(find.text('Готово').hitTestable(), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
+      await t.tap(find.text('Готово'));
+      await t.pumpAndSettle();
+      expect(
+        store.document.data['projects'].single['notes'].single['body'],
+        'Выбранная строка',
+      );
+    }),
+  );
+  testWidgets(
+    'Wide reading outline jumps by source position and restores document top',
+    (t) => shell(t, (store) async {
+      t.view.physicalSize = const Size(1919, 1021);
+      await t.pumpAndSettle();
+      await t.enterText(capture, 'Рабочие материалы');
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      final source =
+          '## План\n${'Материалы\n' * 90}## План\nПроверка главы\n${'Конец\n' * 40}';
+      await t.enterText(body, source);
+      await t.tap(find.text('Готово'));
+      await t.pumpAndSettle();
+      final last = find.byKey(const ValueKey('reader-section-91'));
+      expect(last.hitTestable(), findsOneWidget);
+      await t.tap(last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Редактировать'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(body).controller!.selection.baseOffset,
+        source.lastIndexOf('## План'),
+      );
+      await t.tap(find.text('Готово'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('К началу заметки'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Редактировать'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(body).controller!.selection.baseOffset, 0);
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'Folder creation beyond the first lazy viewport shows and selects its real destination',
+    (t) => shell(t, (store) async {
+      final project = store.document.data['projects'].single;
+      project['notes'] = [
+        for (int i = 0; i < 130; i++)
+          <String, dynamic>{
+            'id': 'n$i',
+            'title': 'Заметка $i',
+            'body': 'Текст',
+            'updated': i,
+          },
+      ];
+      await t.enterText(capture, 'В начале');
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Новая папка'));
+      await t.pumpAndSettle();
+      final inline = find.byKey(const ValueKey('lab-inline-rename'));
+      expect(inline.hitTestable(), findsOneWidget);
+      await t.enterText(inline, 'Готовые');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(find.text('В папке · Готовые'), findsOneWidget);
+      await chord(t, LogicalKeyboardKey.keyN);
+      expect(
+        project['notes'].last['folderId'],
+        project['labFolders'].single['id'],
+      );
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'File and graph views preserve text selection and return editor focus',
+    (t) => shell(t, (store) async {
+      await t.enterText(capture, 'Сохранить текст');
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      await t.enterText(body, 'Текст перед переключением');
+      final controller = t.widget<TextField>(body).controller!;
+      controller.selection = const TextSelection(
+        baseOffset: 2,
+        extentOffset: 7,
+      );
+      for (final section in ['Файлы', 'Карта связей']) {
+        await t.tap(find.text(section));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Материалы'));
+        await t.pumpAndSettle();
+        final field = t.widget<TextField>(body);
+        expect(field.controller, same(controller));
+        expect(
+          controller.selection,
+          const TextSelection(baseOffset: 2, extentOffset: 7),
+        );
+        expect(field.focusNode!.hasFocus, isTrue);
+      }
+      expect(controller.text, 'Текст перед переключением');
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'Promoting a linked idea preserves the live source and unsent input',
+    (t) => shell(t, (store) async {
+      final data = store.document.data;
+      await t.enterText(capture, 'Очередь печати');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      data['ideaTaskIds'] = ['task-7'];
+      await t.enterText(capture, 'Отдельное дело');
+      await t.tap(find.byKey(const ValueKey('idea-note-0')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('останется в «Обзоре»'), findsOneWidget);
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      expect(data['ideaTaskIds'], ['task-7']);
+      expect(data['ideas'], ['Очередь печати']);
+      expect(data['projects'].single['notes'].single['body'], 'Очередь печати');
+      await t.tap(find.text('К мыслям'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(capture).controller!.text, 'Отдельное дело');
+    }),
+  );
 }

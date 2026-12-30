@@ -74,6 +74,20 @@ extension _LabNavigation on _ProjectNotesState {
     }
     if (kb.isAltPressed || kb.isMetaPressed || kb.isShiftPressed) return false;
     if (!kb.isControlPressed) {
+      if (event.logicalKey == LogicalKeyboardKey.f8 &&
+          section == 0 &&
+          widget.current != null) {
+        _toggleFocusMode();
+        return true;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape &&
+          _focusMode &&
+          suggestions.isEmpty &&
+          _matches == null &&
+          !searchFocus.hasFocus) {
+        _toggleFocusMode();
+        return true;
+      }
       if (event.logicalKey == LogicalKeyboardKey.escape &&
           _drawer &&
           _narrow &&
@@ -84,6 +98,10 @@ extension _LabNavigation on _ProjectNotesState {
       return false;
     }
     switch (event.logicalKey) {
+      case LogicalKeyboardKey.keyS:
+        if (!editing || section != 0 || searchFocus.hasFocus) return false;
+        _flushDraft();
+        return true;
       case LogicalKeyboardKey.keyF:
         _find();
         return true;
@@ -106,11 +124,13 @@ extension _LabNavigation on _ProjectNotesState {
 
   void _find() {
     _refresh(() {
+      _focusMode = false;
       section = 0;
       if (_narrow) {
         _drawer = true;
       } else {
         _folded = false;
+        _rememberLayout();
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -125,10 +145,12 @@ extension _LabNavigation on _ProjectNotesState {
 
   void _showTree() {
     _refresh(() {
+      _focusMode = false;
       if (_narrow) {
         _drawer = true;
       } else {
         _folded = false;
+        _rememberLayout();
       }
     });
   }
@@ -138,7 +160,10 @@ extension _LabNavigation on _ProjectNotesState {
     if (_drawer || hide) {
       _refresh(() {
         _drawer = false;
-        if (hide && !_narrow) _folded = true;
+        if (hide && !_narrow) {
+          _folded = true;
+          _rememberLayout();
+        }
       });
     }
     final note = editingNote;
@@ -168,7 +193,9 @@ extension _LabNavigation on _ProjectNotesState {
             212.0,
             math.min(440.0, bounds.maxWidth - 540),
           );
-          final visible = section == 0 && (_narrow ? _drawer : !_folded);
+          final focused = _focusMode && section == 0 && note != null;
+          final visible =
+              !focused && section == 0 && (_narrow ? _drawer : !_folded);
           final inset = _gutter;
           final doc = switch (section) {
             1 => LabFiles(
@@ -191,10 +218,12 @@ extension _LabNavigation on _ProjectNotesState {
                   ? _emptyDocument()
                   : editing && identical(editingNote, note)
                   ? _editorView(note, links)
-                  : _noteView(note, links),
+                  : _readingPage(note, links),
           };
           final hideHeader =
-              bounds.maxHeight < 380 && widget.projectHeader != null;
+              focused ||
+              bounds.maxHeight < 380 ||
+              (section == 0 && editing && bounds.maxHeight < 500);
           final main = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -215,23 +244,27 @@ extension _LabNavigation on _ProjectNotesState {
                     bottom: BorderSide(color: color(VectorColor.stroke2)),
                   ),
                 ),
-                child: _labToolbar(visible, note),
+                child: focused
+                    ? _focusToolbar(note)
+                    : _labToolbar(visible, note),
               ),
-              if (section == 0 && note != null) _locationBar(note),
+              if (!focused && section == 0 && note != null) _locationBar(note),
               Expanded(
                 child: section == 0
-                    ? Align(
-                        alignment: Alignment.topCenter,
-                        child: SizedBox(
-                          key: const ValueKey('note-text-column'),
-                          height: double.infinity,
-                          // A split view needs the entire available width for its two panes.
-                          width: editing && split
-                              ? double.infinity
-                              : context.appearance.editorWidth,
-                          child: doc,
-                        ),
-                      )
+                    ? note != null && !editing
+                          ? doc
+                          : Align(
+                              alignment: Alignment.topCenter,
+                              child: SizedBox(
+                                key: const ValueKey('note-text-column'),
+                                height: double.infinity,
+                                // A split view needs the entire available width for its two panes.
+                                width: editing && split
+                                    ? double.infinity
+                                    : context.appearance.editorWidth,
+                                child: doc,
+                              ),
+                            )
                     : Padding(
                         padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
                         child: doc,
@@ -316,8 +349,9 @@ extension _LabNavigation on _ProjectNotesState {
                             child: GestureDetector(
                               key: const ValueKey('lab-resize'),
                               behavior: HitTestBehavior.opaque,
-                              onDoubleTap: () =>
-                                  _panelWidth.value = _labPaneWidth,
+                              onDoubleTap: () => _setPanelWidth(_labPaneWidth),
+                              onHorizontalDragEnd: (_) => _rememberLayout(),
+                              onHorizontalDragCancel: _rememberLayout,
                               onHorizontalDragUpdate: (d) =>
                                   _panelWidth.value = (panelWidth + d.delta.dx)
                                       .clamp(212.0, maxPanel),

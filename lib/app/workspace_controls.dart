@@ -4,7 +4,13 @@ part of 'shell_page.dart';
 /// Never persist the temporary contrast override supplied by Windows.
 extension _WorkspaceControls on _MyHomePageState {
   void _captureIdea() {
+    final project = projectOf(_route);
+    final folder = _page == AppPage.note ? activeNote?.note['folderId'] : null;
     if (!visit(overview, separate: true, reuse: true)) return;
+    if (project != null) {
+      _live.ideaDraft.sourceProject = project;
+      _live.ideaDraft.sourceFolder = folder is String ? folder : null;
+    }
     final page = _live.overview;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && page == _live.overview && _page == AppPage.overview) {

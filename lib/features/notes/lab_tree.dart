@@ -239,75 +239,17 @@ extension _LabTree on _ProjectNotesState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(7, 8, 7, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Tooltip(
-                  message: 'Новая заметка · Ctrl+N',
-                  child: TextButton(
-                    onPressed: _creatingNote || !_canWriteProject
-                        ? null
-                        : _createNote,
-                    style: TextButton.styleFrom(
-                      foregroundColor: color(VectorColor.accent),
-                      backgroundColor: color(VectorColor.accentSoft),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Row(
-                      children: [
-                        VectorIcon(Icons.add, size: 16),
-                        SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            'Новая заметка',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              _iconButton(
-                tooltip: 'Корень проекта',
-                icon: const VectorIcon(Icons.home_outlined, size: 16),
-                onPressed: () => _refresh(() => folder = null),
-              ),
-              _iconButton(
-                tooltip: 'Новая папка',
-                icon: const VectorIcon(
-                  Icons.create_new_folder_outlined,
-                  size: 16,
-                ),
-                onPressed: () {
-                  searchCtrl.clear();
-                  _startNewFolder(null);
-                },
-              ),
-              _iconButton(
-                tooltip: 'Скрыть дерево',
-                icon: const VectorIcon(Icons.view_sidebar_outlined, size: 16),
-                onPressed: () => _leaveTree(hide: true),
-              ),
-            ],
-          ),
-        ),
+        _libraryHeader(),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: _findField(),
         ),
-        const SizedBox(height: 7),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: searchCtrl,
+          builder: (_, value, _) => value.text.trim().isEmpty
+              ? _libraryTabs()
+              : const SizedBox(height: 7),
+        ),
         Expanded(
           child: DragTarget<LabDrag>(
             onWillAcceptWithDetails: (d) => !_overAnyRow(d.offset),
@@ -349,6 +291,7 @@ extension _LabTree on _ProjectNotesState {
             ),
           ),
         ),
+        if (_canWriteProject) _creationRow(),
       ],
     );
   }
@@ -457,7 +400,7 @@ extension _LabTree on _ProjectNotesState {
     final isFolder = kind == 'folder';
     final isNote = kind == 'note';
     final active = isNote && widget.current?['id'] == id;
-    final selected = isFolder && folder == id;
+
     final isClosed = isFolder && closed.contains(id);
     final isRenaming = renamingKey == key;
     final dropHere = drop?.key == key && drop?.mode != 'root';
@@ -500,6 +443,7 @@ extension _LabTree on _ProjectNotesState {
               child: isFolder
                   ? InkWell(
                       borderRadius: BorderRadius.circular(6),
+                      hoverColor: Colors.transparent,
                       onTap: () => _toggleFolder(id),
                       child: Center(
                         child: AnimatedRotation(
@@ -516,7 +460,14 @@ extension _LabTree on _ProjectNotesState {
                     )
                   : null,
             ),
-            _rowIcon(kind, accent: active || selected),
+            if (isNote && item['pinned'] == true)
+              VectorIcon(
+                Icons.push_pin_outlined,
+                size: 14,
+                color: color(VectorColor.accent),
+              )
+            else
+              _rowIcon(kind, accent: active),
             const SizedBox(width: 7),
             Expanded(
               child: isRenaming
@@ -530,7 +481,7 @@ extension _LabTree on _ProjectNotesState {
                         fontWeight: active || isFolder
                             ? FontWeight.w600
                             : FontWeight.w400,
-                        color: active || selected
+                        color: active
                             ? color(VectorColor.accent)
                             : isHover
                             ? color(VectorColor.text1)
@@ -538,7 +489,8 @@ extension _LabTree on _ProjectNotesState {
                       ),
                     ),
             ),
-            if (isHover || active || selected || dropMode.isNotEmpty)
+            if (_canOrganize(item) &&
+                (isHover || active || dropMode.isNotEmpty))
               Builder(
                 builder: (context) => _iconButton(
                   size: 24,
@@ -579,7 +531,7 @@ extension _LabTree on _ProjectNotesState {
       builder: (_, box) {
         Widget draggable = Draggable<LabDrag>(
           data: drag,
-          maxSimultaneousDrags: isRenaming ? 0 : 1,
+          maxSimultaneousDrags: isRenaming || !_canOrganize(item) ? 0 : 1,
           dragAnchorStrategy: pointerDragAnchorStrategy,
           onDragStarted: () {
             expandTimer?.cancel();
@@ -696,7 +648,7 @@ extension _LabTree on _ProjectNotesState {
     if (_lastTapKey == key &&
         now.difference(_lastTapTime) < const Duration(milliseconds: 400)) {
       _lastTapKey = null;
-      _startRename(kind, item);
+      if (_canOrganize(item)) _startRename(kind, item);
       return;
     }
     _lastTapKey = key;
@@ -751,6 +703,12 @@ extension _LabTree on _ProjectNotesState {
   }
 
   Future<void> _toggleFolder(String id) async {
+    if (!_canWriteProject) {
+      _refresh(() {
+        if (!closed.remove(id)) closed.add(id);
+      });
+      return;
+    }
     final wasClosed = closed.contains(id);
     final saved = await widget.commit(
       () {

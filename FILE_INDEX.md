@@ -17,6 +17,8 @@
 | Дом и личные задачи, быстрый ввод, действия и отмена | `lib/features/tasks/task_list_page.dart`, `daily_controls.dart`, `daily_actions.dart`, `inline_task_fields.dart`, `task_surface.dart`, `test/daily_flow_test.dart` |
 | Настройки списков по вкладкам | `lib/app/working_tabs.dart`, `lib/features/tasks/daily_view_state.dart` |
 | Списки, строки и группы | `lib/features/tasks/mine_page.dart`, `task_row.dart`, `task_list_page.dart`, `lib/features/projects/project_roadmap.dart` |
+| Выбор назначения мысли и переход в редактор | `lib/domain/idea_destination.dart`, `lib/domain/ideas.dart`, `lib/features/overview/idea_note.dart`, `lib/app/shell_content.dart`, `test/ideas_test.dart`, `test/overview_flow_test.dart` |
+| Список заметок, размеры панели и оглавление в режиме чтения | `lib/features/notes/lab_library.dart`, `lib/features/notes/lab_layout.dart`, `lib/features/notes/lab_reader.dart`, `lib/app/working_tabs.dart` |
 | Лаборатория, дерево и редактор | `lib/features/notes/project_notes.dart`, `lab_navigation.dart`, `lab_tree.dart`, `lab_editor.dart`, `lab_toolbar.dart`, `lab_outline.dart` |
 | Обратные ссылки, разрешение целей и переход к абзацу | `lib/domain/note_links.dart`, `lib/domain/note_mentions.dart`, `lib/features/notes/lab_backlinks.dart`, `lib/features/notes/note_preview.dart`, `lib/features/notes/lab_outline.dart` |
 | Проверки обратных ссылок, доступа и переходов между проектами | `test/note_mentions_test.dart`, `test/lab_backlinks_flow_test.dart` |

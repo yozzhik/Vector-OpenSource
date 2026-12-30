@@ -141,6 +141,8 @@ class IdeaWriter {
     int? index,
     String? text,
     JsonObject? project,
+    IdeaDestination? destination,
+    String? noteTitle,
   }) async {
     if (_pending != null) throw StateError('Дождитесь сохранения мысли.');
     final change = inbox.apply(
@@ -148,6 +150,8 @@ class IdeaWriter {
       index: index,
       text: text,
       project: project,
+      destination: destination,
+      noteTitle: noteTitle,
       nextId: () => newEntityId('idea'),
       noteId: project == null ? null : newEntityId('n'),
     );

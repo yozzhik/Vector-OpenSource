@@ -52,6 +52,8 @@ extension _IdeaControls on OverviewPageState {
     builder: (_, box) => Row(
       children: [
         Expanded(child: _capture(inbox)),
+        if (writableProjects.isNotEmpty)
+          _noteAction(inbox, wide: box.maxWidth >= 630),
         const SizedBox(width: 8),
         StreamBuilder<void>(
           stream: widget.store.changes,
@@ -74,7 +76,7 @@ extension _IdeaControls on OverviewPageState {
                     ),
                 icon: VectorIcon(Icons.inbox_outlined, size: 18, color: tint),
                 label: Text(
-                  box.maxWidth >= 550 ? 'Предложения · $count' : '$count',
+                  box.maxWidth >= 660 ? 'Предложения · $count' : '$count',
                   semanticsLabel: 'Предложения задач, $count',
                 ),
                 onPressed: writing ? null : _proposals,
@@ -91,6 +93,8 @@ extension _IdeaControls on OverviewPageState {
     int? index,
     String? text,
     JsonObject? project,
+    _NoteChoice? choice,
+    bool keepInput = false,
   }) async {
     if (writing || text != null && text.trim().isEmpty) return;
     final draft = widget.draft;
@@ -101,13 +105,26 @@ extension _IdeaControls on OverviewPageState {
         index: index,
         text: text,
         project: project,
+        destination: choice?.place,
+        noteTitle: choice?.title,
       );
-      if (index == null) draft._committed(text);
+      if (index == null && !keepInput) draft._committed(text);
       if (!mounted) return;
+      if (choice != null &&
+          note != null &&
+          project != null &&
+          TickerMode.valuesOf(context).enabled &&
+          widget.editCapture != null &&
+          choice.place.current(widget.store.document.data) &&
+          (project['notes'] as List).contains(note)) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        widget.editCapture!(project, note);
+        return;
+      }
       if (index == null) {
         if (TickerMode.valuesOf(context).enabled) focus.requestFocus();
       }
-      // New ideas can be below the fold when the project list is long.
+      // Keep the task shortcut available on dense overview screens.
       if (index == null &&
           project == null &&
           data.projects.length >= 4 &&
@@ -230,7 +247,7 @@ extension _IdeaControls on OverviewPageState {
 
   Widget _destination(IdeaInbox inbox, {int? index}) {
     final transfer = index != null;
-    final projects = data.projects;
+    final projects = writableProjects;
     if (projects.isEmpty) {
       return transfer
           ? _plus('Создать проект для заметок', widget.createProject)
@@ -464,7 +481,10 @@ extension _IdeaControls on OverviewPageState {
                     : () => _taskFrom(inbox, i, asList: true),
                 icon: const VectorIcon(Icons.format_list_bulleted, size: 16),
               ),
-            SizedBox(width: 32, child: _destination(inbox, index: i)),
+            if (writableProjects.isNotEmpty && item.trim().isNotEmpty)
+              _noteAction(inbox, index: i, wide: box.maxWidth >= 465),
+            if (inbox.slotAt(i) == null)
+              SizedBox(width: 32, child: _destination(inbox, index: i)),
             IconButton(
               style: _button,
               tooltip: 'Удалить мысль',

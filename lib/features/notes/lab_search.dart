@@ -152,7 +152,9 @@ extension _LabSearch on _ProjectNotesState {
 
   Widget _searchResults(String raw) {
     final query = NoteQuery(raw);
-    if (query.text.isEmpty) return _treeList();
+    if (query.text.isEmpty) {
+      return _library == _LibraryView.tree ? _treeList() : _browseList();
+    }
     final color = _color;
     final access = _hasProject;
     final hits = access

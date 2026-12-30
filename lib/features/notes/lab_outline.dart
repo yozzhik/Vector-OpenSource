@@ -23,6 +23,18 @@ extension _Outline on _ProjectNotesState {
         : null;
   }
 
+  void _setReadingAnchor(JsonObject note, NoteHeading? heading) {
+    PageStorage.of(context).writeState(
+      context,
+      _ReadingAnchor(
+        heading?.line ?? -1,
+        heading?.offset ?? 0,
+        identityHashCode(note['body']),
+      ),
+      identifier: _readerKey(note),
+    );
+  }
+
   Future<void> _openOutline(JsonObject note) async {
     if (_outlineOpen || _reviewing || section != 0) return;
     final store = widget.store;
@@ -81,15 +93,7 @@ extension _Outline on _ProjectNotesState {
       _refresh(() {
         _drawer = false;
         if (!edit) {
-          PageStorage.of(context).writeState(
-            context,
-            _ReadingAnchor(
-              heading.line,
-              heading.offset,
-              identityHashCode(note['body']),
-            ),
-            identifier: _readerKey(note),
-          );
+          _setReadingAnchor(note, heading);
         } else if (live) {
           // Every onChanged has already mirrored even a multiline paste.
           liveLine = null;

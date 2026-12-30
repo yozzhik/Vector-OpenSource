@@ -1,5 +1,6 @@
 import '../data/vector_document.dart' show JsonObject;
 import '../features/tasks/task_view_state.dart';
+import '../features/notes/lab_layout.dart';
 import '../features/tasks/daily_view_state.dart';
 import '../shared/calendar_date.dart';
 import 'app_page.dart';
@@ -149,6 +150,8 @@ class RouteIndex {
 class WorkingTab {
   WorkingTab(AppRoute start) : history = NavigationHistory(start: start);
   WorkingTab._(this.history, this.pinned, this._taskView);
+  LabLayout? _lab;
+  LabLayout get lab => _lab ??= LabLayout();
   TaskViewState? _taskView;
   TaskViewState get taskView => _taskView ??= TaskViewState();
   final _daily = <String, DailyViewState>{};
@@ -161,6 +164,8 @@ class WorkingTab {
     'history': history.routes.map(_encode).toList(),
     'position': history.position,
     'pinned': pinned,
+    if (_lab?.encode() case final JsonObject prefs when prefs.isNotEmpty)
+      'lab': prefs,
     for (final entry in _daily.entries)
       if (entry.value.encode() case final JsonObject prefs
           when prefs.isNotEmpty)
@@ -188,6 +193,9 @@ class WorkingTab {
           ? TaskViewState.read(value['taskView'])
           : null,
     );
+    if (value['lab'] case final JsonObject prefs) {
+      tab._lab = LabLayout.read(prefs);
+    }
     for (final list in ['home', 'personal']) {
       if (value[list] case final JsonObject prefs) {
         tab._daily[list] = DailyViewState.read(prefs, home: list == 'home');

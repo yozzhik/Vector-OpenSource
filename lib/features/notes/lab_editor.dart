@@ -46,7 +46,7 @@ extension _LabEditor on _ProjectNotesState {
   }
 
   Future<void> _createNote({String? initialTitle}) async {
-    if (_creatingNote || !_canWriteProject) return;
+    if (_creatingNote || !_canCreateHere) return;
     _refresh(() => _creatingNote = true);
     try {
       await _createInFolder(initialTitle);
@@ -63,7 +63,7 @@ extension _LabEditor on _ProjectNotesState {
     bool available() =>
         mounted &&
         _visible &&
-        _canWriteProject &&
+        _canCreateHere &&
         identical(project, widget.project) &&
         identical(document, widget.store?.document) &&
         space == document?.data['activeWs'] &&
@@ -140,6 +140,7 @@ extension _LabEditor on _ProjectNotesState {
       }
     }
     searchCtrl.clear();
+    _library = _LibraryView.tree;
     section = 0;
     _drawer = false;
     _beginEdit(
@@ -153,7 +154,11 @@ extension _LabEditor on _ProjectNotesState {
 
   Future<void> _togglePin() async {
     final note = widget.current;
-    if (note == null) return;
+    if (note != null) await _pinNote(note);
+  }
+
+  Future<void> _pinNote(JsonObject note) async {
+    if (!_canEditNote(note)) return;
     final before = note['pinned'];
     await widget.commit(
       () => note['pinned'] = before != true,
@@ -558,7 +563,7 @@ extension _LabEditor on _ProjectNotesState {
     final name = rawTitle.isEmpty ? 'Без названия' : rawTitle;
     final body = bodyCtrl.text;
     if (note['title'] == name && note['body'] == body) {
-      if (mounted && status == 'Сохранение…') {
+      if (mounted && status != 'Сохранено') {
         _refresh(() => status = 'Сохранено');
       }
       return true;
@@ -642,6 +647,12 @@ extension _LabEditor on _ProjectNotesState {
   }
 
   // ───────────── Editor UI ─────────────
+
+  VectorColor get _saveTint => switch (status) {
+    'Ошибка сохранения' || 'Нет доступа для записи' => VectorColor.danger,
+    'Сохранение…' || 'Черновик' => VectorColor.accent,
+    _ => VectorColor.text2,
+  };
 
   Widget _editorView(JsonObject note, NoteLinks links) {
     final color = _color;
@@ -778,32 +789,76 @@ extension _LabEditor on _ProjectNotesState {
               height: 32,
               child: Row(
                 children: [
-                  AnimatedSwitcher(
-                    duration: _motion,
-                    child: Text(
-                      status,
-                      key: ValueKey(status),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: color(
-                          status == 'Ошибка сохранения'
-                              ? VectorColor.danger
-                              : VectorColor.text3,
+                  Flexible(
+                    flex: 3,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Tooltip(
+                        message: 'Сохранить сейчас · Ctrl+S',
+                        child: TextFieldTapRegion(
+                          child: InkWell(
+                            key: const ValueKey('lab-save-now'),
+                            onTap: _flushDraft,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  VectorIcon(
+                                    switch (status) {
+                                      'Сохранено' => Icons.check_circle_outline,
+                                      'Ошибка сохранения' ||
+                                      'Нет доступа для записи' =>
+                                        Icons.error_outline,
+                                      'Сохранение…' ||
+                                      'Черновик' => Icons.edit_outlined,
+                                      _ => Icons.save_outlined,
+                                    },
+                                    size: 15,
+                                    color: color(_saveTint),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      status,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: color(_saveTint),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 10),
                   Expanded(
+                    flex: 2,
                     child: Text(
-                      '   ·   Ctrl+Enter — завершить',
+                      switch (status) {
+                        'Ошибка сохранения' => 'Повторить · Ctrl+S',
+                        'Сохранение…' || 'Черновик' => 'Черновик · Ctrl+S',
+                        _ => 'Ctrl+S',
+                      },
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: color(VectorColor.text4),
+                        color: color(VectorColor.text3),
                       ),
                     ),
                   ),
-                  _labButton('Закрыть', onPressed: _closeEditor),
+                  const Spacer(),
+                  Tooltip(
+                    message: 'Сохранить и перейти к чтению · Ctrl+Enter',
+                    child: _labButton('Закрыть', onPressed: _closeEditor),
+                  ),
                 ],
               ),
             ),

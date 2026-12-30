@@ -1,5 +1,8 @@
 import '../data/vector_document.dart';
 import 'proposal_rule.dart';
+import 'task_center.dart' show TaskActionTarget;
+
+part 'idea_destination.dart';
 
 part 'idea_proposals.dart';
 
@@ -108,20 +111,27 @@ class IdeaInbox {
     String? text,
     JsonObject? project,
     String? noteId,
+    IdeaDestination? destination,
+    String? noteTitle,
     String Function()? nextId,
   }) {
     checkCurrent(current, index);
+    if (!TaskActionTarget.canWriteWorkspace(current)) {
+      throw StateError('Пространство доступно только для чтения.');
+    }
     if (text != null && text.trim().isEmpty || index == null && text == null) {
       throw ArgumentError('Пустая мысль');
     }
     final next = List<dynamic>.of(entries);
     JsonObject? note;
     List? notes;
+    if (destination != null &&
+        (!identical(destination.project, project) ||
+            !destination.current(current))) {
+      throw StateError('Папка или права изменились. Выберите место заново.');
+    }
     if (project != null) {
-      if (!(current['projects'] as List).contains(project) ||
-          project['archived'] == true ||
-          project['hidden'] == true ||
-          project['notes'] is! List ||
+      if (!IdeaDestination.canWrite(current, project) ||
           noteId == null ||
           noteId.isEmpty) {
         throw StateError('Проект недоступен.');
@@ -136,13 +146,15 @@ class IdeaInbox {
       final now = DateTime.now().millisecondsSinceEpoch;
       note = {
         'id': noteId,
-        'title': String.fromCharCodes(title.runes.take(72)),
+        'title': noteTitle?.trim().isNotEmpty == true
+            ? noteTitle!.trim()
+            : String.fromCharCodes(title.runes.take(72)),
         'body': body,
         'created': now,
         'updated': now,
-        'folderId': null,
+        'folderId': destination?.folderId,
         'pinned': false,
-        'labOrder': _nextRootOrder(project),
+        'labOrder': _nextNoteOrder(project, destination?.folderId),
       };
       if (index != null) next.removeAt(index);
     } else if (index == null) {
@@ -184,12 +196,12 @@ class IdeaChange {
   final void Function() rollback;
 }
 
-int _nextRootOrder(JsonObject project) {
+int _nextNoteOrder(JsonObject project, String? folderId) {
   var max = 0;
   for (final field in ['notes', 'labFolders', 'attachments']) {
     final parent = field == 'labFolders' ? 'parentId' : 'folderId';
     for (final item in (project[field] as List? ?? const []).whereType<Map>()) {
-      if (item[parent] != null) continue;
+      if (item[parent] != folderId) continue;
       final order = item['labOrder'];
       if (order is num && order.isFinite && order > max) max = order.ceil();
     }

@@ -10,6 +10,75 @@ import 'package:vector/features/overview/overview_data.dart';
 import 'package:vector/features/projects/projects.dart';
 
 void main() {
+  test('Note picker resolves folders by object identity, rechecks ACL and rolls back only its own move', () {
+    final data = VectorDocument.decode(
+      '{"projects":[{"id":"p","title":"План"}],"tasks":[]}',
+    ).data;
+    final p = data['projects'].single as JsonObject;
+    data['ideas'] = ['Один текст', 'Один текст'];
+    final folders = p['labFolders'] as List;
+    final folder = <String, dynamic>{
+      'id': 'n',
+      'name': 'Записи',
+      'parentId': 'f',
+    };
+    folders.addAll([
+      <String, dynamic>{'id': 'f', 'name': 'Письма'},
+      folder,
+      <String, dynamic>{'id': 'lost', 'name': 'Нет', 'parentId': 'broken'},
+      <String, dynamic>{'id': 'loop', 'name': 'Цикл', 'parentId': 'loop'},
+      <String, dynamic>{'id': 'locked', 'name': 'Закрыто', 'readonly': true},
+    ]);
+    p['attachments'].add(<String, dynamic>{
+      'id': 'pic',
+      'folderId': 'n',
+      'labOrder': 2600,
+    });
+    final options = IdeaDestination.choices(data, p);
+    expect(options.map((e) => e.path), [
+      'План',
+      'План / Письма',
+      'План / Письма / Записи',
+    ]);
+    final choice = options.last;
+    final inbox = IdeaInbox(data);
+    IdeaChange move() => inbox.apply(
+      data,
+      index: 1,
+      project: p,
+      noteId: 'next',
+      noteTitle: 'Встреча',
+      destination: choice,
+    );
+    folders[1] = JsonObject.of(folder);
+    expect(move, throwsStateError);
+    folders[1] = folder;
+    for (final item in [p, folders.first as JsonObject, data]) {
+      item['readOnly'] = true;
+      expect(move, throwsStateError);
+      item.remove('readOnly');
+    }
+    p['members'] = ['not-me'];
+    expect(move, throwsStateError);
+    p['members'] = ['me'];
+    folders.first['name'] = 'Переименовано';
+    expect(move, throwsStateError);
+    folders.first['name'] = 'Письма';
+    expect(data['ideas'], hasLength(2));
+    expect(p['notes'], isEmpty);
+    final change = move();
+    expect(data['ideas'], ['Один текст']);
+    expect(change.note!['body'], 'Один текст');
+    expect(change.note!['title'], 'Встреча');
+    expect(change.note!['folderId'], 'n');
+    expect(change.note!['labOrder'], 3600);
+    expect(move, throwsStateError);
+    change.rollback();
+    expect(data['ideas'], ['Один текст', 'Один текст']);
+    expect(p['notes'], isEmpty);
+    expect(p['attachments'].single['id'], 'pic');
+  });
+
   test(
     'legacy snapshots supply missing ideas but never resurrect removed ideas',
     () {

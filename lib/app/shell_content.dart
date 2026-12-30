@@ -8,6 +8,24 @@ extension _ShellContent on _MyHomePageState {
     visit(noteRoute(project['id'], noteId ?? first?['id'] ?? ''), reuse: true);
   }
 
+  void _editCapture(JsonObject project, JsonObject note) {
+    final origin = _session.active;
+    if (!visit(
+      noteRoute(project['id'], note['id']),
+      separate: true,
+      reuse: true,
+    )) {
+      return;
+    }
+    _live.capture = LabCapture(note, () {
+      if (_session.tabs.contains(origin) && origin.route == overview) {
+        activateTab(origin);
+      } else {
+        visit(overview, separate: true, reuse: true);
+      }
+    });
+  }
+
   Future<void> openLabTarget(LabTarget target) async {
     switch (target.type) {
       case LabTargetType.stage:
@@ -311,6 +329,9 @@ extension _ShellContent on _MyHomePageState {
       navigate: (v) => _navigateProject(v, project['id']),
       lab: (header) => ProjectNotes(
         openEditors: _draftFlushers.keys,
+        capture: page.capture,
+        layout: _session.active.lab,
+        onLayoutChanged: _rememberTaskView,
         store: widget.store,
         projectHeader: header,
         showNoteTask: (note, body, start, end) =>
