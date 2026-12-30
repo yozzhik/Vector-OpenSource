@@ -331,7 +331,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         onCheck: () => _updates.check(),
         acceptHint: _updates.acceptsHint,
       );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final restored = await _updates.restoreOutcome();
+        if (restored) await Future<void>.delayed(const Duration(seconds: 5));
         if (mounted) _watcher?.start();
       });
     }

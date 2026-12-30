@@ -2,8 +2,11 @@ name: Vector Windows build
 description: Build and verify independent OSS portable ZIP and EXE without uploading artifacts
 inputs:
   app_build:
-    description: 'Application build number; updater remains disabled'
+    description: 'Application build number'
     required: true
+  enable_updates:
+    description: 'Enable independent OSS updater for approved releases'
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -49,15 +52,20 @@ runs:
     - name: Test
       shell: pwsh
       run: flutter test --reporter expanded --timeout 60s --dart-define=VECTOR_BUILD=0
-    - name: Build Windows release with updater disabled
+    - name: Build Windows release
       shell: pwsh
       env:
         APP_BUILD: ${{ inputs.app_build }}
+        ENABLE_UPDATES: ${{ inputs.enable_updates }}
       run: |
         $ErrorActionPreference = 'Stop'
         if ($env:APP_BUILD -notmatch '^[0-9]{1,9}$') { throw 'Invalid build number' }
-        & flutter build windows --release --build-number=$env:GITHUB_RUN_NUMBER --dart-define=VECTOR_BUILD=$env:APP_BUILD --dart-define=VECTOR_ENABLE_UPDATES=false
+        if ($env:ENABLE_UPDATES -eq "true" -and [int]$env:APP_BUILD -le 4) { throw "Nonmonotonic build" }
+        & flutter build windows --release --build-number=$env:GITHUB_RUN_NUMBER --dart-define=VECTOR_BUILD=$env:APP_BUILD --dart-define=VECTOR_ENABLE_UPDATES=$env:ENABLE_UPDATES --dart-define=VECTOR_UPDATE_REPO=https://github.com/yozzhik/Vector-OpenSource --dart-define=VECTOR_CHANNEL=preview
         if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+    - name: Verify native update success, rollback and isolated profile
+      shell: pwsh
+      run: python test/windows/test_update_handoff.py --helper 'build/windows/x64/runner/Release/VectorUpdater.exe'
     - name: Package independent portable ZIP and installer
       shell: pwsh
       run: |

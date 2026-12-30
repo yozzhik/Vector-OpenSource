@@ -10,6 +10,91 @@ import 'package:vector/core/updates/update_feed.dart';
 import 'package:vector/core/updates/updates.dart';
 
 void main() {
+  test(
+    'rollback result is shown with retry, success result without retry',
+    () async {
+      final rollback = VectorUpdates(readOutcome: () async => 'rollback');
+      final success = VectorUpdates(readOutcome: () async => 'success');
+      try {
+        expect(await rollback.restoreOutcome(), isTrue);
+        expect(rollback.message, contains('Предыдущая версия восстановлена'));
+        expect(rollback.lookupFailed, isTrue);
+        expect(await success.restoreOutcome(), isTrue);
+        expect(success.message, contains('Обновление установлено'));
+        expect(success.lookupFailed, isFalse);
+      } finally {
+        rollback.dispose();
+        success.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'portable update offers a release link, not an installer action',
+    (t) async {
+      final updates = VectorUpdates(
+        installedBuild: 6,
+        canInstall: () => false,
+        readPreview: () async => true,
+        lookup: (_, _) async => UpdateFeedResult(
+          latest: UpdateManifest(
+            build: 8,
+            channel: 'preview',
+            sha256: 'a' * 64,
+            notes: 'Synthetic',
+          ),
+          valid: 1,
+        ),
+      );
+      try {
+        await updates.check();
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              bottomNavigationBar: VectorUpdateBanner(updates: updates),
+            ),
+          ),
+        );
+        await t.tap(find.text('Обновить'));
+        await t.pumpAndSettle();
+        expect(
+          find.textContaining('Портативная или нестандартная установка'),
+          findsOneWidget,
+        );
+        expect(find.text('Скопировать ссылку'), findsOneWidget);
+        expect(find.text('Установить'), findsNothing);
+        await t.tap(find.text('Позже'));
+        await t.pumpAndSettle();
+      } finally {
+        updates.dispose();
+      }
+    },
+  );
+  test(
+    'withdrawn manifest clears a stale update after successful recheck',
+    () async {
+      UpdateManifest? available = UpdateManifest(
+        build: 8,
+        channel: 'preview',
+        sha256: 'a' * 64,
+        notes: 'Test',
+      );
+      final updates = VectorUpdates(
+        installedBuild: 6,
+        readPreview: () async => true,
+        lookup: (_, _) async => UpdateFeedResult(latest: available, valid: 1),
+      );
+      try {
+        await updates.check();
+        expect(updates.visibleUpdate?.build, 8);
+        available = null;
+        await updates.check(manual: true);
+        expect(updates.visibleUpdate, isNull);
+      } finally {
+        updates.dispose();
+      }
+    },
+  );
   test('dismissed build stays hidden until a newer build arrives', () async {
     var build = 25;
     final updates = VectorUpdates(
@@ -198,6 +283,7 @@ void main() {
       final updates = VectorUpdates(
         installedBuild: 57,
         readPreview: () async => true,
+        canInstall: () => true,
         lookup: (_, offer) async {
           offer(manifest);
           offer(manifest);
@@ -330,10 +416,7 @@ class _PendingClient extends Fake implements HttpClient {
   set connectionTimeout(Duration? value) {}
   @override
   Future<HttpClientRequest> getUrl(Uri url) {
-    expect(
-      url.toString(),
-      '$updateRepo/releases/download/vector-windows-build-58/Vector-Setup-x64-58.exe.sha256',
-    );
+    expect(url.toString(), updateInstallerUri(58, checksum: true).toString());
     requests++;
     return pending.future;
   }

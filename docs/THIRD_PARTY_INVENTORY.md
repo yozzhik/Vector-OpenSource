@@ -11,6 +11,7 @@ The following exact hosted package versions are locked by pubspec.lock. License 
 | cli_util | 0.6.2 | BSD-3-Clause | [LICENSE](https://pub.dev/packages/cli_util/versions/0.6.2/license) |
 | clock | 1.1.3 | Apache-2.0 | [LICENSE](https://pub.dev/packages/clock/versions/1.1.3/license) |
 | collection | 1.19.1 | BSD-3-Clause | [LICENSE](https://pub.dev/packages/collection/versions/1.19.1/license) |
+| crypto | 3.0.8 | BSD-3-Clause | [LICENSE](https://pub.dev/packages/crypto/versions/3.0.8/license) |
 | cross_file | 0.3.5+5 | BSD-3-Clause | [LICENSE](https://pub.dev/packages/cross_file/versions/0.3.5+5/license) |
 | cupertino_icons | 1.0.9 | MIT | [LICENSE](https://pub.dev/packages/cupertino_icons/versions/1.0.9/license) |
 | cupertino_ui | 1.1.8 | BSD-3-Clause | [LICENSE](https://pub.dev/packages/cupertino_ui/versions/1.1.8/license) |

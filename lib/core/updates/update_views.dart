@@ -300,7 +300,11 @@ extension _UpdateViews on _DownloadDialogState {
             'Файл проверен. Сохраняем рабочее пространство перед перезапуском.',
           _Step.restart => 'Данные сохранены. Ждём ответа помощника установки.',
           _Step.notes =>
-            'Сохраните черновики. После установки Вектор перезапустится.',
+            widget.canInstall
+                ? 'Посмотрите изменения. После установки Vector перезапустится.'
+                : linkCopied
+                ? 'Ссылка на выпуск скопирована. Скачайте новый установщик вручную.'
+                : 'Портативная или нестандартная установка. Скачайте выпуск вручную: приложение не заменит эти файлы автоматически.',
         };
     final fraction = step == _Step.download && total > 0
         ? received / total
@@ -504,7 +508,10 @@ extension _UpdateViews on _DownloadDialogState {
                             : 'Отменить',
                       ),
                     ),
-                    if (review || failed && !_helperStarted)
+                    if (review && !widget.canInstall)
+                      _primary('Скопировать ссылку', copyReleaseLink)
+                    else if (widget.canInstall &&
+                        (review || failed && !_helperStarted))
                       _primary(
                         review ? 'Установить' : 'Повторить',
                         start,

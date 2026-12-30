@@ -109,5 +109,6 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
 
 add_executable(VectorUpdater updater.cpp)
 target_compile_features(VectorUpdater PRIVATE cxx_std_17)
+target_link_libraries(VectorUpdater PRIVATE bcrypt.lib)
 set_target_properties(VectorUpdater PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 install(TARGETS VectorUpdater RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)

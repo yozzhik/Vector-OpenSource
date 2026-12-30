@@ -83,6 +83,16 @@
       "notice_lf_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
     },
     {
+      "package": "crypto",
+      "version": "3.0.8",
+      "notice": "licenses/crypto-3.0.8.txt",
+      "license_page": "https://pub.dev/packages/crypto/versions/3.0.8/license",
+      "source_archive": "https://pub.dev/api/archives/crypto-3.0.8.tar.gz",
+      "archive_sha256": "e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4",
+      "notice_sha256": "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888",
+      "notice_lf_sha256": "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888"
+    },
+    {
       "package": "cupertino_icons",
       "version": "1.0.9",
       "notice": "licenses/cupertino_icons-1.0.9.txt",

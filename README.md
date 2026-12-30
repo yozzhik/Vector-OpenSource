@@ -18,7 +18,7 @@ Vector OpenSource хранит данные отдельно в папке %LOCA
     New-Item -ItemType Directory -Force $env:LOCALAPPDATA
     flutter run -d windows --dart-define=VECTOR_BUILD=0
 
-Автоматические и ручные обновления по умолчанию отключены у сборки из исходников. Независимый дистрибьютор может отдельно настроить HTTPS feed, номер сборки и опциональный notification topic через параметры VECTOR_ENABLE_UPDATES, VECTOR_BUILD, VECTOR_UPDATE_REPO, VECTOR_UPDATE_PUSH_TOPIC. Этот репозиторий не публикует обновления в сторонние репозитории и не использует Telegram, сторонние PAT или приватные runner.
+Source builds keep updates disabled. Official OSS release builds above 4 use the exact Vector-OpenSource public release feed; no tokens or notification topic are required. Build 4 requires a manual installation of a newer release before automatic updating is available. The separate OSS data profile is preserved. Portable/custom installs use the release page for manual updates.
 
 ## CI
 
@@ -28,4 +28,4 @@ Read-only проверки pull requests и main на стандартном Git
 
 Собственный исходный код и графика Vector распространяются по [GNU GPL v3.0 only](LICENSE) (GPL-3.0-only). Сторонние компоненты сохраняют оригинальные лицензии и уведомления: [реестр](docs/THIRD_PARTY_INVENTORY.md), [полные тексты лицензий](third_party/licenses/) и точные [источники зависимостей](third_party/SOURCES.json). Это не означает перелицензирование сторонних материалов.
 
-Проверочный workflow не загружает Actions artifacts и не публикует релизы. Ручной release job собирает и публикует файлы только в этот репозиторий после owner-approved protected environment и explicit opt-in; production updater остаётся отключённым до отдельной настройки.
+Verification uploads no Actions artifacts and publishes no releases. Protected owner-approved release dispatch publishes verified files and atomically advances the independent preview manifest only after anonymous download and checksum verification.

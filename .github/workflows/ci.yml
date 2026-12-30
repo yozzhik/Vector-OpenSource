@@ -43,6 +43,7 @@ jobs:
       - uses: ./.github/actions/windows-build
         with:
           app_build: ${{ github.run_number }}
+          enable_updates: "true"
       - name: Publish independently without Actions artifact storage
         shell: pwsh
         env:
@@ -58,5 +59,6 @@ jobs:
             if ($actual -ne $expected) { throw 'Artifact checksum mismatch' }
           }
           $tag = "vector-windows-build-$env:GITHUB_RUN_NUMBER"
-          & gh release create $tag $zip "$zip.sha256" $exe "$exe.sha256" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title "Vector OpenSource $env:GITHUB_RUN_NUMBER" --notes "Independent portable ZIP and Windows installer, GPL/source notices included. Updater not activated."
+          & gh release create $tag $zip "$zip.sha256" $exe "$exe.sha256" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title "Vector OpenSource $env:GITHUB_RUN_NUMBER" --notes "Independent OSS updater enabled. Build 4 requires a manual bridge installation. Program files roll back on installer failure; the isolated data profile is unchanged."
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
+          ./tool/publish_update_manifest.ps1 -Build $env:GITHUB_RUN_NUMBER -OutputDirectory $out

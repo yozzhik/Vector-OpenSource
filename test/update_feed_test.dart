@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector/core/updates/update_feed.dart';
 
 String manifest(String channel, int build, {String? hash}) => jsonEncode({
+  'schema': 1,
+  'repository': officialUpdateRepository,
   'channel': channel,
   'build': build,
   'sha256': hash ?? List.filled(64, 'a').join(),
@@ -20,6 +22,41 @@ String hint(String message, {String topic = updatePushTopic}) =>
 class _RealHttpOverrides extends HttpOverrides {}
 
 void main() {
+  test('official manifest rejects wrong or missing repository identity', () {
+    final hash = 'a' * 64;
+    final good = {
+      'schema': 1,
+      'repository': 'yozzhik/Vector-OpenSource',
+      'channel': 'preview',
+      'build': 8,
+      'sha256': hash,
+      'body': 'Notes',
+    };
+    expect(UpdateManifest.parse(jsonEncode(good), 'preview').build, 8);
+    expect(
+      () => UpdateManifest.parse(
+        jsonEncode({...good, 'repository': 'other/project'}),
+        'preview',
+      ),
+      throwsFormatException,
+    );
+    final missing = Map<String, Object>.from(good)..remove('repository');
+    expect(
+      () => UpdateManifest.parse(jsonEncode(missing), 'preview'),
+      throwsFormatException,
+    );
+    expect(
+      () => UpdateManifest.parse(jsonEncode({...good, 'schema': 2}), 'preview'),
+      throwsFormatException,
+    );
+    expect(
+      () => UpdateManifest.parse(
+        jsonEncode({...good, 'build': 1000000000}),
+        'preview',
+      ),
+      throwsFormatException,
+    );
+  });
   test('missing stable is not retried; preview is offered', () async {
     final called = <String>[];
     final result = await checkUpdateFeed(

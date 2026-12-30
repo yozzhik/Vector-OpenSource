@@ -10,11 +10,10 @@ import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
 import 'update_feed.dart';
+import 'update_integrity.dart';
 export 'update_feed.dart' show vectorBuild, vectorUpdatesEnabled;
 
 part 'update_views.dart';
-
-const _repo = updateRepo;
 
 // Register a durable save/flush callback before adding persistent workspace data.
 Future<void> Function()? vectorSaveBeforeUpdate;
@@ -66,6 +65,15 @@ Future<void> _writePreview(bool preview) async {
       .writeAsString(preview ? 'preview' : 'stable', flush: true);
 }
 
+Future<String?> _takeUpdateOutcome() async {
+  final file = File.fromUri(_updateSettings().uri.resolve('result.txt'));
+  if (!await file.exists()) return null;
+  if (await file.length() > 64) return null;
+  final value = (await file.readAsString()).trim();
+  await file.delete();
+  return value;
+}
+
 typedef UpdateLookup = Future<UpdateFeedResult> Function(
   bool preview,
   void Function(UpdateManifest manifest) onAvailable,
@@ -77,7 +85,11 @@ class VectorUpdates extends ChangeNotifier {
     Future<bool> Function()? readPreview,
     Future<void> Function(bool)? writePreview,
     UpdateLookup? lookup,
-  }) : _feedConfigured = lookup != null || vectorUpdatesEnabled,
+    bool Function()? canInstall,
+    Future<String?> Function()? readOutcome,
+  }) : _readOutcome = readOutcome ?? _takeUpdateOutcome,
+       _canInstall = canInstall ?? canInstallOssUpdate,
+       _feedConfigured = lookup != null || vectorUpdatesEnabled,
        _readChannel = readPreview ?? _readPreview,
        _writeChannel = writePreview ?? _writePreview,
        _lookup =
@@ -91,6 +103,8 @@ class VectorUpdates extends ChangeNotifier {
 
   final int installedBuild;
   final bool _feedConfigured;
+  final bool Function() _canInstall;
+  final Future<String?> Function() _readOutcome;
   final Future<bool> Function() _readChannel;
   final Future<void> Function(bool) _writeChannel;
   final UpdateLookup _lookup;
@@ -137,6 +151,39 @@ class VectorUpdates extends ChangeNotifier {
     });
   }
 
+  Future<bool> restoreOutcome() async {
+    try {
+      final status = await _readOutcome();
+      if (_disposed) return false;
+      switch (status) {
+        case 'success':
+          _feedback('Обновление установлено. Рабочие данные сохранены.');
+          return true;
+        case 'rollback':
+          _feedback(
+            'Не удалось установить обновление. Предыдущая версия восстановлена.',
+            retry: true,
+          );
+          return true;
+        case 'failed':
+          _feedback(
+            'Обновление не завершено. Проверьте журнал обновления; рабочий профиль не заменялся.',
+            retry: true,
+          );
+          return true;
+        case 'rejected':
+          _feedback(
+            'Обновление не началось: проверка установки или файла не пройдена.',
+            retry: true,
+          );
+          return true;
+      }
+    } catch (error) {
+      await _logUpdate(error);
+    }
+    return false;
+  }
+
   Future<void> check({bool manual = false}) {
     if (_disposed || installing || changingChannel) return Future<void>.value();
     if (!_feedConfigured) {
@@ -169,7 +216,13 @@ class VectorUpdates extends ChangeNotifier {
       if (_disposed) return;
       final result = await _lookup(preview, _offer);
       if (_disposed) return;
-      if (result.latest != null) _offer(result.latest!);
+      if (result.latest != null) {
+        _offer(result.latest!);
+      } else if (result.failed == 0) {
+        // A successful recheck may withdraw a previously advertised build.
+        _available = null;
+        _dismissed = null;
+      }
       if (manualChecking && visibleUpdate == null) {
         if (result.failed > 0) {
           _feedback('Не удалось проверить все каналы', retry: true);
@@ -248,8 +301,11 @@ class VectorUpdates extends ChangeNotifier {
                 duration: Duration(milliseconds: 125),
                 reverseDuration: Duration(milliseconds: 95),
               ),
-        builder: (_) =>
-            _DownloadDialog(manifest: manifest, installed: installedBuild),
+        builder: (_) => _DownloadDialog(
+          manifest: manifest,
+          installed: installedBuild,
+          canInstall: _canInstall(),
+        ),
       );
     } finally {
       installing = false;
@@ -266,9 +322,14 @@ class VectorUpdates extends ChangeNotifier {
 }
 
 class _DownloadDialog extends StatefulWidget {
-  const _DownloadDialog({required this.manifest, required this.installed});
+  const _DownloadDialog({
+    required this.manifest,
+    required this.installed,
+    required this.canInstall,
+  });
   final UpdateManifest manifest;
   final int installed;
+  final bool canInstall;
   @override
   State<_DownloadDialog> createState() => _DownloadDialogState();
 }
@@ -280,6 +341,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
   bool _helperStarted = false;
   HttpClient? _transfer, _checksumClient;
   String? problem;
+  bool linkCopied = false;
 
   bool get busy => step != _Step.notes && problem == null;
   bool get canClose => !busy || step.index < _Step.saving.index;
@@ -298,6 +360,13 @@ class _DownloadDialogState extends State<_DownloadDialog> {
     _closing = true;
     _checksumClient?.close(force: true);
     _transfer?.close(force: true);
+  }
+
+  Future<void> copyReleaseLink() async {
+    await Clipboard.setData(
+      ClipboardData(text: updateReleaseUri(widget.manifest.build).toString()),
+    );
+    if (mounted) setState(() => linkCopied = true);
   }
 
   void close() {
@@ -337,10 +406,17 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       if (response.statusCode != 200) {
         throw HttpException('HTTP ${response.statusCode}');
       }
-      return await utf8.decoder
-          .bind(response)
-          .join()
-          .timeout(const Duration(seconds: 20));
+      if (response.contentLength > 4096) {
+        throw const FormatException('Checksum response too large');
+      }
+      final bytes = <int>[];
+      await for (final chunk in response.timeout(const Duration(seconds: 20))) {
+        if (bytes.length + chunk.length > 4096) {
+          throw const FormatException('Checksum response too large');
+        }
+        bytes.addAll(chunk);
+      }
+      return utf8.decode(bytes);
     } finally {
       client.close(force: true);
       _checksumClient = null;
@@ -348,7 +424,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
   }
 
   Future<void> start() async {
-    if (busy || _closing || _helperStarted) return;
+    if (busy || _closing || _helperStarted || !widget.canInstall) return;
     setState(() {
       problem = null;
       received = 0;
@@ -358,18 +434,20 @@ class _DownloadDialogState extends State<_DownloadDialog> {
     final client = _transfer = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     Directory? dir;
+    File? cancel;
+    bool helperLaunched = false;
     try {
       final n = widget.manifest.build;
       final name = widget.manifest.installerName;
-      final base = '$_repo/releases/download/vector-windows-build-$n/$name';
-      final checksum = await _get(Uri.parse('$base.sha256'));
+      final uri = updateInstallerUri(n);
+      final checksum = await _get(updateInstallerUri(n, checksum: true));
       _ensureActive();
       final digest = widget.manifest.verifyChecksum(checksum);
       _stage(_Step.download);
       dir = await Directory.systemTemp.createTemp('vector-update-');
       _ensureActive();
       final partial = File('${dir.path}${Platform.pathSeparator}$name.part');
-      final request = await client.getUrl(Uri.parse(base));
+      final request = await client.getUrl(uri);
       request.headers.set('User-Agent', 'Vector-Updater');
       final response = await request.close().timeout(
         const Duration(seconds: 30),
@@ -406,31 +484,17 @@ class _DownloadDialogState extends State<_DownloadDialog> {
         throw const HttpException('Incomplete download');
       }
       _stage(_Step.verify);
-      final root = Platform.environment['SystemRoot'] ?? r'C:\Windows';
-      final escaped = partial.path.replaceAll("'", "''");
-      final result = await Process.run(
-        root + r'\System32\WindowsPowerShell\v1.0\powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          // A caller such as PowerShell 7 can supply an incompatible PSModulePath.
-          r'Import-Module -Name "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop; '
-              "(Microsoft.PowerShell.Utility\\Get-FileHash -LiteralPath '$escaped' -Algorithm SHA256 -ErrorAction Stop).Hash",
-        ],
-      );
-      if (result.exitCode != 0) {
-        throw const FileSystemException('SHA-256 computation failed');
-      }
-      if (result.stdout.toString().trim().toLowerCase() != digest) {
-        throw const FormatException('SHA-256 mismatch');
-      }
+      await verifyInstallerFile(partial, digest);
       _ensureActive();
       final verified = await partial.rename(
         dir.path + Platform.pathSeparator + name,
       );
       _stage(_Step.saving);
-      await vectorSaveBeforeUpdate?.call();
+      final save = vectorSaveBeforeUpdate;
+      if (save == null) {
+        throw const FileSystemException('Workspace save unavailable');
+      }
+      await save();
       _stage(_Step.restart);
       final app = File(Platform.resolvedExecutable);
       final native = File(
@@ -440,6 +504,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
         '${dir.path}${Platform.pathSeparator}VectorUpdater.exe',
       );
       final ready = File('${dir.path}${Platform.pathSeparator}ready');
+      cancel = File('${ready.path}.cancel');
       final log =
           '${_updateSettings().path}${Platform.pathSeparator}native-update.log';
       await _updateSettings().create(recursive: true);
@@ -450,7 +515,9 @@ class _DownloadDialogState extends State<_DownloadDialog> {
         ready.path,
         app.path,
         log,
+        digest,
       ], mode: ProcessStartMode.detached);
+      helperLaunched = true;
       _helperStarted = true;
       final deadline = DateTime.now().add(const Duration(seconds: 20));
       while (!await ready.exists()) {
@@ -465,7 +532,13 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       exit(0);
     } catch (error) {
       if (!_closing && error is! _Stopped) await _logUpdate(error);
-      if (dir != null) {
+      if (helperLaunched) {
+        try {
+          await cancel?.writeAsString('cancel', flush: true);
+        } catch (_) {}
+        _helperStarted = false;
+      }
+      if (dir != null && !helperLaunched) {
         try {
           await dir.delete(recursive: true);
         } catch (_) {}

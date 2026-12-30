@@ -6,6 +6,10 @@ const vectorBuild = int.fromEnvironment('VECTOR_BUILD');
 // Source builds do not subscribe to or query any distribution by default.
 // A distributor must explicitly supply its own HTTPS release feed, build number,
 // and optional notification topic. No credential is embedded in the application.
+const officialUpdateRepository = 'yozzhik/Vector-OpenSource';
+const officialUpdateRepo = 'https://github.com/$officialUpdateRepository';
+const officialManifestBase =
+    'https://raw.githubusercontent.com/$officialUpdateRepository/updates';
 const updateRepo = String.fromEnvironment('VECTOR_UPDATE_REPO');
 const updatePushTopic = String.fromEnvironment('VECTOR_UPDATE_PUSH_TOPIC');
 const updatePushUrl = updatePushTopic == ''
@@ -13,8 +17,34 @@ const updatePushUrl = updatePushTopic == ''
     : 'https://ntfy.sh/$updatePushTopic/json';
 const vectorUpdatesEnabled =
     bool.fromEnvironment('VECTOR_ENABLE_UPDATES') &&
-    vectorBuild > 0 &&
-    updateRepo != '';
+    vectorBuild > 4 &&
+    updateRepo == officialUpdateRepo;
+
+Uri updateManifestUri(String channel) {
+  if (channel != 'stable' && channel != 'preview') {
+    throw ArgumentError.value(channel, 'channel');
+  }
+  return Uri.parse('$officialManifestBase/$channel.json');
+}
+
+Uri updateInstallerUri(int build, {bool checksum = false}) {
+  if (build <= 0 || build > 999999999) {
+    throw ArgumentError.value(build, 'build');
+  }
+  final name = 'Vector-Setup-x64-$build.exe';
+  return Uri.parse(
+    '$officialUpdateRepo/releases/download/vector-windows-build-$build/$name${checksum ? '.sha256' : ''}',
+  );
+}
+
+Uri updateReleaseUri(int build) {
+  if (build <= 0 || build > 999999999) {
+    throw ArgumentError.value(build, 'build');
+  }
+  return Uri.parse(
+    '$officialUpdateRepo/releases/tag/vector-windows-build-$build',
+  );
+}
 
 typedef ManifestReader = Future<String?> Function(String channel);
 
@@ -34,9 +64,12 @@ class UpdateManifest {
   factory UpdateManifest.parse(String source, String expectedChannel) {
     final data = jsonDecode(source);
     if (data is! Map<String, dynamic> ||
+        data['schema'] != 1 ||
+        data['repository'] != officialUpdateRepository ||
         data['channel'] != expectedChannel ||
         data['build'] is! int ||
         (data['build'] as int) <= 0 ||
+        (data['build'] as int) > 999999999 ||
         data['sha256'] is! String ||
         !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(data['sha256'] as String) ||
         (data['body'] != null && data['body'] is! String)) {
@@ -116,12 +149,7 @@ Future<String?> readUpdateManifest(String channel) async {
     throw ArgumentError.value(channel, 'channel');
   }
   if (!vectorUpdatesEnabled) return null;
-  final uri = Uri.parse(
-    '$updateRepo/releases/download/update-$channel/$channel.json',
-  );
-  if (uri.scheme != 'https' || uri.host.isEmpty) {
-    throw const FormatException('Update feed must use HTTPS');
-  }
+  final uri = updateManifestUri(channel);
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
     return await (() async {

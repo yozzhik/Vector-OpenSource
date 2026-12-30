@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $bundle = (Resolve-Path $BundlePath).Path
-foreach ($file in @('vector.exe','flutter_windows.dll','data\app.so')) {
+foreach ($file in @('vector.exe','VectorUpdater.exe','flutter_windows.dll','data\app.so')) {
     if (!(Test-Path -LiteralPath (Join-Path $bundle $file))) { throw "Missing $file" }
 }
 if (!(Test-Path -LiteralPath $InnoCompiler)) { throw 'Inno compiler missing' }
