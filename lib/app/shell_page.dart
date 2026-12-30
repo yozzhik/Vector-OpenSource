@@ -567,6 +567,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         )
       : _projectView != null && _project != null
       ? ProjectWorkspace(
+          openDiary: openJournal,
           key: ValueKey(_project!['id']),
           store: widget.store,
           project: _project!,
@@ -702,25 +703,34 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         )
       : _page == AppPage.diary
       ? DiaryPage(
+          onCalendar: openCalendar,
+          dayRequest: _live.dayRequest,
           key: ValueKey(_route),
           draft: _days.putIfAbsent(
             _route.id!,
             () => DiaryDraft(widget.store, _route.id!),
           ),
-          onToday: () => visit(diaryRoute(DateTime.now()), withinDiary: true),
-          onDay: (day) => visit(
-            (page: AppPage.diary, id: day),
-            withinDiary: true,
-            validate: true,
-          ),
+          onToday: () => browseJournalDay(diaryRoute(DateTime.now()).id!),
+          onDay: browseJournalDay,
           draftFor: (day) => _days[day],
           resolveDay: (day) =>
               _days.putIfAbsent(day, () => DiaryDraft(widget.store, day)),
         )
       : _page == AppPage.events
       ? EventsPage(
+          openDiary: openJournal,
           key: _route.id == null ? _live.events : ValueKey(_route),
           initialEventId: _route.id,
+          initialDay: _session.active.calendarDay,
+          initialAgenda: _session.active.agenda,
+          onViewChanged: _route.id != null
+              ? null
+              : (day, agenda) {
+                  if (_page != AppPage.events || _route.id != null) return;
+                  _session.active.calendarDay = day;
+                  _session.active.agenda = agenda;
+                  _rememberTaskView();
+                },
           store: widget.store,
           revision: revision,
           openTask: (t) => setState(() => _selected = t),

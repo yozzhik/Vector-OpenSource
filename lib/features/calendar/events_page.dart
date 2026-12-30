@@ -26,7 +26,11 @@ class EventsPage extends StatefulWidget {
   const EventsPage({
     super.key,
     required this.store,
+    this.openDiary,
     this.initialEventId,
+    this.initialDay,
+    this.initialAgenda = false,
+    this.onViewChanged,
     this.pickIcs,
     this.tabProjectId,
     this.tabTaskProjects,
@@ -35,9 +39,12 @@ class EventsPage extends StatefulWidget {
     required this.openTask,
     required this.revision,
   });
+  final ValueChanged<String>? openDiary;
   final WorkspaceStore store;
   final Future<String?> Function()? pickIcs;
-  final String? initialEventId, tabProjectId;
+  final String? initialEventId, tabProjectId, initialDay;
+  final bool initialAgenda;
+  final void Function(String?, bool)? onViewChanged;
   final Set<String>? tabTaskProjects;
   final bool tabMode, projectMode;
   final int revision;
@@ -49,9 +56,21 @@ class EventsPage extends StatefulWidget {
 class EventsPageState extends State<EventsPage> {
   final _firstImported = GlobalKey();
   final _pageScroll = ScrollController();
+  final _sideScroll = ScrollController();
+
+  void _rememberView() => widget.onViewChanged?.call(selected, agenda);
+
+  void showDay(String iso) {
+    final date = DateTime.tryParse(iso);
+    if (date == null || isoDay(date) != iso) return;
+    month = DateTime(date.year, date.month);
+    agenda = false;
+    _pickDay(iso, reveal: true);
+  }
+
   final _selectedScroll = ScrollController();
 
-  void _pickDay(String? day, {bool goToday = false}) {
+  void _pickDay(String? day, {bool goToday = false, bool reveal = false}) {
     setState(() {
       _reveal = null;
       selected = day;
@@ -60,12 +79,14 @@ class EventsPageState extends State<EventsPage> {
         agenda = false;
       }
     });
+    _rememberView();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || selected != day) return;
+      if (_sideScroll.hasClients) _sideScroll.jumpTo(0);
       if (_selectedScroll.hasClients) _selectedScroll.jumpTo(0);
       if (day != null &&
           !widget.tabMode &&
-          (context.size?.width ?? 1000) < 870 &&
+          (reveal || (context.size?.width ?? 1000) < 870) &&
           _pageScroll.hasClients) {
         _pageScroll.jumpTo(0);
       }
@@ -115,6 +136,7 @@ class EventsPageState extends State<EventsPage> {
         selected = added.first['start'];
         month = DateTime.parse(selected!);
       });
+      _rememberView();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final target = _firstImported.currentContext;
         if (target != null) {
@@ -141,6 +163,7 @@ class EventsPageState extends State<EventsPage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_importShortcut);
+    _sideScroll.dispose();
     _pageScroll.dispose();
     _selectedScroll.dispose();
     super.dispose();
@@ -184,7 +207,12 @@ class EventsPageState extends State<EventsPage> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_importShortcut);
     final id = widget.initialEventId;
-    if (id == null) return;
+    if (id == null) {
+      selected = widget.initialDay;
+      month = DateTime.tryParse(selected ?? '') ?? month;
+      agenda = widget.initialAgenda;
+      return;
+    }
     final event = events.where((item) => item['id'] == id).firstOrNull;
     if (event == null) return;
     selected = eventDay(event['start']);
@@ -220,6 +248,7 @@ class EventsPageState extends State<EventsPage> {
             if (day != null) {
               selected = day;
               month = DateTime.tryParse(day) ?? month;
+              _rememberView();
             }
           });
         }
@@ -238,6 +267,7 @@ class EventsPageState extends State<EventsPage> {
           selected = event['start'];
           month = DateTime.parse(selected!);
         });
+        _rememberView();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -550,6 +580,20 @@ class EventsPageState extends State<EventsPage> {
     final dayTasks = picked == null
         ? <JsonObject>[]
         : byDay[picked] ?? <JsonObject>[];
+    Widget journal(String day) => Tooltip(
+      message: 'Открыть личный дневник за ${shortCalendarDate(day, today)}',
+      child: TextButton.icon(
+        key: ValueKey('calendar-journal:$day'),
+        style: vectorActionStyle(appearance: context.appearance),
+        onPressed: () => widget.openDiary?.call(day),
+        icon: VectorIcon(
+          Icons.menu_book_outlined,
+          size: 16,
+          color: color(VectorColor.accent),
+        ),
+        label: const Text('Дневник'),
+      ),
+    );
     final pickedPanel = picked == null
         ? null
         : box(
@@ -557,6 +601,25 @@ class EventsPageState extends State<EventsPage> {
                 ? 'Сегодня, ${shortCalendarDate(picked, today)}'
                 : shortCalendarDate(picked, today),
             [
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  if (widget.openDiary != null && picked.compareTo(today) <= 0)
+                    journal(picked),
+                  TextButton.icon(
+                    key: const ValueKey('calendar-add-selected'),
+                    onPressed: busy || _importing ? null : () => edit(),
+                    style: vectorActionStyle(appearance: context.appearance),
+                    icon: const VectorIcon(Icons.add, size: 15),
+                    label: Text(
+                      widget.openDiary != null && picked.compareTo(today) <= 0
+                          ? 'Событие'
+                          : 'Добавить событие',
+                    ),
+                  ),
+                ],
+              ),
+              Divider(height: 12, color: color(VectorColor.stroke2)),
               if (dayEvents.isEmpty && dayTasks.isEmpty)
                 empty('На этот день ничего не запланировано.'),
               if (dayEvents.isNotEmpty || dayTasks.isNotEmpty)
@@ -582,14 +645,6 @@ class EventsPageState extends State<EventsPage> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 7),
-              TextButton.icon(
-                key: const ValueKey('calendar-add-selected'),
-                onPressed: busy || _importing ? null : () => edit(),
-                style: vectorActionStyle(appearance: context.appearance),
-                icon: const VectorIcon(Icons.add, size: 15),
-                label: const Text('Добавить событие'),
-              ),
             ],
             key: const ValueKey('calendar-selected-day'),
             subtitle:
@@ -731,7 +786,7 @@ class EventsPageState extends State<EventsPage> {
       final tile = Material(
         color: iso == selected
             ? context.surfaceTint(color(VectorColor.accent), amount: .18)
-            : iso == today
+            : iso == today && selected == null
             ? Color.alphaBlend(
                 color(VectorColor.accentSoft),
                 color(VectorColor.bg2),
@@ -744,8 +799,8 @@ class EventsPageState extends State<EventsPage> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(9),
           side: BorderSide(
-            width: iso == selected || iso == today ? 2 : 1,
-            color: iso == today || iso == selected
+            width: iso == selected ? 2 : 1,
+            color: iso == selected
                 ? color(VectorColor.accent)
                 : color(VectorColor.stroke2),
           ),
@@ -1005,6 +1060,7 @@ class EventsPageState extends State<EventsPage> {
                     _reveal = null;
                     selected = null;
                     agenda = false;
+                    _rememberView();
                   }),
                   icon: const VectorIcon(Icons.chevron_left, size: 16),
                 ),
@@ -1043,6 +1099,7 @@ class EventsPageState extends State<EventsPage> {
                           _reveal = null;
                           selected = null;
                           agenda = false;
+                          _rememberView();
                         }),
                         icon: const VectorIcon(Icons.chevron_right, size: 16),
                       ),
@@ -1096,6 +1153,7 @@ class EventsPageState extends State<EventsPage> {
                         selected = null;
                         _reveal = null;
                       }
+                      _rememberView();
                     }),
                   ),
                 ],
@@ -1126,8 +1184,8 @@ class EventsPageState extends State<EventsPage> {
               )
             else if (widget.projectMode)
               const SizedBox(height: 13),
-            if (!wide &&
-                !widget.tabMode &&
+            if (((!wide && !widget.tabMode) ||
+                    (widget.tabMode && !widget.projectMode)) &&
                 pickedPanel != null &&
                 _reveal == null)
               pickedPanel,
@@ -1141,13 +1199,22 @@ class EventsPageState extends State<EventsPage> {
                   Container(
                     key: ValueKey('calendar-agenda-day:${entries[i].day}'),
                     padding: const EdgeInsets.fromLTRB(6, 14, 6, 5),
-                    child: Text(
-                      shortCalendarDate(entries[i].day, today),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: color(VectorColor.text2),
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            shortCalendarDate(entries[i].day, today),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: color(VectorColor.text2),
+                            ),
+                          ),
+                        ),
+                        if (widget.openDiary != null &&
+                            entries[i].day.compareTo(today) <= 0)
+                          journal(entries[i].day),
+                      ],
                     ),
                   ),
                 entry(entries[i].item, event: entries[i].event),
@@ -1167,55 +1234,78 @@ class EventsPageState extends State<EventsPage> {
                 : body,
           );
         }
+        final heading = Row(
+          children: [
+            const Expanded(
+              child: WorkspaceTitle('События', Icons.calendar_month_outlined),
+            ),
+            Tooltip(
+              message: 'Импорт из календаря · Ctrl+Shift+I',
+              child: TextButton.icon(
+                style: vectorActionStyle(appearance: context.appearance),
+                onPressed: busy ? null : _import,
+                icon: const VectorIcon(Icons.file_download_outlined, size: 16),
+                label: const Text('Импорт .ics'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              style: vectorActionStyle(
+                appearance: context.appearance,
+                primary: true,
+              ),
+              onPressed: busy ? null : () => edit(),
+              icon: const VectorIcon(Icons.add, size: 15),
+              label: const Text('Событие'),
+            ),
+          ],
+        );
+        // Keep the selected-day inspector visible when the last week is
+        // below the fold. Each column keeps its own scroll position.
+        if (wide && bounds.hasBoundedHeight) {
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                heading,
+                const SizedBox(height: 12),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          controller: _pageScroll,
+                          child: body,
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                      SizedBox(
+                        width: 300,
+                        child: SingleChildScrollView(
+                          controller: _sideScroll,
+                          child: side,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
         return SingleChildScrollView(
           controller: _pageScroll,
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: WorkspaceTitle(
-                      'События',
-                      Icons.calendar_month_outlined,
-                    ),
-                  ),
-                  Tooltip(
-                    message: 'Импорт из календаря · Ctrl+Shift+I',
-                    child: TextButton.icon(
-                      style: vectorActionStyle(appearance: context.appearance),
-                      onPressed: busy ? null : _import,
-                      icon: const VectorIcon(
-                        Icons.file_download_outlined,
-                        size: 16,
-                      ),
-                      label: const Text('Импорт .ics'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton.icon(
-                    style: vectorActionStyle(
-                      appearance: context.appearance,
-                      primary: true,
-                    ),
-                    onPressed: busy ? null : () => edit(),
-                    icon: const VectorIcon(Icons.add, size: 15),
-                    label: const Text('Событие'),
-                  ),
-                ],
-              ),
+              heading,
               const SizedBox(height: 12),
-              if (wide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: body),
-                    const SizedBox(width: 24),
-                    SizedBox(width: 300, child: side),
-                  ],
-                )
-              else ...[
+              if (wide) ...[
+                body,
+                side,
+              ] else ...[
                 body,
                 const SizedBox(height: 12),
                 if (pickedPanel == null) upcomingPanel,

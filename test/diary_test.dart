@@ -700,6 +700,64 @@ void main() {
   };
 
   const search = ValueKey('diary-search');
+  test(
+    'Calendar view belongs to its tab and rejects invalid persisted dates',
+    () {
+      final tabs = WorkingTabs();
+      tabs.visit((page: AppPage.events, id: null));
+      tabs.active.calendarDay = '2028-02-29';
+      tabs.visit(route, separate: true);
+      final index = RouteIndex({'projects': [], 'customTabs': []});
+      final restored = WorkingTabs(saved: tabs.encode(), index: index);
+      expect(restored.tabs.first.calendarDay, '2028-02-29');
+      expect(restored.active.calendarDay, isNull);
+      final bad = restored.tabs.first.encode()..['calendarDay'] = '2027-02-29';
+      expect(WorkingTab.read(bad, index)!.calendarDay, isNull);
+    },
+  );
+  testWidgets(
+    'Narrow Ctrl+F keeps the day, promotion searches all dates and calendar shortcut uses the row date',
+    (t) async {
+      final store = await setup(t, const Size(485, 410));
+      const other = '2031-12-30';
+      store.document.data['diaryNotes'] = [
+        entry(day, 'Общее сегодня'),
+        entry(other, 'Общее вчера'),
+      ];
+      String? opened;
+      final draft = DiaryDraft(store, day);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DiaryPage(
+              draft: draft,
+              onToday: () {},
+              onCalendar: (date) => opened = date,
+              clock: () => DateTime(2032),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(search), 'общее');
+      await t.pumpAndSettle();
+      expect(find.text('Запись дня'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('diary-scope')));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(find.byKey(search)).controller!.text, 'общее');
+      expect(find.text('Запись дня'), findsNWidgets(2));
+      await t.tap(find.byKey(const ValueKey('diary-calendar:2031-12-30')));
+      await t.pumpAndSettle();
+      expect(opened, other);
+      expect(draft.day, day);
+      await t.pumpWidget(const SizedBox());
+      draft.dispose();
+    },
+  );
 
   testWidgets(
     'Day rail searches with Ctrl+F and opens by ID without discarding changes',

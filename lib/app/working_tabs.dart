@@ -195,6 +195,9 @@ class WorkingTab {
   LabLayout get lab => _lab ??= LabLayout();
   TaskViewState? _taskView;
   TaskViewState get taskView => _taskView ??= TaskViewState();
+  // The global calendar belongs to its tab, not to the exported workspace.
+  String? calendarDay;
+  bool agenda = false;
   final _daily = <String, DailyViewState>{};
   DailyViewState daily(String list) =>
       _daily.putIfAbsent(list, DailyViewState.new);
@@ -205,6 +208,8 @@ class WorkingTab {
     'history': history.routes.map(_encode).toList(),
     'position': history.position,
     'pinned': pinned,
+    'calendarDay': ?calendarDay,
+    if (agenda) 'agenda': true,
     if (_lab?.encode() case final JsonObject prefs when prefs.isNotEmpty)
       'lab': prefs,
     for (final entry in _daily.entries)
@@ -234,6 +239,11 @@ class WorkingTab {
           ? TaskViewState.read(value['taskView'])
           : null,
     );
+    if (value['calendarDay'] case final String day
+        when shortCalendarDate(day, '') != day) {
+      tab.calendarDay = day;
+    }
+    tab.agenda = value['agenda'] == true;
     if (value['lab'] case final JsonObject prefs) {
       tab._lab = LabLayout.read(prefs);
     }

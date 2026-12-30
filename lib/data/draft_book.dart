@@ -19,10 +19,19 @@ enum DraftStatus { pending, saved, memoryOnly, failed }
 
 enum DraftKind { idea, home, personal, note, diary }
 
-typedef DraftTarget = ({DraftKind kind, String? project, String? id});
+typedef DraftTarget = ({
+  DraftKind kind,
+  String? project,
+  String? id,
+  String? child,
+});
 
-DraftTarget draftTarget(DraftKind kind, {String? project, String? id}) =>
-    (kind: kind, project: project, id: id);
+DraftTarget draftTarget(
+  DraftKind kind, {
+  String? project,
+  String? id,
+  String? child,
+}) => (kind: kind, project: project, id: id, child: child);
 
 class LocalDraft {
   LocalDraft._(this._data);
@@ -39,6 +48,7 @@ class LocalDraft {
     DraftKind.values.byName(_data['kind']),
     project: _data['project'],
     id: _data['id'],
+    child: _data['child'],
   );
   String get _slot => _data['slot'];
 }
@@ -130,12 +140,48 @@ class DraftBook {
             _folderAllowed(p, n['folderId']);
       case DraftKind.diary:
         final rows = data['diaryNotes'];
-        if (t.id == null || (rows != null && rows is! List)) return false;
+        if (t.id == null ||
+            t.project != null ||
+            (rows != null && rows is! List)) {
+          return false;
+        }
+        final parsed = DateTime.tryParse('${t.id}T00:00:00Z');
+        if (parsed == null ||
+            parsed.toIso8601String().split('T').first != t.id) {
+          return false;
+        }
         final days = _days(t);
-        return days.isEmpty ||
-            days.length == 1 &&
-                !_locked(days.first) &&
-                days.first['body'] is String;
+        if (days.isNotEmpty &&
+            (days.length != 1 ||
+                _locked(days.first) ||
+                days.first['body'] is! String)) {
+          return false;
+        }
+        if (t.child == null) return true;
+        final parent = days.singleOrNull;
+        if (parent != null &&
+            (parent['id'] is! String || (parent['id'] as String).isEmpty)) {
+          return false;
+        }
+        final notes = parent?['extraNotes'] ?? const [];
+        if (notes is! List) return false;
+        final ids = <String>{};
+        for (final n in notes) {
+          if (n is! JsonObject ||
+              n['id'] is! String ||
+              (n['id'] as String).isEmpty ||
+              !ids.add(n['id']) ||
+              n['title'] is! String ||
+              n['body'] is! String) {
+            return false;
+          }
+          if (n['id'] == t.child && (_locked(n) || n['ownerId'] != 'me')) {
+            return false;
+          }
+        }
+        // Only a locally allocated, not-yet-committed ID may be missing.
+        return ids.contains(t.child) ||
+            RegExp(r'^note:\d+:\d+$').hasMatch(t.child!);
       case DraftKind.idea:
         return _folderAllowed(p, t.id);
       case DraftKind.home:
@@ -150,14 +196,23 @@ class DraftBook {
           .where((row) => row['date'] == t.id && row['ownerId'] == 'me')
           .toList();
 
-  String _version(DraftTarget t) {
+  String _version(DraftTarget t, {bool emptyDay = false}) {
     final p = _one(_data['projects'], 'id', t.project);
-    final row = switch (t.kind) {
+    final parent = switch (t.kind) {
       DraftKind.note => _one(p?['notes'], 'id', t.id),
       DraftKind.diary => _days(t).singleOrNull,
       _ => null,
     };
+    final row = t.child == null
+        ? parent
+        : _one(parent?['extraNotes'], 'id', t.child);
     return _hash([
+      if (t.child != null) ...[
+        t.id,
+        t.child,
+        emptyDay ? null : parent?['id'],
+        emptyDay ? null : parent?['created'],
+      ],
       _one(_data['workspaces'], 'id', _data['activeWs'])?['created'],
       p?['created'],
       _one(_data['members'], 'id', 'me')?['created'],
@@ -172,13 +227,124 @@ class DraftBook {
     ]);
   }
 
+  // A second editor on the same day can be touched before the first
+  // write reaches disk. Keep the primary entry's original fingerprint
+  // and distinguish a genuinely empty day from a replacement document.
+  String? _dayBase(DraftTarget t) {
+    if (t.kind != DraftKind.diary) return null;
+    for (final item in _items.values) {
+      if (_live.contains(item._slot) &&
+          item.space == _data['activeWs'] &&
+          item.target.kind == DraftKind.diary &&
+          item.target.id == t.id) {
+        return item._data['dayBase'] ??
+            _version(draftTarget(DraftKind.diary, id: t.id));
+      }
+    }
+    return _version(draftTarget(DraftKind.diary, id: t.id));
+  }
+
+  // Capture fingerprints at the same instant as WorkspaceStore's snapshot.
+  // If the user keeps typing during I/O, their next checkpoint must be
+  // compared to the version that actually landed, never to newer edits.
+  void Function() diaryCommit() {
+    final versions = <String, (String, String)>{};
+    final adopted = <LocalDraft>[];
+    for (final item in _items.values) {
+      final t = item.target;
+      if (item._data.containsKey('beforeCreation') && _valid(item)) {
+        adopted.add(item);
+      }
+      if (t.kind == DraftKind.diary &&
+          _live.contains(item._slot) &&
+          _allowed(t)) {
+        versions[item._slot] = (
+          _version(t),
+          _version(draftTarget(DraftKind.diary, id: t.id)),
+        );
+      }
+    }
+    return () {
+      var changed = false;
+      for (final item in adopted) {
+        item._data.remove('beforeCreation');
+        changed = true;
+      }
+      for (final entry in versions.entries) {
+        final item = _items[entry.key];
+        if (item == null ||
+            !_live.contains(entry.key) ||
+            item.space != _data['activeWs']) {
+          continue;
+        }
+        item._data['version'] = entry.value.$1;
+        item._data['dayBase'] = entry.value.$2;
+        item._data['emptyDay'] = false;
+        changed = true;
+      }
+      if (changed) _change();
+    };
+  }
+
   bool _fresh(LocalDraft item) =>
       item.time <= _now && _now - item.time < lifetime.inMilliseconds;
   bool _valid(LocalDraft item) =>
       item.space == _data['activeWs'] &&
       _fresh(item) &&
       _allowed(item.target) &&
-      item._data['version'] == _version(item.target);
+      item._data['version'] == _version(item.target) &&
+      !_alreadyWritten(item);
+
+  bool _alreadyWritten(LocalDraft item) {
+    final t = item.target;
+    if (t.kind != DraftKind.diary) return false;
+    final parent = _days(t).singleOrNull;
+    final row = t.child == null
+        ? parent
+        : _one(parent?['extraNotes'], 'id', t.child);
+    if (row == null &&
+        item.text.trim().isEmpty &&
+        (item.title ?? '').trim().isEmpty) {
+      return true;
+    }
+    return row != null &&
+        row['body'] == item.text &&
+        (t.child == null || row['title'] == item.title);
+  }
+
+  // Restoring one of several new entries creates the day. Only advance
+  // siblings which were verified against that exact empty day just before
+  // creation. A replaced, hidden or already existing ID is never adopted.
+  void Function() creatingDay(String day) {
+    final siblings = _items.values
+        .where(
+          (item) =>
+              !_live.contains(item._slot) &&
+              item.target.kind == DraftKind.diary &&
+              item.target.id == day &&
+              item.target.child != null &&
+              _valid(item),
+        )
+        .toList();
+    return () {
+      for (final item in siblings) {
+        final t = item.target;
+        final row = _days(t).singleOrNull;
+        if (row?['id'] == 'day:me:$day' &&
+            _allowed(t) &&
+            _one(row?['extraNotes'], 'id', t.child) == null) {
+          // A second interruption can occur before the new parent commits.
+          // Keep the original fingerprint only across this write window.
+          item._data['beforeCreation'] = item._data['version'];
+          item._data['version'] = _version(t);
+          item._data['dayBase'] = _version(
+            draftTarget(DraftKind.diary, id: day),
+          );
+          item._data['emptyDay'] = false;
+        }
+      }
+    };
+  }
 
   Future<void> load() async {
     try {
@@ -197,6 +363,20 @@ class DraftBook {
       for (final row in (payload['items'] as List).take(maxCount)) {
         final item = LocalDraft._(row);
         if (utf8.encode(jsonEncode(row)).length <= maxBytes) {
+          if (row.containsKey('beforeCreation') &&
+              item.target.kind == DraftKind.diary &&
+              item.target.child != null &&
+              item.space == _data['activeWs'] &&
+              _allowed(item.target)) {
+            final original = row.remove('beforeCreation');
+            if (_days(item.target).isEmpty) {
+              row['version'] = original;
+              row['dayBase'] = _version(
+                draftTarget(DraftKind.diary, id: item.target.id),
+              );
+              row['emptyDay'] = true;
+            }
+          }
           _items[item._slot] = item;
         }
       }
@@ -323,14 +503,32 @@ class DraftBook {
         last != null &&
         last.space == _data['activeWs'] &&
         last.target == target;
+    final base = _dayBase(target);
+    final emptyDay =
+        base != null &&
+        (_days(target).isEmpty ||
+            _items.values.any(
+              (i) =>
+                  _live.contains(i._slot) &&
+                  i.space == _data['activeWs'] &&
+                  i.target.id == target.id &&
+                  i._data['emptyDay'] == true,
+            ));
     final item = LocalDraft._({
       'space': _data['activeWs'],
       'slot': slot,
       'kind': target.kind.name,
       'project': target.project,
       'id': target.id,
+      'child': target.child,
       'time': _now,
-      'version': same ? last._data['version'] : _version(target),
+      'dayBase': ?base,
+      if (emptyDay) 'emptyDay': true,
+      'version': same
+          ? last._data['version']
+          : target.child == null && base != null
+          ? base
+          : _version(target, emptyDay: emptyDay),
       'text': text,
       'offset': offset,
       'title': title,

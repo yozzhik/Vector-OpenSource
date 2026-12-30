@@ -22,6 +22,7 @@ part 'diary_browser.dart';
 part 'diary_files.dart';
 part 'diary_history.dart';
 part 'diary_notes.dart';
+part 'diary_recovery.dart';
 
 /// Same lifetime as a shell workspace. Closing the tab must not lose a
 /// failed save or detach a pending edit from its original calendar day.
@@ -51,7 +52,7 @@ class DiaryDraft extends ChangeNotifier {
     return const {};
   }
 
-  void _remember({bool? rail, bool? root, bool? ascending}) {
+  void _remember({bool? rail, bool? root, bool? ascending, double? width}) {
     if (!available) return;
     final prefs = _view;
     final previous = store.localTabs[_space];
@@ -59,6 +60,8 @@ class DiaryDraft extends ChangeNotifier {
       if (previous is JsonObject) ...previous,
       'diaryView': <String, dynamic>{
         'rail': rail ?? prefs['rail'] != false,
+        if (width != null || prefs['width'] is num)
+          'width': width ?? prefs['width'],
         'root': root ?? false,
         'ascending': ascending ?? prefs['ascending'] == true,
         'day': day,
@@ -226,6 +229,7 @@ class DiaryDraft extends ChangeNotifier {
         (note['archived'] == true) == value) {
       return;
     }
+    if (value) store.recovery?.finish(note);
     _modified.add(note);
     note['archived'] = value;
     if (value && identical(note, _selected)) _selected = null;
@@ -255,7 +259,16 @@ class DiaryDraft extends ChangeNotifier {
         _note!['ownerId'] != 'me') {
       return;
     }
-    if (_selected == null && field == 'body') {
+    final child = _selected;
+    if (child != null) {
+      store.recovery?.stage(
+        child,
+        draftTarget(DraftKind.diary, id: day, child: child['id']),
+        field == 'body' ? text : child['body'],
+        title: field == 'title' ? text : child['title'],
+        offset: controller.selection.extentOffset,
+      );
+    } else if (field == 'body') {
       store.recovery?.stage(
         this,
         draftTarget(DraftKind.diary, id: day),
@@ -266,6 +279,7 @@ class DiaryDraft extends ChangeNotifier {
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final rows = (_document.data['diaryNotes'] ??= <dynamic>[]) as List;
     if (_note == null) {
+      final created = store.recovery?.creatingDay(day);
       _note = {
         'id': 'day:me:$day',
         'body': '',
@@ -274,8 +288,8 @@ class DiaryDraft extends ChangeNotifier {
         'created': stamp,
       };
       rows.add(_note);
+      created?.call();
     }
-    final child = _selected;
     final adding = child != null && identical(child, _pending);
     if (adding) {
       final notes = (_note!['extraNotes'] ??= <dynamic>[]) as List;
@@ -327,6 +341,9 @@ class DiaryDraft extends ChangeNotifier {
       await store.save();
       if (rev == _revision) {
         store.recovery?.finish(this);
+        for (final child in _modified) {
+          store.recovery?.finish(child);
+        }
         _modified.clear();
         dirty = false;
         failed = false;
@@ -357,13 +374,16 @@ class DiaryPage extends StatefulWidget {
     required this.draft,
     required this.onToday,
     this.onDay,
+    this.onCalendar,
+    this.dayRequest = 0,
     this.draftFor,
     this.resolveDay,
     this.clock = DateTime.now,
   });
   final DiaryDraft draft;
   final VoidCallback onToday;
-  final ValueChanged<String>? onDay;
+  final ValueChanged<String>? onDay, onCalendar;
+  final int dayRequest;
   final DiaryDraft? Function(String)? draftFor;
   final DiaryDraft Function(String)? resolveDay;
   final DateTime Function() clock;
@@ -401,19 +421,47 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   final _files = GlobalKey<_DiaryFileBarState>();
   bool _active = false;
   final _search = FocusNode();
+  final _query = TextEditingController();
   late bool _rail = widget.draft._view['rail'] != false;
+  late double? _width = widget.draft._view['width'] is num
+      ? (widget.draft._view['width'] as num).toDouble()
+      : null;
+  bool _dayOnly = false;
   late bool _root =
+      widget.dayRequest == 0 &&
       widget.draft._view['root'] == true &&
       widget.draft._view['day'] == widget.draft.day;
   late bool _ascending = widget.draft._view['ascending'] == true;
 
-  void _view({bool? rail, bool? root, bool? ascending, bool search = false}) {
+  @override
+  void didUpdateWidget(DiaryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dayRequest != oldWidget.dayRequest) {
+      _query.clear();
+      _root = false;
+      _dayOnly = false;
+      _focus.requestFocus();
+    }
+  }
+
+  void _view({
+    bool? rail,
+    bool? root,
+    bool? ascending,
+    bool search = false,
+    bool? dayOnly,
+  }) {
     setState(() {
       _rail = rail ?? _rail;
       _root = root ?? _root;
+      _dayOnly = dayOnly ?? (root != null ? false : _dayOnly);
       _ascending = ascending ?? _ascending;
     });
-    widget.draft._remember(rail: _rail, root: _root, ascending: _ascending);
+    widget.draft._remember(
+      rail: _rail,
+      root: _root && !_dayOnly,
+      ascending: _ascending,
+    );
     (search || _root ? _search : _focus).requestFocus();
   }
 
@@ -438,6 +486,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
+    if (_root) _query.clear();
     setState(() => _root = false);
     target.selectNote(child);
     _open(day);
@@ -484,6 +533,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   void dispose() {
     _timer?.cancel();
     _search.dispose();
+    _query.dispose();
     _focus.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -543,7 +593,30 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         final fits = box.maxWidth >= 680;
         final short = box.maxHeight < 460;
         final rail = _rail && fits;
-        final railWidth = box.maxWidth >= 960 ? 246.0 : 210.0;
+        final defaultWidth = box.maxWidth >= 960 ? 258.0 : 210.0;
+        final maxWidth = (box.maxWidth - 466).clamp(204.0, 390.0);
+        final railWidth = (_width ?? defaultWidth).clamp(204.0, maxWidth);
+        void resize(double n, {bool save = true}) {
+          setState(() => _width = n.clamp(204.0, maxWidth));
+          if (save) draft._remember(rail: true, width: _width);
+        }
+
+        final calendar = widget.onCalendar == null
+            ? const SizedBox.shrink()
+            : Tooltip(
+                message: 'К событиям и задачам этой даты',
+                child: TextButton.icon(
+                  key: const ValueKey('diary-calendar'),
+                  style: vectorActionStyle(appearance: context.appearance),
+                  onPressed: () => widget.onCalendar!(draft.day),
+                  icon: VectorIcon(
+                    Icons.calendar_month_outlined,
+                    size: 16,
+                    color: c(VectorColor.accent),
+                  ),
+                  label: const Text('Календарь'),
+                ),
+              );
         final compact = box.maxWidth - (rail ? railWidth : 0) < 610;
         final panelSwitch = IconButton(
           tooltip: rail ? 'Скрыть заметки дня' : 'Показать заметки дня',
@@ -573,15 +646,29 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           sort: () => _view(ascending: !_ascending),
           onChoose: _choose,
           search: _search,
+          query: _query,
           focus: _focus,
-          exit: () => _view(root: false),
+          exit: () {
+            _query.clear();
+            _view(root: false);
+          },
           draftFor: widget.draftFor,
+          dayOnly: _dayOnly,
+          scope: () => _view(dayOnly: !_dayOnly, root: true, search: true),
+          onCalendar: widget.onCalendar,
         );
         return CallbackShortcuts(
           bindings: {
+            const SingleActivator(
+              LogicalKeyboardKey.keyF,
+              control: true,
+              shift: true,
+            ): () =>
+                _view(root: true, search: true),
             const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
                 _view(
                   root: _root || !fits,
+                  dayOnly: _root ? _dayOnly : !fits,
                   rail: fits && !_root ? true : null,
                   search: true,
                 ),
@@ -657,6 +744,42 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
+                      if (rail)
+                        Semantics(
+                          label: 'Ширина списка заметок',
+                          value: '${railWidth.round()}',
+                          increasedValue:
+                              '${(railWidth + 20).clamp(204.0, maxWidth).round()}',
+                          decreasedValue:
+                              '${(railWidth - 20).clamp(204.0, maxWidth).round()}',
+                          onIncrease: () => resize(railWidth + 20),
+                          onDecrease: () => resize(railWidth - 20),
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.resizeColumn,
+                            child: GestureDetector(
+                              key: const ValueKey('diary-resize'),
+                              behavior: HitTestBehavior.opaque,
+                              onDoubleTap: () => resize(defaultWidth),
+                              onHorizontalDragUpdate: (e) => resize(
+                                (_width ?? railWidth).clamp(204.0, maxWidth) +
+                                    e.delta.dx,
+                                save: false,
+                              ),
+                              onHorizontalDragEnd: (_) =>
+                                  draft._remember(rail: true, width: _width),
+                              child: SizedBox(
+                                width: 6,
+                                child: Center(
+                                  child: Container(
+                                    width: 2,
+                                    height: 34,
+                                    color: c(VectorColor.stroke3),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       Expanded(
                         key: const ValueKey('day-editor'),
                         child: Align(
@@ -677,7 +800,14 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   if (!rail)
-                                    Row(children: [if (fits) panelSwitch, all]),
+                                    Row(
+                                      children: [
+                                        if (fits) panelSwitch,
+                                        all,
+                                        const Spacer(),
+                                        calendar,
+                                      ],
+                                    ),
                                   Row(
                                     children: [
                                       Expanded(
@@ -725,6 +855,20 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                           ],
                                         ),
                                       ),
+                                      if (rail && !compact) calendar,
+                                      if (rail &&
+                                          compact &&
+                                          widget.onCalendar != null)
+                                        IconButton(
+                                          key: const ValueKey('diary-calendar'),
+                                          tooltip: 'Календарь',
+                                          icon: const VectorIcon(
+                                            Icons.calendar_month_outlined,
+                                            size: 16,
+                                          ),
+                                          onPressed: () =>
+                                              widget.onCalendar!(draft.day),
+                                        ),
                                       if (!current &&
                                           compact &&
                                           box.maxWidth < 780)
@@ -803,25 +947,10 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                               color: c(VectorColor.stroke2),
                                             ),
                                             const SizedBox(height: 12),
-                                            if (draft._selected == null)
-                                              RecoveryStrip(
-                                                book: draft.store.recovery,
-                                                owner: draft,
-                                                target: draftTarget(
-                                                  DraftKind.diary,
-                                                  id: draft.day,
-                                                ),
-                                                available: () =>
-                                                    draft.available &&
-                                                    !draft.readOnly &&
-                                                    !draft.dirty &&
-                                                    draft._selected == null,
-                                                restore: (item) {
-                                                  draft.controller.value =
-                                                      resumedValue(item);
-                                                  draft.edit(item.text);
-                                                  _focus.requestFocus();
-                                                },
+                                            if (draft.store.recovery != null)
+                                              _DiaryRecovery(
+                                                draft: draft,
+                                                focus: _focus,
                                               ),
                                             if (draft._selected != null)
                                               TextField(

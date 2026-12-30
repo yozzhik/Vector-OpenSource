@@ -13,6 +13,7 @@ class RecoveryStrip extends StatelessWidget {
     required this.available,
     required this.restore,
     this.showStatus = false,
+    this.description,
   });
   final DraftBook? book;
   final Object owner;
@@ -20,6 +21,7 @@ class RecoveryStrip extends StatelessWidget {
   final bool Function() available;
   final ValueChanged<LocalDraft> restore;
   final bool showStatus;
+  final String? description;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +75,7 @@ class RecoveryStrip extends StatelessWidget {
           DraftKind.idea =>
             item.target.project == null ? 'Мысль' : 'Заметка в проект',
           DraftKind.note => 'Правки заметки',
-          DraftKind.diary => 'Запись дня',
+          DraftKind.diary => description ?? 'Запись дня',
           _ => 'Новое дело',
         };
         void error() {
@@ -113,7 +115,9 @@ class RecoveryStrip extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          compact ? 'Черновик' : 'Черновик · $label',
+                          compact
+                              ? (description ?? 'Черновик')
+                              : 'Черновик · $label',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

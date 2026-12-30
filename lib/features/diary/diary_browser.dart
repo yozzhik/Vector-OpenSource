@@ -13,27 +13,85 @@ class _DiaryBrowser extends StatefulWidget {
     required this.sort,
     required this.onChoose,
     required this.search,
+    required this.query,
     required this.focus,
     required this.exit,
     required this.draftFor,
+    required this.onCalendar,
+    required this.dayOnly,
+    required this.scope,
   });
   final DiaryDraft draft;
-  final bool root, ascending;
+  final bool root, ascending, dayOnly;
+  final VoidCallback scope;
+  final ValueChanged<String>? onCalendar;
   final String today;
   final VoidCallback sort, exit;
   final ValueChanged<_Entry> onChoose;
   final FocusNode search, focus;
+  final TextEditingController query;
   final DiaryDraft? Function(String)? draftFor;
   @override
   State<_DiaryBrowser> createState() => _DiaryBrowserState();
 }
 
 class _DiaryBrowserState extends State<_DiaryBrowser> {
-  final query = TextEditingController();
+  TextEditingController get query => widget.query;
+  int _cursor = 0;
+  bool _navigating = false;
+  final _anchor = GlobalKey();
+
+  void _step(int delta, List<_Entry> items) {
+    if (items.isEmpty) return;
+    setState(() {
+      _navigating = true;
+      _cursor = (_cursor + delta).clamp(0, items.length - 1);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _anchor.currentContext;
+      if (ctx != null && mounted) Scrollable.ensureVisible(ctx, alignment: .45);
+    });
+  }
+
+  Future<void> _menu(_Entry item, Offset position) async {
+    final day = item.day?['date'] as String? ?? draft.day;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final point = overlay.globalToLocal(position);
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        point & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(value: 'open', child: Text('Открыть запись')),
+        if (widget.onCalendar != null)
+          PopupMenuItem(
+            value: 'date',
+            child: Text('Календарь · ${dateLabel(day)}'),
+          ),
+      ],
+    );
+    if (!mounted || action == null || !draft.available) return;
+    if (action == 'open') {
+      widget.onChoose(item);
+      return;
+    }
+    if (day == draft.day || draft.entries(widget.today).contains(item.day)) {
+      widget.onCalendar?.call(day);
+    }
+  }
+
   JsonObject? _lastSelected;
   @override
   void didUpdateWidget(_DiaryBrowser oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.ascending != oldWidget.ascending ||
+        widget.dayOnly != oldWidget.dayOnly) {
+      _cursor = 0;
+      _navigating = false;
+    }
     if (!root &&
         _lastSelected != draft._selected &&
         draft._selected == draft._pending &&
@@ -46,12 +104,6 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
   Color c(VectorColor role) => context.appearance.color(role);
   bool get root => widget.root;
   DiaryDraft get draft => widget.draft;
-
-  @override
-  void dispose() {
-    query.dispose();
-    super.dispose();
-  }
 
   List<_Entry> matches(String needle) {
     final results = <_Entry>[];
@@ -84,14 +136,15 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
       }
     }
 
-    if (root) {
+    if (root && !widget.dayOnly) {
       final days = draft.entries(widget.today);
       for (final day in widget.ascending ? days.reversed : days) {
         collect(day);
       }
     } else {
       collect(draft._note);
-      if (draft._pending != null &&
+      if (!root &&
+          draft._pending != null &&
           identical(draft._pending, draft._selected)) {
         append(draft._note, draft._pending);
       }
@@ -104,10 +157,14 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
     return '${d.day} ${_DiaryPageState.months[d.month - 1]} ${d.year}';
   }
 
-  Widget row(_Entry item, String needle) {
+  Widget row(_Entry item, String needle, int index) {
     final child = item.child;
     final day = item.day?['date'] as String? ?? draft.day;
-    final active = day == draft.day && identical(draft._selected, child);
+    final pointer =
+        (_navigating || needle.isNotEmpty) && widget.search.hasFocus;
+    final active = pointer
+        ? index == _cursor
+        : day == draft.day && identical(draft._selected, child);
     final name = child == null ? 'Запись дня' : _caption(child);
     final body = (child ?? item.day)?['body'] as String? ?? '';
     final start = needle.isEmpty
@@ -120,14 +177,29 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
             .trim()
             .replaceAll(RegExp(r'\s+'), ' ');
     final show = preview.isNotEmpty && preview != name;
+    final created = child?['created'];
+    final at = created is int && created > 0 && created <= 8640000000000000
+        ? DateTime.fromMillisecondsSinceEpoch(created)
+        : null;
+    // A backdated entry's clock is not the time of an event on that day.
+    final clock = at != null && at.toIso8601String().split('T').first == day
+        ? '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}'
+        : null;
+    final attachments = (child ?? item.day)?[DiaryFile.field];
+    final match = needle.isEmpty ? -1 : preview.toLowerCase().indexOf(needle);
     return Semantics(
+      key: pointer && active ? _anchor : null,
       selected: active,
       child: Material(
         color: active ? c(VectorColor.accentSoft) : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           key: ValueKey('diary-item-$day-${child?['id'] ?? 'main'}'),
-          onTap: () => widget.onChoose(item),
+          onTap: () {
+            setState(() => _navigating = false);
+            widget.onChoose(item);
+          },
+          onSecondaryTapDown: (e) => _menu(item, e.globalPosition),
           borderRadius: BorderRadius.circular(6),
           hoverColor: c(VectorColor.hover),
           focusColor: c(VectorColor.accentLine),
@@ -161,17 +233,51 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: root ? 15 : 13,
-                            fontWeight: FontWeight.w600,
-                            color: c(
-                              active ? VectorColor.accent : VectorColor.text1,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: root ? 15 : 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: c(
+                                    active
+                                        ? VectorColor.accent
+                                        : VectorColor.text1,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            if (attachments is List && attachments.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 4),
+                                child: Tooltip(
+                                  message: 'Есть вложения',
+                                  child: VectorIcon(
+                                    Icons.attach_file,
+                                    size: 14,
+                                    color: c(VectorColor.text2),
+                                  ),
+                                ),
+                              ),
+                            if (clock != null)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: Tooltip(
+                                  message: 'Создано в $clock',
+                                  child: Text(
+                                    clock,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: c(VectorColor.text3),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                         if (show) ...[
                           const SizedBox(height: 3),
@@ -179,7 +285,30 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             text: TextSpan(
-                              text: preview,
+                              children:
+                                  match < 0 ||
+                                      match + needle.length > preview.length
+                                  ? [TextSpan(text: preview)]
+                                  : [
+                                      TextSpan(
+                                        text: preview.substring(0, match),
+                                      ),
+                                      TextSpan(
+                                        text: preview.substring(
+                                          match,
+                                          match + needle.length,
+                                        ),
+                                        style: TextStyle(
+                                          color: c(VectorColor.accent),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      TextSpan(
+                                        text: preview.substring(
+                                          match + needle.length,
+                                        ),
+                                      ),
+                                    ],
                               style: TextStyle(
                                 fontFamily: DefaultTextStyle.of(context)
                                     .style
@@ -208,6 +337,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
     if (!draft.available) return const Center(child: Text('Записи недоступны'));
     final needle = query.text.trim().toLowerCase();
     final entries = matches(needle);
+    if (_cursor >= entries.length) _cursor = 0;
     final list = entries.isEmpty
         ? Center(
             child: Text(
@@ -219,15 +349,15 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
             ),
           )
         : ListView.builder(
-            key: ValueKey((needle, widget.ascending)),
+            key: ValueKey((needle, widget.ascending, widget.dayOnly)),
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: entries.length,
             itemBuilder: (_, i) {
               final e = entries[i];
               if (!root || i > 0 && identical(entries[i - 1].day, e.day)) {
-                return row(e, needle);
+                return row(e, needle, i);
               }
-              final day = e.day!['date'] as String;
+              final day = e.day?['date'] as String? ?? draft.day;
               final state = widget.draftFor?.call(day);
               final title = day == widget.today
                   ? 'Сегодня  ·  ${dateLabel(day)}'
@@ -248,6 +378,23 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(child: Divider(color: c(VectorColor.stroke2))),
+                        if (widget.onCalendar != null)
+                          IconButton(
+                            key: ValueKey('diary-calendar:$day'),
+                            tooltip: 'В календарь · ${dateLabel(day)}',
+                            onPressed: () => widget.onCalendar!(day),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 30,
+                              height: 28,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: VectorIcon(
+                              Icons.calendar_month_outlined,
+                              size: 16,
+                              color: c(VectorColor.text2),
+                            ),
+                          ),
                         if (state?.failed == true)
                           Text(
                             ' Не сохранено',
@@ -256,16 +403,24 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                       ],
                     ),
                   ),
-                  row(e, needle),
+                  row(e, needle, i),
                 ],
               );
             },
           );
     final search = CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _step(1, entries),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            _step(-1, entries),
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (query.text.isNotEmpty) {
-            setState(query.clear);
+            setState(() {
+              _cursor = 0;
+              _navigating = false;
+              query.clear();
+            });
           } else if (root) {
             widget.exit();
           } else {
@@ -277,10 +432,14 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
         key: const ValueKey('diary-search'),
         focusNode: widget.search,
         controller: query,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() {
+          _cursor = 0;
+          _navigating = false;
+        }),
         onSubmitted: (_) {
           if (entries.isNotEmpty) {
-            widget.onChoose(entries.first);
+            _navigating = false;
+            widget.onChoose(entries[_cursor]);
           } else {
             widget.search.requestFocus();
           }
@@ -306,7 +465,11 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
               : IconButton(
                   tooltip: 'Очистить поиск',
                   onPressed: () {
-                    setState(query.clear);
+                    setState(() {
+                      _cursor = 0;
+                      _navigating = false;
+                      query.clear();
+                    });
                     widget.search.requestFocus();
                   },
                   icon: const VectorIcon(Icons.close, size: 15),
@@ -323,7 +486,9 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
             borderRadius: BorderRadius.circular(6),
             borderSide: BorderSide(color: c(VectorColor.accent)),
           ),
-          hintText: root ? 'Поиск по названию и тексту' : 'Поиск за день',
+          hintText: root && !widget.dayOnly
+              ? 'Поиск по названию и тексту'
+              : 'Поиск за день',
           hintStyle: TextStyle(color: c(VectorColor.text3), fontSize: 13),
         ),
       ),
@@ -389,32 +554,52 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  const Flexible(
-                    child: WorkspaceTitle('Все записи', Icons.book_outlined),
+                  Flexible(
+                    child: WorkspaceTitle(
+                      widget.dayOnly ? 'Заметки дня' : 'Все записи',
+                      Icons.book_outlined,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   count,
+                  const SizedBox(width: 16),
+                  Tooltip(
+                    message: 'Изменить область поиска',
+                    child: TextButton.icon(
+                      key: const ValueKey('diary-scope'),
+                      style: vectorActionStyle(appearance: context.appearance),
+                      onPressed: widget.scope,
+                      icon: VectorIcon(
+                        Icons.filter_list,
+                        size: 16,
+                        color: c(VectorColor.accent),
+                      ),
+                      label: Text(widget.dayOnly ? 'За день' : 'Вся история'),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(child: search),
-                  const SizedBox(width: 12),
-                  TextButton.icon(
-                    style: vectorActionStyle(appearance: context.appearance),
-                    onPressed: widget.sort,
-                    icon: VectorIcon(
-                      widget.ascending
-                          ? Icons.arrow_upward
-                          : Icons.arrow_downward,
-                      size: 16,
-                      color: c(VectorColor.accent),
+                  if (!widget.dayOnly) ...[
+                    const SizedBox(width: 12),
+                    TextButton.icon(
+                      style: vectorActionStyle(appearance: context.appearance),
+                      onPressed: widget.sort,
+                      icon: VectorIcon(
+                        widget.ascending
+                            ? Icons.arrow_upward
+                            : Icons.arrow_downward,
+                        size: 16,
+                        color: c(VectorColor.accent),
+                      ),
+                      label: Text(
+                        widget.ascending ? 'Сначала старые' : 'Сначала новые',
+                      ),
                     ),
-                    label: Text(
-                      widget.ascending ? 'Сначала старые' : 'Сначала новые',
-                    ),
-                  ),
+                  ],
                 ],
               ),
               Expanded(child: list),

@@ -428,6 +428,7 @@ extension _ShellContent on _MyHomePageState {
               );
       case 'calendar':
         content = EventsPage(
+          openDiary: openJournal,
           key: ValueKey(tab['id']),
           store: widget.store,
           revision: revision,

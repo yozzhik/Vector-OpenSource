@@ -292,6 +292,7 @@ class WorkspaceStore {
     if (_closed) throw StateError('Хранилище закрыто');
     _revision++;
     final failuresAtCapture = _failedWrites;
+    var committed = recovery?.diaryCommit();
     final prepared = runIsolated(current.encode);
     // Attach to both futures immediately. Encoding may complete before the
     // preceding disk write; only committing must follow submission order.
@@ -301,10 +302,14 @@ class WorkspaceStore {
           if (!identical(current, document)) return;
           // A failed command may have rolled back after this snapshot was
           // captured. Never write its rejected changes back to disk.
+          if (failuresAtCapture != _failedWrites) {
+            committed = recovery?.diaryCommit();
+          }
           final snapshot = failuresAtCapture == _failedWrites
               ? values[1] as String
               : await runIsolated(current.encode);
           await _commit(snapshot);
+          committed?.call();
         });
     _pending = write.catchError((Object _) {
       _failedWrites++;

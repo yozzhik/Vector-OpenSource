@@ -99,18 +99,35 @@ class _DayNotes extends StatelessWidget {
               height: 38,
               value: n,
               enabled: !restore || (!DiaryDraft._locked(n) && draft.canAdd),
-              child: Text(
-                restore ? 'Вернуть · ${_caption(n)}' : _caption(n),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: c(
-                    identical(selected, n)
-                        ? VectorColor.accent
-                        : VectorColor.text1,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    restore ? 'Вернуть · ${_caption(n)}' : _caption(n),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c(
+                        identical(selected, n)
+                            ? VectorColor.accent
+                            : VectorColor.text1,
+                      ),
+                      fontSize: 13,
+                    ),
                   ),
-                  fontSize: 13,
-                ),
+                  if ((n['body'] as String).trim().isNotEmpty &&
+                      _caption(n) != n['body'])
+                    Text(
+                      (n['body'] as String).trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c(VectorColor.text3),
+                      ),
+                    ),
+                ],
               ),
             ),
         ],

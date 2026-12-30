@@ -10,6 +10,8 @@ class _LivePage {
   final personal = GlobalKey<TaskListPageState>();
   final projects = <String, ProjectSession>{};
   final events = GlobalKey<EventsPageState>();
+  int dayRequest = 0;
+  ({WorkingTab tab, AppRoute route, String day})? calendarOrigin;
   final catalog = GlobalKey<ProjectsPageState>();
   final storage = PageStorageBucket();
   RevealQuote? reveal;
@@ -161,6 +163,60 @@ extension _ShellNavigation on _MyHomePageState {
       );
     }
     return accepted;
+  }
+
+  void browseJournalDay(String day) {
+    if (visit(
+      (page: AppPage.diary, id: day),
+      withinDiary: true,
+      validate: true,
+    )) {
+      _live.dayRequest++;
+    }
+  }
+
+  void openJournal(String day) {
+    final origin = (tab: _session.active, route: _route, day: day);
+    if (!visit(
+      (page: AppPage.diary, id: day),
+      separate: true,
+      reuse: true,
+      validate: true,
+    )) {
+      return;
+    }
+    _live.calendarOrigin = origin;
+    _live.dayRequest++;
+  }
+
+  void openCalendar(String day) {
+    final origin = _live.calendarOrigin;
+    if (origin != null &&
+        day == origin.day &&
+        _session.tabs.contains(origin.tab) &&
+        origin.tab.route == origin.route &&
+        (origin.route.page != AppPage.events ||
+            origin.route.id != null ||
+            origin.tab.agenda ||
+            origin.tab.calendarDay == day) &&
+        RouteIndex(widget.store.document.data).exists(origin.route)) {
+      activateTab(origin.tab);
+      return;
+    }
+    if (!visit(
+      (page: AppPage.events, id: null),
+      separate: true,
+      reuse: true,
+      validate: true,
+    )) {
+      return;
+    }
+    final page = _live;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_live, page)) {
+        page.events.currentState?.showDay(day);
+      }
+    });
   }
 
   void activateTab(WorkingTab tab) {

@@ -145,7 +145,10 @@ extension _WorkspaceControls on _MyHomePageState {
               unavailable();
               return;
             }
-            visit(route, separate: true, reuse: true, validate: true);
+            if (visit(route, separate: true, reuse: true, validate: true) &&
+                route.page == AppPage.diary) {
+              _live.dayRequest++;
+            }
           }),
           itemBuilder: (_) => [
             for (final route in routes)

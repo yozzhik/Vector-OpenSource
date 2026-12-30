@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector/data/draft_book.dart';
 import 'package:vector/data/workspace_store.dart';
 import 'package:vector/data/windows_draft_protection.dart';
+import 'package:vector/features/diary/diary_page.dart';
 
 void main() {
   group('Local recovery in a locked Windows profile', () {
@@ -35,6 +36,155 @@ void main() {
       await store.close();
       await dir.delete(recursive: true);
     });
+    test('Two extras and primary entry survive the same uncommitted day independently', () async {
+      final draft = DiaryDraft(store, day.id!);
+      draft.addNote();
+      draft.rename('Встреча');
+      draft.edit('Юг');
+      draft.addNote();
+      draft.rename('Встреча');
+      draft.edit('Север');
+      draft.selectNote(null);
+      draft.edit('Главная');
+      final ids = [
+        for (final n in store.document.data['diaryNotes'].single['extraNotes'])
+          n['id'],
+      ];
+      draft.dispose();
+      await restart();
+      expect(store.document.data['diaryNotes'] ?? [], isEmpty);
+      final extras = book.pending.where((e) => e.child != null);
+      expect(extras.map((e) => e.child), unorderedEquals(ids));
+      expect(
+        extras.map((e) => book.offer(e)!.text),
+        unorderedEquals(['Юг', 'Север']),
+      );
+      expect(book.offer(day)!.text, 'Главная');
+      expect(await book.discard(book.offer(extras.first)!), isTrue);
+      await restart();
+      expect(book.pending, hasLength(2));
+      expect(
+        book.offer(book.pending.firstWhere((e) => e.child != null))!.title,
+        'Встреча',
+      );
+    });
+
+    test(
+      'Edits made during another save use the snapshot that reached disk',
+      () async {
+        final draft = DiaryDraft(store, day.id!);
+        draft.addNote();
+        draft.rename('План');
+        draft.edit('Первая');
+        final saving = store.save();
+        draft.edit('Вторая');
+        draft.dispose();
+        await saving;
+        await restart();
+        expect(
+          store.document.data['diaryNotes'].single['extraNotes'].single['body'],
+          'Первая',
+        );
+        expect(book.offer(book.pending.single)!.text, 'Вторая');
+      },
+    );
+
+    test('Archived, missing, duplicate, foreign or changed entries cannot claim an extra checkpoint', () async {
+      final draft = DiaryDraft(store, day.id!);
+      draft.addNote();
+      draft.rename('Архив');
+      draft.edit('Версия 1');
+      await draft.flush();
+      draft.edit('Правки');
+      draft.dispose();
+      await restart();
+      final t = book.pending.single;
+      final item = book.offer(t)!;
+      final parent = store.document.data['diaryNotes'].single;
+      final notes = parent['extraNotes'] as List;
+      final row = notes.single;
+      for (final key in ['hidden', 'archived', 'readonly', 'readOnly']) {
+        row[key] = true;
+        expect(book.offer(t), isNull);
+        row.remove(key);
+        parent[key] = true;
+        expect(book.offer(t), isNull);
+        parent.remove(key);
+      }
+      notes.add(Map<String, dynamic>.from(row));
+      expect(book.offer(t), isNull);
+      notes.removeLast();
+      notes.clear();
+      expect(book.offer(t), isNull);
+      notes.add(row);
+      row['ownerId'] = 'other';
+      expect(book.offer(t), isNull);
+      row['ownerId'] = 'me';
+      expect(book.offer(t), same(item));
+      row['body'] = 'Версия 2';
+      expect(book.resume(Object(), item), isFalse);
+      await store.save();
+      await restart();
+      expect(book.pending, isEmpty);
+    });
+
+    test(
+      'Malformed dates or arbitrary missing child identifiers are rejected',
+      () async {
+        for (final t in [
+          draftTarget(DraftKind.diary, id: '2027-02-29', child: 'note:1:2'),
+          draftTarget(DraftKind.diary, id: day.id, child: 'external'),
+          draftTarget(DraftKind.diary, id: day.id, child: ''),
+        ]) {
+          final owner = Object();
+          book.stage(owner, t, 'Текст');
+          expect(book.status(owner), isNull);
+        }
+      },
+    );
+    test('Interrupting the first restore does not strand a second uncommitted sibling', () async {
+      for (final n in [1, 2]) {
+        book.stage(
+          Object(),
+          draftTarget(DraftKind.diary, id: day.id, child: 'note:8:$n'),
+          'Текст $n',
+          title: 'План',
+        );
+      }
+      await restart();
+      final draft = DiaryDraft(store, day.id!);
+      draft.edit('Несохранённое начало дня');
+      draft.dispose();
+      await restart();
+      expect(book.pending.where((e) => e.child != null), hasLength(2));
+      expect(book.offer(day)!.text, 'Несохранённое начало дня');
+      expect(store.document.data['diaryNotes'] ?? [], isEmpty);
+    });
+
+    test(
+      'Give up extra after a workspace import even when the day and ID match',
+      () async {
+        final draft = DiaryDraft(store, day.id!);
+        draft.addNote();
+        draft.edit('Записано');
+        await draft.flush();
+        final data = jsonDecode(store.document.encode());
+        draft.rename('Правки заголовка');
+        draft.dispose();
+        await restart();
+        expect(book.offer(book.pending.single)!.title, 'Правки заголовка');
+        final imported = File.fromUri(dir.uri.resolve('copy.json'));
+        data['diaryNotes'].single['body'] = 'Новая версия';
+        await imported.writeAsString(jsonEncode(data));
+        await store.importFile(imported);
+        await restart();
+        expect(book.pending, isEmpty);
+        expect(
+          store.document.data['diaryNotes'].single['body'],
+          'Новая версия',
+        );
+      },
+    );
     Future<void> seedNote() async {
       store.document.data['projects'].add(<String, dynamic>{
         'id': 'p',

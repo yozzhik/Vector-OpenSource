@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/main.dart';
+import 'package:vector/features/diary/diary_page.dart';
 import 'package:vector/app/app_page.dart';
 import 'package:vector/data/draft_book.dart';
 import 'package:vector/data/workspace_store.dart';
@@ -15,6 +16,7 @@ void main() {
     String start,
     Future<void> Function(WorkspaceStore store) body, {
     int scale = 100,
+    bool extra = false,
   }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(
@@ -48,6 +50,18 @@ void main() {
         data['projects'].add(p);
       }
       final date = DateTime.now().toIso8601String().substring(0, 10);
+      if (extra) {
+        for (var i = 1; i <= 8; i++) {
+          data['tasks'].add(<String, dynamic>{
+            'id': 't$i',
+            'projectId': 'p1',
+            'title': 'Дело $i',
+            'due': date,
+            'status': 'todo',
+            'created': i,
+          });
+        }
+      }
       s.localTabs[data['activeWs']] = <String, dynamic>{
         'active': 0,
         'appearance': {
@@ -91,11 +105,23 @@ void main() {
         title: 'План',
         offset: 2,
       );
-      book.stage(
-        Object(),
-        draftTarget(DraftKind.diary, id: date),
-        'Запись дня',
-      );
+      if (extra) {
+        for (final index in [1, 2]) {
+          book.stage(
+            Object(),
+            draftTarget(DraftKind.diary, id: date, child: 'note:9:$index'),
+            'Номер $index',
+            title: 'План',
+            offset: 3,
+          );
+        }
+      } else {
+        book.stage(
+          Object(),
+          draftTarget(DraftKind.diary, id: date),
+          'Запись дня',
+        );
+      }
       book.stage(
         Object(),
         draftTarget(DraftKind.home),
@@ -151,6 +177,81 @@ void main() {
   }
 
   group('Workspace continuity', () {
+    for (final scale in [100, 150]) {
+      testWidgets(
+        'Calendar date to two pending extras, keyboard search and back $scale',
+        (t) => shell(
+          t,
+          'events',
+          (s) async {
+            final data = s.document.data;
+            final today = DateTime.now().toIso8601String().substring(0, 10);
+            final body = find.byKey(const ValueKey('diary-body'));
+            await t.tap(find.byKey(const ValueKey('calendar-today')));
+            await t.pumpAndSettle();
+            final journal = find.byKey(ValueKey('calendar-journal:$today'));
+            Future<void> jump() async {
+              await t.ensureVisible(journal);
+              await t.pumpAndSettle();
+              await t.tap(journal);
+              await t.pumpAndSettle();
+            }
+
+            expect(journal.hitTestable(), findsOneWidget);
+            await jump();
+            expect(data['diaryNotes'] ?? [], isEmpty);
+            expect(find.text('Номер 2'), findsNothing);
+            for (final i in [2, 1]) {
+              await t.tap(find.text('Восстановить'));
+              await t.pumpAndSettle();
+              final field = t.widget<TextField>(body);
+              expect(field.controller!.text, 'Номер $i');
+              expect(field.controller!.selection.extentOffset, 3);
+              await t.runAsync(
+                t.widget<DiaryPage>(find.byType(DiaryPage)).draft.flush,
+              );
+              await t.pumpAndSettle();
+              expect(
+                data['diaryNotes'].single['extraNotes'].last['id'],
+                'note:9:$i',
+              );
+            }
+            expect(data['diaryNotes'].single['date'], today);
+            expect(find.byKey(const ValueKey('recovery-diary')), findsNothing);
+            if (scale == 100) {
+              final grip = find.byKey(const ValueKey('diary-resize'));
+              final x = t.getCenter(grip).dx;
+              await t.drag(grip, const Offset(85, 0));
+              await t.pumpAndSettle();
+              expect(t.getCenter(grip).dx, greaterThan(x));
+              expect(
+                s.localTabs[data['activeWs']]['diaryView']['width'],
+                greaterThan(258),
+              );
+            }
+            await combo(t, LogicalKeyboardKey.keyF, shift: true);
+            final search = find.byKey(const ValueKey('diary-search'));
+            await t.enterText(search, 'план');
+            await t.pumpAndSettle();
+            expect(find.text('План'), findsNWidgets(2));
+            await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            await t.pumpAndSettle();
+            await t.testTextInput.receiveAction(TextInputAction.done);
+            await t.pumpAndSettle();
+            expect(t.widget<TextField>(body).controller!.text, 'Номер 1');
+            await t.tap(find.byKey(const ValueKey('diary-calendar')));
+            await t.pumpAndSettle();
+            expect(journal, findsOneWidget);
+            await jump();
+            expect(s.localTabs[data['activeWs']]['tabs'], hasLength(41));
+            expect(t.widget<TextField>(body).controller!.text, 'Номер 1');
+            expect(data['diaryNotes'].single['extraNotes'], hasLength(2));
+          },
+          scale: scale,
+          extra: true,
+        ),
+      );
+    }
     testWidgets(
       'Undo close returns the same overview input and cursor',
       (t) => shell(t, 'overview', (s) async {
