@@ -22,7 +22,7 @@ Flutter **3.50.2** (revision 7ba05ddf9b7af365a5d690bd7c42718d74a17a75) и Visual
 
 ## CI
 
-Read-only проверки pull requests и main на стандартном GitHub-hosted Windows runner: analyze, test, Windows release build и portable ZIP с SHA-256. Ручная публикация в данный репозиторий выключена по умолчанию и требует защищённого environment и явного opt-in.
+Read-only проверки pull requests и main на стандартном GitHub-hosted Windows runner: analyze, test, Windows release build и portable ZIP с SHA-256, GPL, upstream notices и ссылкой на точный исходный commit. Ручная публикация в данный репозиторий выключена по умолчанию и требует защищённого environment и явного opt-in.
 
 ## Лицензия
 

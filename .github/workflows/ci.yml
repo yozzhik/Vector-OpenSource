@@ -58,6 +58,11 @@ jobs:
           foreach ($file in @('vector.exe','flutter_windows.dll','data\app.so')) {
             if (!(Test-Path (Join-Path $bundle $file))) { throw "Missing $file" }
           }
+          # Retain GPL/source information and all upstream license notices in the portable distribution.
+          Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $bundle 'LICENSE')
+          Copy-Item -LiteralPath 'README.md' -Destination (Join-Path $bundle 'README.md')
+          Copy-Item -LiteralPath 'third_party' -Destination $bundle -Recurse
+          Set-Content -LiteralPath (Join-Path $bundle 'SOURCE.txt') -Value "https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA" -Encoding ascii
           $zip = Join-Path $env:RUNNER_TEMP "Vector-OSS-Windows-x64-$env:GITHUB_RUN_NUMBER.zip"
           Compress-Archive -Path "$bundle\*" -DestinationPath $zip -Force
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
