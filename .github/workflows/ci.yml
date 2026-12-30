@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   windows:
+    # Hosted computation is intentionally disabled while the staging repo is private.
+    if: github.event.repository.private == false
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -68,6 +70,8 @@ jobs:
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "$zip.sha256" -Value "$hash  $([IO.Path]::GetFileName($zip))" -Encoding ascii
       - name: Upload source build artifact
+        # Verification still builds and hashes the ZIP, but consumes no artifact storage.
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && vars.VECTOR_OSS_RELEASES_ENABLED == 'true' && github.repository == 'yozzhik/Vector-OpenSource' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vector-oss-windows-${{ github.run_number }}
@@ -78,7 +82,7 @@ jobs:
           if-no-files-found: error
   publish:
     # Keep this opt-in disabled until the owner configures the protected release environment.
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && vars.VECTOR_OSS_RELEASES_ENABLED == 'true' && github.repository == 'yozzhik/Vector-OpenSource' && github.ref == 'refs/heads/main'
+    if: github.event.repository.private == false && github.event_name == 'workflow_dispatch' && inputs.publish && vars.VECTOR_OSS_RELEASES_ENABLED == 'true' && github.repository == 'yozzhik/Vector-OpenSource' && github.ref == 'refs/heads/main'
     needs: windows
     runs-on: windows-latest
     timeout-minutes: 10
