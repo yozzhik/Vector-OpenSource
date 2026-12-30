@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.yozzhik" "\0"
-            VALUE "FileDescription", "Vector" "\0"
+            VALUE "FileDescription", "Vector OpenSource" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "vector" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.yozzhik. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Vector contributors. GPL-3.0-only." "\0"
             VALUE "OriginalFilename", "vector.exe" "\0"
-            VALUE "ProductName", "Vector" "\0"
+            VALUE "ProductName", "Vector OpenSource" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

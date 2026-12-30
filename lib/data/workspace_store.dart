@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'attachment_history.dart';
 import 'note_history.dart';
 import 'project_package.dart';
+import 'profile_paths.dart';
 import 'vector_document.dart';
 
 /// One writer per directory. The OS releases the lock on process exit.
@@ -133,7 +134,7 @@ class WorkspaceStore {
     if (local == null || local.isEmpty) {
       throw const FileSystemException('Не найден каталог LOCALAPPDATA');
     }
-    return Directory.fromUri(Directory(local).uri.resolve('Vector/data/'));
+    return vectorDataDirectory(local);
   }
 
   static Future<WorkspaceStore> open(Directory directory) async {

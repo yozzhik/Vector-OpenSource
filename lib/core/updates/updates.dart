@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/profile_paths.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
@@ -18,8 +19,8 @@ const _repo = updateRepo;
 // Register a durable save/flush callback before adding persistent workspace data.
 Future<void> Function()? vectorSaveBeforeUpdate;
 
-Directory _updateSettings() => Directory(
-  '${Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path}${Platform.pathSeparator}Vector${Platform.pathSeparator}updates',
+Directory _updateSettings() => vectorUpdateDirectory(
+  Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path,
 );
 
 Future<void> _logUpdate(Object error) async {
