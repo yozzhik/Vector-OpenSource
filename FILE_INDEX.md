@@ -14,6 +14,8 @@
 | Настройки списков по вкладкам | `lib/app/working_tabs.dart`, `lib/features/tasks/daily_view_state.dart` |
 | Списки, строки и группы | `lib/features/tasks/mine_page.dart`, `task_row.dart`, `task_list_page.dart`, `lib/features/projects/project_roadmap.dart` |
 | Лаборатория, дерево и редактор | `lib/features/notes/project_notes.dart`, `lab_navigation.dart`, `lab_tree.dart`, `lab_editor.dart`, `lab_toolbar.dart`, `lab_outline.dart` |
+| Обратные ссылки, разрешение целей и переход к абзацу | `lib/domain/note_links.dart`, `lib/domain/note_mentions.dart`, `lib/features/notes/lab_backlinks.dart`, `lib/features/notes/note_preview.dart`, `lib/features/notes/lab_outline.dart` |
+| Проверки обратных ссылок, доступа и переходов между проектами | `test/note_mentions_test.dart`, `test/lab_backlinks_flow_test.dart` |
 | Поиск в заметках и переход к совпадению | `lib/domain/note_search.dart`, `lib/features/notes/lab_search.dart`, `lib/features/notes/lab_matches.dart`, `lib/app/shell_content.dart`, `lib/app/shell_navigation.dart` |
 | Проверки поиска и сохранения заметок | `test/note_search_test.dart`, `test/lab_search_flow_test.dart` |
 | Календарь | `lib/features/calendar/events_page.dart` |

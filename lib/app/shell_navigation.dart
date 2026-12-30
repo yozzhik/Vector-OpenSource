@@ -15,6 +15,7 @@ class _LivePage {
   final storage = PageStorageBucket();
   RevealQuote? reveal;
   LabSearchRequest? searchRequest;
+  LabBacklinkRequest? backlink;
   ChatReveal? chatReveal;
   PlanningView? planView;
   JsonObject? task;
@@ -72,6 +73,7 @@ extension _ShellNavigation on _MyHomePageState {
       if (old == _session.active && previous != _route) {
         _live.reveal = null;
         _live.searchRequest = null;
+        _live.backlink = null;
         _live.chatReveal = null;
       }
       if (old != _session.active || previous != _route) {

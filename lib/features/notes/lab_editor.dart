@@ -19,10 +19,8 @@ extension _LabEditor on _ProjectNotesState {
       editingNote = note;
       titleCtrl.text = note['title']?.toString() ?? '';
       bodyCtrl.text = note['body']?.toString() ?? '';
-      if (anchor != null && anchor.atHeading) {
-        bodyCtrl.selection = TextSelection.collapsed(
-          offset: anchor.heading.offset,
-        );
+      if (anchor != null && anchor.atStart) {
+        bodyCtrl.selection = TextSelection.collapsed(offset: anchor.offset);
       }
       live = false;
       split = false;
@@ -40,10 +38,8 @@ extension _LabEditor on _ProjectNotesState {
         );
       } else if (focusBody) {
         bodyFocus.requestFocus();
-        if (anchor != null &&
-            anchor.atHeading &&
-            identical(editingNote, note)) {
-          _locateHeading(anchor.heading);
+        if (anchor != null && anchor.atStart && identical(editingNote, note)) {
+          _locateOffset(anchor.offset);
         }
       }
     });
@@ -174,14 +170,14 @@ extension _LabEditor on _ProjectNotesState {
 
   void _onTitleFocus() {
     if (titleFocus.hasFocus) lastEditorFocus = titleFocus;
-    if (!titleFocus.hasFocus && editing && !_outlineOpen) _flushDraft();
+    if (!titleFocus.hasFocus && editing && !_pickingLocation) _flushDraft();
   }
 
   void _onBodyFocus() {
     if (bodyFocus.hasFocus) lastEditorFocus = bodyFocus;
     if (!bodyFocus.hasFocus &&
         editing &&
-        !_outlineOpen &&
+        !_pickingLocation &&
         !_reviewing &&
         !_holdQuoteDraft) {
       _flushDraft();
@@ -192,7 +188,7 @@ extension _LabEditor on _ProjectNotesState {
     if (!liveFocus.hasFocus &&
         liveLine != null &&
         mounted &&
-        !_outlineOpen &&
+        !_pickingLocation &&
         !_reviewing) {
       _refresh(() {
         final origin = _liveOrigin;
@@ -239,10 +235,7 @@ extension _LabEditor on _ProjectNotesState {
       final q = text.substring(start + 2, end);
       if (!q.contains(']') && !q.contains('\n')) {
         validStart = start;
-        final links = _links ??= NoteLinks(
-          widget.projects,
-          tasks: widget.tasks,
-        );
+        final links = _workspaceLinks();
         next = links
             .targetsFrom(widget.project)
             .where((t) => labNorm(t.title).contains(labNorm(q)))
@@ -329,6 +322,11 @@ extension _LabEditor on _ProjectNotesState {
   }
 
   void _insertSuggestion(LabTarget target) {
+    if (!_canWriteProject || !_workspaceLinks().containsTarget(target)) {
+      _refresh(() => suggestions = const []);
+      _notify('Объект удалён или больше недоступен');
+      return;
+    }
     final text = bodyCtrl.text;
     final selection = bodyCtrl.selection;
     var end = selection.isValid ? selection.extentOffset : text.length;

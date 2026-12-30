@@ -317,6 +317,16 @@ extension _ShellContent on _MyHomePageState {
             _draftFromNote(project, note, body, start, end),
         openTask: (task) => _refreshShell(() => _selected = task),
         reveal: page.reveal,
+        backlink: page.backlink,
+        openBacklink: (request) {
+          final target = noteRoute(
+            request.source.project['id'],
+            request.source.note['id'],
+          );
+          if (visit(target, reuse: true, separate: request.separate)) {
+            _refreshShell(() => _live.backlink = request);
+          }
+        },
         searchRequest: page.searchRequest,
         openSearch: (request) {
           if (visit(noteRoute(project['id'], request.id), reuse: true)) {

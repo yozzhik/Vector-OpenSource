@@ -11,6 +11,16 @@ extension _LabNavigation on _ProjectNotesState {
       return false;
     }
     final kb = HardwareKeyboard.instance;
+    if (kb.isControlPressed &&
+        kb.isShiftPressed &&
+        !kb.isAltPressed &&
+        !kb.isMetaPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyB &&
+        section == 0 &&
+        widget.current != null) {
+      _openBacklinks(widget.current!);
+      return true;
+    }
     if (_matches != null &&
         editing &&
         !live &&

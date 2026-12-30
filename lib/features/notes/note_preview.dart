@@ -65,11 +65,13 @@ class NotePreview extends StatelessWidget {
     this.onChecklist,
     this.onBlockPointerDown,
     this.startLine,
+    this.markStart = false,
     this.footer,
     this.onQuote,
     this.padding = const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
   });
   final int? startLine;
+  final bool markStart;
   final String body;
   final JsonObject? project;
   final NoteLinks? links;
@@ -108,9 +110,19 @@ class NotePreview extends StatelessWidget {
         onOpen: onOpen,
         onNewLink: onNewLink,
       );
+      final Widget paragraph = markStart && blocks[i].line == startLine
+          ? DecoratedBox(
+              key: const ValueKey('linked-paragraph'),
+              decoration: BoxDecoration(
+                color: context.appearance.color(VectorColor.accentSoft),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: block,
+            )
+          : block;
       final content = onBlockPointerDown == null
-          ? block
-          : Listener(onPointerDown: onBlockPointerDown, child: block);
+          ? paragraph
+          : Listener(onPointerDown: onBlockPointerDown, child: paragraph);
       if (onChecklist != null &&
           blocks[i].kind == BlockKind.checklist &&
           !blocks[i].checked &&

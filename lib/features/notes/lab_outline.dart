@@ -3,11 +3,12 @@ part of 'project_notes.dart';
 /// Stored in this tab's PageStorage only. Each jump has a fresh pixel
 /// origin, even when two headings have the same title.
 class _ReadingAnchor {
-  _ReadingAnchor(this.heading, this.revision);
-  final NoteHeading heading;
+  _ReadingAnchor(this.line, this.offset, this.revision, {this.mention = false});
+  final int line, offset;
+  final bool mention;
   final int revision;
   final storage = PageStorageBucket();
-  bool atHeading = true;
+  bool atStart = true;
 }
 
 extension _Outline on _ProjectNotesState {
@@ -82,7 +83,11 @@ extension _Outline on _ProjectNotesState {
         if (!edit) {
           PageStorage.of(context).writeState(
             context,
-            _ReadingAnchor(heading, identityHashCode(note['body'])),
+            _ReadingAnchor(
+              heading.line,
+              heading.offset,
+              identityHashCode(note['body']),
+            ),
             identifier: _readerKey(note),
           );
         } else if (live) {
@@ -92,7 +97,7 @@ extension _Outline on _ProjectNotesState {
           _liveJump++;
         } else {
           suggestions = const [];
-          _locateHeading(heading);
+          _locateOffset(heading.offset);
         }
       });
     } finally {
@@ -100,15 +105,15 @@ extension _Outline on _ProjectNotesState {
     }
   }
 
-  void _locateHeading(NoteHeading heading) {
+  void _locateOffset(int offset) {
     final source = bodyCtrl.text;
-    if (heading.offset > source.length) return;
+    if (offset > source.length) return;
     bodyFocus.requestFocus();
     if (bodyCtrl.selection.isCollapsed &&
         bodyCtrl.value.composing.isCollapsed) {
-      bodyCtrl.selection = TextSelection.collapsed(offset: heading.offset);
+      bodyCtrl.selection = TextSelection.collapsed(offset: offset);
     }
-    _scrollToOffset(heading.offset);
+    _scrollToOffset(offset);
   }
 
   void _scrollToOffset(int offset) {

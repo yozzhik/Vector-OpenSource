@@ -1,5 +1,10 @@
+import 'dart:math' as math;
+
 import '../data/vector_document.dart';
+import 'note_markdown.dart';
 import 'markdown_tokens.dart';
+
+part 'note_mentions.dart';
 
 /// Imported Markdown is data. Never fall back to a title in another project,
 /// typed file/task IDs or a similarly named attachment from this workspace.
@@ -62,11 +67,21 @@ String labNorm(String value) => value.toLowerCase().replaceAll('ё', 'е');
 /// walk over the items, far less than rebuilding the index.
 List<Object?> labSourcesFingerprint(
   Iterable<JsonObject> projects,
-  Iterable<JsonObject> tasks,
-) {
+  Iterable<JsonObject> tasks, {
+  bool workspace = false,
+}) {
   final fingerprint = <Object?>[];
   for (final project in projects) {
-    fingerprint.add(project);
+    fingerprint
+      ..add(project)
+      ..add(project['id'])
+      ..add(project['title']);
+    if (workspace) {
+      final members = project['members'];
+      fingerprint
+        ..add(_available(project))
+        ..add(members is List && members.contains('me'));
+    }
     for (final field in ['notes', 'stages', 'attachments']) {
       // Only the length and the items: callers may pass a fresh view of
       // the same list (for example `List.cast()`), which changes nothing.
@@ -78,13 +93,30 @@ List<Object?> labSourcesFingerprint(
         fingerprint
           ..add(item['id'])
           ..add(item[field == 'attachments' ? 'name' : 'title']);
-        if (field == 'notes') fingerprint.add(item['body']);
+        if (workspace) fingerprint.add(_available(item));
+        if (field == 'notes') {
+          fingerprint.add(item['body']);
+          final meta = item['mdImport'];
+          if (workspace) {
+            fingerprint.add(meta != null);
+            if (meta is Map && meta['links'] is Map) {
+              final bindings = meta['links'] as Map;
+              fingerprint.add(bindings.length);
+              for (final entry in bindings.entries) {
+                fingerprint
+                  ..add(entry.key)
+                  ..add(entry.value);
+              }
+            }
+          }
+        }
       }
     }
   }
   // Tasks as well: the caller's list object is not part of the identity.
   fingerprint.add(tasks.length);
   for (final task in tasks) {
+    if (workspace) fingerprint.add(_available(task));
     fingerprint
       ..add(task)
       ..add(task['id'])
@@ -111,29 +143,44 @@ class NoteLinks {
   NoteLinks(
     Iterable<JsonObject> projects, {
     Iterable<JsonObject> tasks = const [],
+    this.workspace = false,
   }) : _projects = projects.toList(),
        _tasks = tasks.toList() {
-    final sources = <NoteRef>[];
-    for (final p in _projects) {
-      for (final n in (p['notes'] as List? ?? const []).cast<JsonObject>()) {
-        sources.add((project: p, note: n));
+    if (workspace) {
+      for (final p in _uniqueVisible(_projects)) {
+        final members = p['members'];
+        if (members is! List || !members.contains('me')) continue;
+        _permitted.add(p);
+        _permitted.addAll(
+          _uniqueVisible(
+            (p['notes'] as List? ?? const []).whereType<JsonObject>(),
+          ),
+        );
       }
     }
-    for (final source in sources) {
-      final seen = <String>{};
-      for (final id in labReferenceTargets(source.project, source.note)) {
-        final dest = resolveTarget(source.project, id);
-        if (dest == null || dest.type != LabTargetType.note) continue;
-        if (!seen.add(dest.key)) continue;
-        final ref = (project: dest.project, note: dest.item!);
-        (_incoming[ref] ??= []).add(source);
+    for (final p in _projects) {
+      if (workspace && !_permitted.contains(p)) continue;
+      for (final n
+          in (p['notes'] as List? ?? const []).whereType<JsonObject>()) {
+        if (!workspace || _permitted.contains(n)) {
+          _collect((project: p, note: n));
+        }
       }
     }
   }
 
+  final bool workspace;
+  final _permitted = <JsonObject>{};
+  bool _allowed(LabTarget t) =>
+      !workspace ||
+      _permitted.contains(t.project) &&
+          (t.type == LabTargetType.note
+              ? _permitted.contains(t.item)
+              : t.item == null || _available(t.item!));
+
   final List<JsonObject> _projects;
   final List<JsonObject> _tasks;
-  final _incoming = <NoteRef, List<NoteRef>>{};
+  final _incoming = <NoteRef, Map<NoteRef, List<NoteMention>>>{};
   final _targetCache = <JsonObject, List<LabTarget>>{};
   final _indexCache =
       <
@@ -203,6 +250,9 @@ class NoteLinks {
   }
 
   List<LabTarget> targetsFrom(JsonObject project) =>
+      _allTargets(project).where(_allowed).toList();
+
+  List<LabTarget> _allTargets(JsonObject project) =>
       _targetCache[project] ??= _buildTargets(project);
 
   ({Map<String, LabTarget> ids, Map<String, LabTarget> names}) _index(
@@ -211,7 +261,7 @@ class NoteLinks {
     final cached = _indexCache[project];
     if (cached != null) return cached;
     final ids = <String, LabTarget>{}, names = <String, LabTarget>{};
-    for (final t in targetsFrom(project)) {
+    for (final t in _allTargets(project)) {
       final idKey = '${t.type.name}:${t.id}';
       ids.putIfAbsent(idKey, () => t);
       if (t.type == LabTargetType.note || t.type == LabTargetType.stage) {
@@ -222,10 +272,22 @@ class NoteLinks {
     return _indexCache[project] = (ids: ids, names: names);
   }
 
+  bool containsTarget(LabTarget target) =>
+      _allowed(target) &&
+      _allTargets(target.project).any((t) => t == target) &&
+      _projects.contains(target.project);
+
+  bool hasName(JsonObject project, String title) =>
+      _index(project).names.containsKey(labNorm(title));
+
   LabTarget? resolveTarget(JsonObject project, String target) {
     final index = _index(project);
-    if (typedLabId.hasMatch(target)) return index.ids[target];
-    return index.names[labNorm(target)];
+    // Resolve before enforcing visibility. Losing access must not silently
+    // retarget a saved reference to another note with the same title.
+    final result = typedLabId.hasMatch(target)
+        ? index.ids[target]
+        : index.names[labNorm(target)];
+    return result != null && _allowed(result) ? result : null;
   }
 
   /// Resolves only note targets for backlinks and note-to-note navigation.
@@ -236,7 +298,19 @@ class NoteLinks {
   }
 
   List<NoteRef> incoming(JsonObject project, JsonObject note) =>
-      _incoming[(project: project, note: note)] ?? const [];
+      _incoming[(project: project, note: note)]?.keys.toList() ?? const [];
+
+  NoteMention firstMention(
+    JsonObject project,
+    JsonObject note,
+    NoteRef source,
+  ) => _incoming[(project: project, note: note)]![source]!.first;
+
+  List<NoteMention> mentions(JsonObject project, JsonObject note) =>
+      _incoming[(project: project, note: note)]?.values
+          .expand((rows) => rows)
+          .toList() ??
+      const [];
 
   /// Actual resolved links from notes of [project] to any lab target.
   LabGraphData graph(JsonObject project) {
@@ -245,6 +319,10 @@ class NoteLinks {
     void add(LabTarget t) => nodes.putIfAbsent(t.key, () => t);
     for (final n
         in (project['notes'] as List? ?? const []).cast<JsonObject>()) {
+      if (workspace &&
+          (!_permitted.contains(project) || !_permitted.contains(n))) {
+        continue;
+      }
       final source = (
         type: LabTargetType.note,
         id: n['id'].toString(),

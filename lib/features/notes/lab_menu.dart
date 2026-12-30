@@ -586,7 +586,19 @@ extension _LabMenu on _ProjectNotesState {
 
   Future<void> _newLinkMenu(String rawTarget) async {
     final target = rawTarget.trim();
-    if (typedLabId.hasMatch(target)) {
+    final projectBefore = widget.project;
+    final noteBefore = widget.current;
+    final document = widget.store?.document;
+    final space = document?.data['activeWs'];
+    bool canCreate() =>
+        _visible &&
+        _canWriteProject &&
+        identical(widget.project, projectBefore) &&
+        identical(widget.current, noteBefore) &&
+        identical(widget.store?.document, document) &&
+        document?.data['activeWs'] == space &&
+        !_workspaceLinks().hasName(widget.project, target);
+    if (typedLabId.hasMatch(target) || !canCreate()) {
       _notify('Объект удалён или больше недоступен');
       return;
     }
@@ -599,6 +611,10 @@ extension _LabMenu on _ProjectNotesState {
       const _LabMenuItem('note', 'Создать заметку в проекте'),
     ]);
     if (!mounted || action == null) return;
+    if (!canCreate()) {
+      _notify('Объект или доступ изменились');
+      return;
+    }
     if (action == 'project') {
       final project = createProject(
         title: target,
@@ -627,11 +643,18 @@ extension _LabMenu on _ProjectNotesState {
 
   Future<void> _activateTarget(LabTarget target) async {
     if (!mounted || !TickerMode.valuesOf(context).enabled) return;
-    if (target.type == LabTargetType.file) {
-      if (editing) {
-        if (!await _flushDraft() || !mounted) return;
-      }
-      await _openAttachment(target.item!);
+    final original = widget.current;
+    final document = widget.store?.document;
+    final space = document?.data['activeWs'];
+    bool valid() =>
+        _visible &&
+        _hasProject &&
+        identical(widget.current, original) &&
+        identical(document, widget.store?.document) &&
+        space == document?.data['activeWs'] &&
+        _workspaceLinks().containsTarget(target);
+    if (!valid()) {
+      _notify('Объект удалён или больше недоступен');
       return;
     }
     // Another tab can already own the destination. Keep the source editor
@@ -641,6 +664,14 @@ extension _LabMenu on _ProjectNotesState {
             !mounted ||
             !_draftMatches() ||
             !TickerMode.valuesOf(context).enabled)) {
+      return;
+    }
+    if (!valid()) {
+      _notify('Объект удалён или больше недоступен');
+      return;
+    }
+    if (target.type == LabTargetType.file) {
+      await _openAttachment(target.item!);
       return;
     }
     if (target.type == LabTargetType.note) {

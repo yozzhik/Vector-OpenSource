@@ -27,6 +27,7 @@ import 'lab_files.dart';
 part 'lab_editor.dart';
 part 'lab_history.dart';
 part 'lab_outline.dart';
+part 'lab_backlinks.dart';
 part 'lab_split_preview.dart';
 part 'lab_tree.dart';
 part 'lab_navigation.dart';
@@ -63,6 +64,8 @@ class ProjectNotes extends StatefulWidget {
     this.reveal,
     this.searchRequest,
     this.openSearch,
+    this.backlink,
+    this.openBacklink,
     this.registerFlush,
     this.openEditors,
     this.projectHeader,
@@ -73,6 +76,8 @@ class ProjectNotes extends StatefulWidget {
   final ShowNoteTask? showNoteTask;
   final ValueChanged<JsonObject>? openTask;
   final RevealQuote? reveal;
+  final LabBacklinkRequest? backlink;
+  final ValueChanged<LabBacklinkRequest>? openBacklink;
   final LabSearchRequest? searchRequest;
   final ValueChanged<LabSearchRequest>? openSearch;
   final Widget? projectHeader;
@@ -96,6 +101,8 @@ class _ProjectNotesState extends State<ProjectNotes>
   int section = 0;
   bool _folded = false, _drawer = false, _narrow = false;
   bool _reviewing = false;
+  bool _backlinksOpen = false;
+  bool get _pickingLocation => _outlineOpen || _backlinksOpen;
   // A task dialog or its inspector may steal editor focus. The quoted
   // draft stays local until the next edit, an explicit save or normal exit.
   bool _holdQuoteDraft = false;
@@ -210,6 +217,7 @@ class _ProjectNotesState extends State<ProjectNotes>
   void initState() {
     super.initState();
     if (widget.reveal case final request?) _revealQuote(request);
+    if (widget.backlink case final request?) _receiveBacklink(request);
     if (widget.searchRequest case final request?) _receiveMatch(request);
     if (widget.current != null) _scrollToNote(widget.current!);
     folder = _validFolder(widget.current?['folderId']);
@@ -228,6 +236,9 @@ class _ProjectNotesState extends State<ProjectNotes>
   @override
   void didUpdateWidget(ProjectNotes oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.backlink != null && widget.backlink != oldWidget.backlink) {
+      _receiveBacklink(widget.backlink!);
+    }
     if (widget.searchRequest != oldWidget.searchRequest &&
         widget.searchRequest != null) {
       _receiveMatch(widget.searchRequest!);
@@ -397,18 +408,23 @@ class _ProjectNotesState extends State<ProjectNotes>
     onPressed: onPressed,
   );
 
-  @override
-  Widget build(BuildContext context) {
+  NoteLinks _workspaceLinks() {
     // The index costs milliseconds: rebuild it only when its sources change.
     // Items are edited in place, so identity of the indexed fields is tracked.
-    final sources = labSourcesFingerprint(widget.projects, widget.tasks);
+    final data = widget.store?.document.data;
+    final projects =
+        (data?['projects'] as List?)?.cast<JsonObject>() ?? widget.projects;
+    final tasks = (data?['tasks'] as List?)?.cast<JsonObject>() ?? widget.tasks;
+    final sources = labSourcesFingerprint(projects, tasks, workspace: true);
     if (_links == null || !sameLabSources(_sources, sources)) {
-      _links = NoteLinks(widget.projects, tasks: widget.tasks);
+      _links = NoteLinks(projects, tasks: tasks, workspace: true);
       _sources = sources;
     }
-    final links = _links!;
-    return _workspace(links);
+    return _links!;
   }
+
+  @override
+  Widget build(BuildContext context) => _workspace(_workspaceLinks());
 
   double get _gutter => _narrow ? 20 : 24;
 
@@ -509,7 +525,8 @@ class _ProjectNotesState extends State<ProjectNotes>
     final anchor = _readerAnchor(note);
     final body = NotePreview(
       note['body']?.toString() ?? '',
-      startLine: anchor?.heading.line,
+      startLine: anchor?.line,
+      markStart: anchor?.mention ?? false,
       key: PageStorageKey('read-${widget.project['id']}-${note['id']}'),
       padding: const EdgeInsets.only(bottom: 42),
       project: widget.project,
@@ -591,32 +608,45 @@ class _ProjectNotesState extends State<ProjectNotes>
                       ],
                     ),
                   ),
-                  for (final ref in back) _backlinkRow(ref),
+                  for (final ref in back.take(6))
+                    _backlinkRow(ref, note, links),
+                  if (back.length > 6)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _labButton(
+                        'Показать все · ${back.length}',
+                        onPressed: () => _openBacklinks(note),
+                      ),
+                    ),
                 ],
               ),
             ),
     );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: _gutter),
-      child: anchor == null
-          ? body
-          : PageStorage(
-              key: ObjectKey(anchor),
-              bucket: anchor.storage,
-              child: NotificationListener<ScrollUpdateNotification>(
-                onNotification: (event) {
-                  if (event.depth == 0) {
-                    anchor.atHeading = event.metrics.pixels.abs() < 1;
-                  }
-                  return false;
-                },
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (event) {
+          if (event.depth == 0) {
+            // Two consecutive drags from the same point are not a double tap.
+            _lastPreviewDown = DateTime.fromMillisecondsSinceEpoch(0);
+            if (anchor != null) anchor.atStart = event.metrics.pixels.abs() < 1;
+          }
+          return false;
+        },
+        child: anchor == null
+            ? body
+            : PageStorage(
+                key: ObjectKey(anchor),
+                bucket: anchor.storage,
                 child: body,
               ),
-            ),
+      ),
     );
   }
 
-  Widget _backlinkRow(NoteRef ref) {
+  Widget _backlinkRow(NoteRef ref, JsonObject note, NoteLinks links) {
+    final row = links.firstMention(widget.project, note, ref);
+    final request = LabBacklinkRequest._(widget, row, false);
     final color = _color;
     final hex = ref.project['color']?.toString() ?? '#f2a66c';
     final tint = Color(
@@ -624,14 +654,7 @@ class _ProjectNotesState extends State<ProjectNotes>
     );
     return InkWell(
       borderRadius: BorderRadius.circular(6),
-      onTap: () => _activateTarget((
-        type: LabTargetType.note,
-        id: ref.note['id'].toString(),
-        title: ref.note['title']?.toString() ?? '',
-        key: 'note:${ref.project['id']}:${ref.note['id']}',
-        project: ref.project,
-        item: ref.note,
-      )),
+      onTap: () => _followBacklink(request),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
@@ -653,11 +676,18 @@ class _ProjectNotesState extends State<ProjectNotes>
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              identical(ref.project, widget.project)
-                  ? 'этот проект'
-                  : ref.project['title']?.toString() ?? '',
-              style: TextStyle(fontSize: 12.5, color: color(VectorColor.text4)),
+            Flexible(
+              child: Text(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                identical(ref.project, widget.project)
+                    ? 'этот проект'
+                    : ref.project['title']?.toString() ?? '',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: color(VectorColor.text4),
+                ),
+              ),
             ),
           ],
         ),

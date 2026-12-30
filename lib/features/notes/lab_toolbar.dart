@@ -66,8 +66,12 @@ extension _LabToolbar on _ProjectNotesState {
                         },
                         child: Container(
                           padding: EdgeInsets.only(
-                            left: i == 0 ? 0 : 10,
-                            right: 10,
+                            left: i == 0
+                                ? 0
+                                : _narrow
+                                ? 5
+                                : 10,
+                            right: _narrow ? 5 : 10,
                             top: 7,
                             bottom: 7,
                           ),
@@ -97,7 +101,7 @@ extension _LabToolbar on _ProjectNotesState {
               message: 'Импорт Markdown · Ctrl+Shift+I',
               child: _labButton(
                 'Импорт .md',
-                icon: Icons.file_download_outlined,
+                icon: _narrow ? null : Icons.file_download_outlined,
                 onPressed: _importMarkdown,
                 height: 28,
               ),
@@ -158,7 +162,6 @@ extension _LabToolbar on _ProjectNotesState {
   Widget _locationBar(JsonObject note) {
     final path = _parents(note);
     final edit = editing && identical(editingNote, note);
-    if (path.isEmpty && !edit) return const SizedBox(height: 8);
     final location = path.map((f) => f['name']).join('  /  ');
     final crumb = Tooltip(
       message:
@@ -245,25 +248,33 @@ extension _LabToolbar on _ProjectNotesState {
         : null;
     return Padding(
       padding: EdgeInsets.fromLTRB(_gutter, 0, _gutter, edit ? 0 : 6),
-      child: tools == null
-          ? Align(alignment: Alignment.centerLeft, child: crumb)
-          : LayoutBuilder(
-              builder: (_, box) {
-                if (box.maxWidth < 520) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [crumb, tools],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: crumb),
-                    const SizedBox(width: 10),
-                    Flexible(child: tools),
-                  ],
-                );
-              },
-            ),
+      child: LayoutBuilder(
+        builder: (_, box) {
+          final backlinks = _backlinkButton(note);
+          final locationRow = Row(
+            children: [
+              if (path.isNotEmpty || edit) Expanded(child: crumb),
+              backlinks,
+            ],
+          );
+          if (tools == null) return locationRow;
+          if (box.maxWidth < 590) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [locationRow, tools],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: crumb),
+              const SizedBox(width: 8),
+              backlinks,
+              const SizedBox(width: 8),
+              Flexible(flex: 2, child: tools),
+            ],
+          );
+        },
+      ),
     );
   }
 
