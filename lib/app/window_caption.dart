@@ -152,19 +152,24 @@ class _SystemActions extends StatelessWidget {
               ? scheme.onSurface.withValues(alpha: down ? .17 : .1)
               : Colors.transparent,
           animationDuration: Duration.zero,
-          child: Tooltip(
-            message: label,
-            child: InkWell(
-              onTap: () => _WindowCaptionState.channel.invokeMethod<void>(
-                'command',
-                hit,
-              ),
-              child: Center(
-                child: CustomPaint(
-                  size: const Size(12, 12),
-                  painter: _Glyph(
-                    glyph,
-                    close ? Colors.white : scheme.onSurface,
+          child: Semantics(
+            button: true,
+            label: label,
+            child: Tooltip(
+              message: label,
+              child: InkWell(
+                focusColor: scheme.primary.withValues(alpha: .28),
+                onTap: () => _WindowCaptionState.channel.invokeMethod<void>(
+                  'command',
+                  hit,
+                ),
+                child: Center(
+                  child: CustomPaint(
+                    size: const Size(12, 12),
+                    painter: _Glyph(
+                      glyph,
+                      close ? Colors.white : scheme.onSurface,
+                    ),
                   ),
                 ),
               ),

@@ -387,7 +387,9 @@ class InlineTaskFields extends StatelessWidget {
                       ),
                     ),
                   ),
-            text: ownerLabel ? name : null,
+            // A one-letter name (e.g. «Я») already fits in the avatar.
+            // Keep the column aligned with longer names.
+            text: ownerLabel ? (name.characters.length == 1 ? '' : name) : null,
           )
         else if (!showStatus || reserveOwner)
           SizedBox(width: ownerLabel ? 108 : 34),

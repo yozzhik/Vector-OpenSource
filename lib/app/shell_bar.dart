@@ -1,7 +1,14 @@
 part of 'shell_page.dart';
 
 extension _ShellBar on _MyHomePageState {
-  Widget topBar() => StreamBuilder<void>(
+  // Positions in the scrolled strip overlap later toolbar controls. Use the
+  // logical order so Tab and Shift+Tab cannot loop back into hidden tabs.
+  Widget topBar() => FocusTraversalGroup(
+    policy: WidgetOrderTraversalPolicy(),
+    child: _toolbarContent(),
+  );
+
+  Widget _toolbarContent() => StreamBuilder<void>(
     stream: widget.store.changes,
     builder: (context, _) => WindowCaption(
       enabled: true,
@@ -28,15 +35,9 @@ extension _ShellBar on _MyHomePageState {
         for (final tab in tabs) {
           names.update(index.title(tab.route), (n) => n + 1, ifAbsent: () => 1);
         }
-        final tabWidth =
-            ((width -
-                        (width > 1040
-                            ? 680
-                            : width >= 700
-                            ? 450
-                            : 285)) /
-                    tabs.length)
-                .clamp(width < 600 ? 94.0 : 120.0, 216.0);
+        final crowded = tabs.length >= 4;
+        final fullSearch = width >= 700;
+        final showSearch = fullSearch || (width >= 580 && !crowded);
         IconData icon(AppRoute route) => switch (route.page) {
           AppPage.project => Icons.list,
           AppPage.tab => tabIcons[index.custom[route.id]?['type']] ?? Icons.tab,
@@ -47,7 +48,7 @@ extension _ShellBar on _MyHomePageState {
           color: c(VectorColor.bg1),
           child: Container(
             height: inset > 0 ? 42 : 46,
-            padding: EdgeInsets.only(left: 7, right: 7 + inset),
+            padding: const EdgeInsets.only(left: 7, right: 7),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: c(VectorColor.stroke1))),
             ),
@@ -61,7 +62,7 @@ extension _ShellBar on _MyHomePageState {
                       painter: _VectorMark(c(VectorColor.accent)),
                     ),
                   ),
-                  if (width >= 900)
+                  if (width >= 900 && (!crowded || width > 1500))
                     Padding(
                       padding: const EdgeInsets.only(right: 18),
                       child: Text(
@@ -89,12 +90,12 @@ extension _ShellBar on _MyHomePageState {
                 if (width >= 470) ...[
                   _BarButton(
                     'Назад',
-                    Icons.chevron_left,
+                    Icons.arrow_back,
                     _canBack ? _back : null,
                   ),
                   _BarButton(
                     'Вперёд',
-                    Icons.chevron_right,
+                    Icons.arrow_forward,
                     _canForward ? _forward : null,
                   ),
                 ],
@@ -103,36 +104,28 @@ extension _ShellBar on _MyHomePageState {
                   child: Row(
                     children: [
                       Flexible(
-                        child: Listener(
-                          onPointerSignal: (event) {
-                            if (event is! PointerScrollEvent ||
-                                !_tabScroll.hasClients ||
-                                event.scrollDelta.dy == 0) {
-                              return;
-                            }
-                            final pos = _tabScroll.position;
-                            _tabScroll.jumpTo(
-                              (pos.pixels + event.scrollDelta.dy).clamp(
-                                0,
-                                pos.maxScrollExtent,
-                              ),
-                            );
-                          },
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context)
-                                .copyWith(scrollbars: false),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              controller: _tabScroll,
-                              child: Row(
-                                children: [
-                                  for (final tab in tabs)
+                        child: FocusTraversalGroup(
+                          policy: WidgetOrderTraversalPolicy(),
+                          child: LayoutBuilder(
+                            builder: (context, box) {
+                              final available = box.maxWidth / tabs.length - 2;
+                              // Allow all titles to fit when there is room for usable labels.
+                              // Otherwise keep them readable and scroll the strip.
+                              final tabWidth = crowded && available < 115
+                                  ? (width < 700 ? 139.0 : 166.0)
+                                  : available.clamp(90.0, 216.0);
+                              return _TabStrip(
+                                tabs: tabs,
+                                active: _session.active,
+                                item: (tab, position, node, focusAt) =>
                                     _TabChip(
+                                      focusNode: node,
+                                      focusAt: focusAt,
                                       key: ObjectKey(tab),
                                       tab: tab,
                                       active: tab == _session.active,
                                       width: tabWidth,
-                                      position: tabs.indexOf(tab),
+                                      position: position,
                                       icon: icon(tab.route),
                                       title: index.title(
                                         tab.route,
@@ -150,9 +143,8 @@ extension _ShellBar on _MyHomePageState {
                                         () => _session.move(from, tab, before),
                                       ),
                                     ),
-                                ],
-                              ),
-                            ),
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -249,7 +241,7 @@ extension _ShellBar on _MyHomePageState {
                               saved ? VectorColor.accent : VectorColor.text3,
                             ),
                           ),
-                          if (width > 1040)
+                          if (width > 1040 && !crowded)
                             Padding(
                               padding: const EdgeInsets.only(left: 7),
                               child: Text(
@@ -265,7 +257,7 @@ extension _ShellBar on _MyHomePageState {
                       ),
                     ),
                   ),
-                if (width >= 700)
+                if (showSearch)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Tooltip(
@@ -278,7 +270,11 @@ extension _ShellBar on _MyHomePageState {
                           borderRadius: BorderRadius.circular(5),
                           child: Container(
                             height: 30,
-                            width: width > 1040 ? 204 : 138,
+                            width: !fullSearch
+                                ? 88
+                                : width > 1040 && !crowded
+                                ? 204
+                                : 144,
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                             child: Row(
                               children: [
@@ -298,13 +294,31 @@ extension _ShellBar on _MyHomePageState {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                Text(
-                                  'Ctrl K',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: c(VectorColor.text3),
+                                if (fullSearch &&
+                                    MediaQuery.textScalerOf(context)
+                                            .scale(11) <=
+                                        14)
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                        color: c(VectorColor.stroke3),
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1,
+                                      ),
+                                      child: Text(
+                                        'Ctrl K',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: c(VectorColor.text2),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -318,7 +332,9 @@ extension _ShellBar on _MyHomePageState {
                   position: PopupMenuPosition.under,
                   tooltip: 'Рабочие вкладки',
                   onSelected: (s) {
-                    if (s == 'restore') {
+                    if (s == 'new') {
+                      search(separate: true);
+                    } else if (s == 'restore') {
                       changeTabs(reopenTab);
                     } else if (s == 'links') {
                       changeTabs(_session.bookmark);
@@ -338,6 +354,22 @@ extension _ShellBar on _MyHomePageState {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'new',
+                      child: Row(
+                        children: [
+                          const Expanded(child: Text('Новая вкладка')),
+                          Text(
+                            'Ctrl+T',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c(VectorColor.text3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (width < 380)
                       PopupMenuItem(
                         value: 'links',
@@ -348,7 +380,6 @@ extension _ShellBar on _MyHomePageState {
                         ),
                       ),
                     if (_session.closed.isNotEmpty) ...[
-                      const PopupMenuDivider(),
                       const PopupMenuItem(
                         value: 'restore',
                         child: Text('Вернуть закрытую вкладку'),
@@ -387,6 +418,15 @@ extension _ShellBar on _MyHomePageState {
                       child: VectorUpdateActions(updates: _updates),
                     ),
                   ),
+                if (inset > 0) ...[
+                  VerticalDivider(
+                    width: 12,
+                    indent: 11,
+                    endIndent: 11,
+                    color: c(VectorColor.stroke2),
+                  ),
+                  SizedBox(width: inset - 7),
+                ],
               ],
             ),
           ),
@@ -545,6 +585,8 @@ class _TabChip extends StatefulWidget {
     required this.active,
     required this.width,
     required this.position,
+    required this.focusNode,
+    required this.focusAt,
     required this.icon,
     required this.title,
     required this.hint,
@@ -557,6 +599,8 @@ class _TabChip extends StatefulWidget {
   final WorkingTab tab;
   final bool active;
   final int position;
+  final FocusNode focusNode;
+  final ValueChanged<int> focusAt;
   final double width;
   final IconData icon;
   final String title, hint;
@@ -568,7 +612,7 @@ class _TabChip extends StatefulWidget {
 }
 
 class _TabChipState extends State<_TabChip> {
-  bool hover = false, before = true;
+  bool hover = false, before = true, focused = false;
   @override
   void initState() {
     super.initState();
@@ -590,21 +634,20 @@ class _TabChipState extends State<_TabChip> {
     if (!widget.active) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !widget.active) return;
-      final box = context.findRenderObject() as RenderBox;
-      final viewport =
-          Scrollable.of(context).context.findRenderObject() as RenderBox;
-      final x = box.localToGlobal(Offset.zero, ancestor: viewport).dx;
-      if (x < 0 || x + box.size.width > viewport.size.width) {
-        Scrollable.ensureVisible(context, alignment: x < 0 ? 0 : 1);
-      }
+      _revealTab(context);
     });
+  }
+
+  void _menu() {
+    final box = context.findRenderObject() as RenderBox;
+    widget.menu(box.localToGlobal(Offset(0, box.size.height)));
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.appearance.chrome;
     final tab = widget.tab;
-    final show = widget.active || hover;
+    final show = widget.active || hover || focused;
     final tile = MouseRegion(
       onEnter: (_) => setState(() => hover = true),
       onExit: (_) => setState(() => hover = false),
@@ -623,90 +666,120 @@ class _TabChipState extends State<_TabChip> {
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: widget.open,
-              child: Container(
-                height: 30,
-                constraints: BoxConstraints(
-                  minWidth: widget.width < 110 ? 88 : 120,
-                  maxWidth: widget.width,
-                ),
-                padding: const EdgeInsets.only(left: 9, right: 4),
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 25),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          VectorIcon(
-                            widget.icon,
-                            size: 14,
-                            color: c(
-                              widget.active
-                                  ? VectorColor.accent
-                                  : VectorColor.text3,
+            child: Semantics(
+              selected: widget.active,
+              button: true,
+              child: InkWell(
+                focusNode: widget.focusNode,
+                onFocusChange: (value) {
+                  if (!mounted) return;
+                  setState(() => focused = value);
+                  if (value) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && focused) _revealTab(context);
+                    });
+                  }
+                },
+                onTap: () {
+                  final keyboard = widget.focusNode.hasPrimaryFocus;
+                  widget.open();
+                  if (keyboard) widget.focusNode.requestFocus();
+                },
+                child: Container(
+                  height: 30,
+                  constraints: BoxConstraints(
+                    minWidth: 76,
+                    maxWidth: widget.width,
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    border: focused
+                        ? Border.all(color: c(VectorColor.accent), width: 1.5)
+                        : widget.active
+                        ? Border(
+                            bottom: BorderSide(
+                              color: c(VectorColor.accent),
+                              width: 2,
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Tooltip(
-                              message: 'Вкладка · ${widget.hint}',
-                              child: Text.rich(
-                                TextSpan(text: widget.title),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: widget.active
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: c(
-                                    show
-                                        ? VectorColor.text1
-                                        : VectorColor.text3,
+                          )
+                        : null,
+                  ),
+                  padding: const EdgeInsets.only(left: 8, right: 3),
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 23),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            VectorIcon(
+                              widget.icon,
+                              size: 14,
+                              color: c(
+                                widget.active
+                                    ? VectorColor.accent
+                                    : VectorColor.text3,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Tooltip(
+                                message: 'Вкладка · ${widget.hint}',
+                                child: Text.rich(
+                                  TextSpan(text: widget.title),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: widget.active
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: c(
+                                      show
+                                          ? VectorColor.text1
+                                          : VectorColor.text3,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      child: SizedBox.square(
-                        dimension: 22,
-                        child: tab.pinned || show
-                            ? Tooltip(
-                                message: tab.pinned
-                                    ? 'Открепить вкладку'
-                                    : 'Закрыть вкладку',
-                                child: InkWell(
-                                  onTap: tab.pinned
-                                      ? widget.unpin
-                                      : widget.close,
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: Center(
-                                    child: VectorIcon(
-                                      tab.pinned
-                                          ? Icons.push_pin_outlined
-                                          : Icons.close,
-                                      size: 13,
-                                      color: c(
+                      Positioned(
+                        right: 0,
+                        child: SizedBox.square(
+                          dimension: 22,
+                          child: tab.pinned || show
+                              ? Tooltip(
+                                  message: tab.pinned
+                                      ? 'Открепить вкладку'
+                                      : 'Закрыть вкладку',
+                                  child: InkWell(
+                                    onTap: tab.pinned
+                                        ? widget.unpin
+                                        : widget.close,
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: Center(
+                                      child: VectorIcon(
                                         tab.pinned
-                                            ? VectorColor.accent
-                                            : VectorColor.text3,
+                                            ? Icons.push_pin_outlined
+                                            : Icons.close,
+                                        size: 13,
+                                        color: c(
+                                          tab.pinned
+                                              ? VectorColor.accent
+                                              : VectorColor.text3,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              )
-                            : null,
+                                )
+                              : null,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -714,44 +787,61 @@ class _TabChipState extends State<_TabChip> {
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(right: 3),
-      child: DragTarget<WorkingTab>(
-        onWillAcceptWithDetails: (d) =>
-            d.data != tab && d.data.pinned == tab.pinned,
-        onMove: (d) {
-          final box = context.findRenderObject() as RenderBox;
-          final left = box.globalToLocal(d.offset).dx < box.size.width / 2;
-          if (before != left) setState(() => before = left);
-        },
-        onAcceptWithDetails: (d) => widget.move(d.data, before),
-        builder: (_, candidate, _) => DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            border: candidate.isEmpty
-                ? null
-                : Border(
-                    left: before
-                        ? BorderSide(color: c(VectorColor.accent), width: 2)
-                        : BorderSide.none,
-                    right: !before
-                        ? BorderSide(color: c(VectorColor.accent), width: 2)
-                        : BorderSide.none,
+    return ExcludeFocusTraversal(
+      excluding: !widget.active && !focused,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 2),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.home): () =>
+                widget.focusAt(0),
+            const SingleActivator(LogicalKeyboardKey.end): () =>
+                widget.focusAt(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                widget.focusAt(widget.position - 1),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                widget.focusAt(widget.position + 1),
+            const SingleActivator(LogicalKeyboardKey.contextMenu): _menu,
+            const SingleActivator(LogicalKeyboardKey.f10, shift: true): _menu,
+          },
+          child: DragTarget<WorkingTab>(
+            onWillAcceptWithDetails: (d) =>
+                d.data != tab && d.data.pinned == tab.pinned,
+            onMove: (d) {
+              final box = context.findRenderObject() as RenderBox;
+              final left = box.globalToLocal(d.offset).dx < box.size.width / 2;
+              if (before != left) setState(() => before = left);
+            },
+            onAcceptWithDetails: (d) => widget.move(d.data, before),
+            builder: (_, candidate, _) => DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: candidate.isEmpty
+                    ? null
+                    : Border(
+                        left: before
+                            ? BorderSide(color: c(VectorColor.accent), width: 2)
+                            : BorderSide.none,
+                        right: !before
+                            ? BorderSide(color: c(VectorColor.accent), width: 2)
+                            : BorderSide.none,
+                      ),
+              ),
+              child: Draggable<WorkingTab>(
+                data: tab,
+                dragAnchorStrategy: pointerDragAnchorStrategy,
+                childWhenDragging: Opacity(opacity: .4, child: tile),
+                feedback: Material(
+                  color: c(VectorColor.bg3),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(widget.title),
                   ),
-          ),
-          child: Draggable<WorkingTab>(
-            data: tab,
-            dragAnchorStrategy: pointerDragAnchorStrategy,
-            childWhenDragging: Opacity(opacity: .4, child: tile),
-            feedback: Material(
-              color: c(VectorColor.bg3),
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(widget.title),
+                ),
+                child: tile,
               ),
             ),
-            child: tile,
           ),
         ),
       ),

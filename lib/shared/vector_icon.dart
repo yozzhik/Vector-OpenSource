@@ -19,6 +19,8 @@ class VectorIcon extends StatelessWidget {
     Icons.close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     Icons.expand_more: '<path d="m6 9 6 6 6-6"/>',
     Icons.chevron_right: '<path d="m9 18 6-6-6-6"/>',
+    Icons.arrow_back: '<path d="M19 12H5m7-7-7 7 7 7"/>',
+    Icons.arrow_forward: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
     Icons.chevron_left: '<path d="m15 18-6-6 6-6"/>',
     Icons.more_horiz: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     Icons.calendar_month_outlined: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',

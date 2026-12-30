@@ -38,10 +38,8 @@ class _TaskListPageState extends State<TaskListPage> {
   String? _memberFilter;
   bool _byPriority = false;
   bool _busy = false;
-  bool _showDone = false;
-  late List<JsonObject> _rows;
-  int _completed = 0;
-  Map<int, String> _headings = {};
+  final _folded = <String>{'Выполнено'};
+  final _groups = <String, List<JsonObject>>{};
   @override
   void initState() {
     super.initState();
@@ -51,7 +49,17 @@ class _TaskListPageState extends State<TaskListPage> {
   @override
   void didUpdateWidget(TaskListPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.revision != oldWidget.revision) _refresh();
+    if (widget.list != oldWidget.list || widget.store != oldWidget.store) {
+      _folded
+        ..clear()
+        ..add('Выполнено');
+      _memberFilter = null;
+    }
+    if (widget.revision != oldWidget.revision ||
+        widget.list != oldWidget.list ||
+        widget.store != oldWidget.store) {
+      _refresh();
+    }
   }
 
   @override
@@ -61,7 +69,7 @@ class _TaskListPageState extends State<TaskListPage> {
     super.dispose();
   }
 
-  void _refresh() {
+  void _refresh({JsonObject? added}) {
     final all = listTasks(widget.store.document, widget.list);
     final now = DateTime.now();
     final today = now.toIso8601String().substring(0, 10);
@@ -88,16 +96,25 @@ class _TaskListPageState extends State<TaskListPage> {
         visible.add(task);
       }
     }
+    // In Home, today's completed chores belong below today's open tasks
+    // even if the original deadline has already passed.
+    bool justDone(JsonObject task) =>
+        widget.list == 'home' && !_byPriority && task['status'] == 'done';
+    String dateKey(JsonObject task) {
+      if (justDone(task)) return today;
+      final date = task['due']?.toString() ?? '';
+      return date.isEmpty ? '9999' : date;
+    }
+
     const priority = {'high': 0, 'med': 1, 'low': 2};
     visible.sort((a, b) {
       final rank = (priority[a['priority']] ?? 3).compareTo(
         priority[b['priority']] ?? 3,
       );
       if (_byPriority && rank != 0) return rank;
-      final due = (a['due']?.toString() ?? '9999').compareTo(
-        b['due']?.toString() ?? '9999',
-      );
+      final due = dateKey(a).compareTo(dateKey(b));
       if (due != 0) return due;
+      if (justDone(a) != justDone(b)) return justDone(a) ? 1 : -1;
       if (rank != 0) return rank;
       return ((a['order'] is num ? a['order'] : 0) as num).compareTo(
         b['order'] is num ? b['order'] : 0,
@@ -112,6 +129,7 @@ class _TaskListPageState extends State<TaskListPage> {
             }[t['priority']] ??
             'Без приоритета';
       }
+      if (justDone(t)) return 'Сегодня';
       final due = t['due']?.toString() ?? '';
       if (due.isEmpty) return 'Без срока';
       if (due.compareTo(today) < 0) return 'Просрочено';
@@ -119,30 +137,99 @@ class _TaskListPageState extends State<TaskListPage> {
       return due.compareTo(week) <= 0 ? 'На неделе' : 'Дальше';
     }
 
-    _completed = archived.length;
-    _rows = [];
-    _headings = {};
-    String? last;
-    for (final t in visible) {
-      final title = group(t);
-      if (last != title) {
-        _headings[_rows.length] = title;
-        last = title;
-      }
-      _rows.add(t);
+    _groups.clear();
+    for (final task in visible) {
+      final label = group(task);
+      if (identical(task, added)) _folded.remove(label);
+      _groups.putIfAbsent(label, () => []).add(task);
     }
-    if (_showDone && archived.isNotEmpty) {
-      _headings[_rows.length] = 'Выполнено';
-      archived.sort(
-        (a, b) => ((b['completed'] as num?) ?? 0).compareTo(
-          (a['completed'] as num?) ?? 0,
-        ),
-      );
-      _rows.addAll(archived);
+    if (archived.isNotEmpty) {
+      _groups['Выполнено'] = archived;
+      if (!_folded.contains('Выполнено')) {
+        archived.sort(
+          (a, b) => ((b['completed'] as num?) ?? 0).compareTo(
+            (a['completed'] as num?) ?? 0,
+          ),
+        );
+      }
     }
   }
 
-  Future<bool> _edit(VoidCallback change, VoidCallback rollback) async {
+  Widget _heading(String label, int count) {
+    final folded = _folded.contains(label);
+    final appearance = context.appearance;
+    final c = appearance.color;
+    final tone = switch (label) {
+      'Просрочено' => VectorColor.danger,
+      'Сегодня' => VectorColor.accent,
+      _ => VectorColor.text2,
+    };
+    final tinted = appearance.tintedGroups;
+    return Padding(
+      padding: EdgeInsets.only(top: appearance.compact ? 6 : 10, bottom: 2),
+      child: Semantics(
+        expanded: !folded,
+        button: true,
+        child: Material(
+          color: tinted
+              ? c(switch (tone) {
+                  VectorColor.danger => VectorColor.dangerSoft,
+                  VectorColor.accent => VectorColor.accentSoft,
+                  _ => VectorColor.bg3,
+                })
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(5),
+          child: InkWell(
+            key: ValueKey('list-group-$label'),
+            borderRadius: BorderRadius.circular(5),
+            focusColor: c(VectorColor.accentSoft),
+            onTap: () => setState(() {
+              if (!_folded.remove(label)) _folded.add(label);
+              if (label == 'Выполнено' && folded) _refresh();
+            }),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: appearance.compact ? 27 : 32,
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(width: 4),
+                  Icon(
+                    folded ? Icons.chevron_right : Icons.expand_more,
+                    size: 16,
+                    color: c(tone),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: c(tone),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Text(
+                    '$count',
+                    style: TextStyle(fontSize: 12, color: c(VectorColor.text3)),
+                  ),
+                  const SizedBox(width: 12),
+                  if (!tinted)
+                    Expanded(child: Divider(color: c(VectorColor.stroke2))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _edit(
+    VoidCallback change,
+    VoidCallback rollback, {
+    JsonObject? added,
+  }) async {
     if (_busy) return false;
     setState(() {
       _busy = true;
@@ -161,7 +248,7 @@ class _TaskListPageState extends State<TaskListPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _refresh();
+          _refresh(added: added);
         });
       }
     }
@@ -177,7 +264,11 @@ class _TaskListPageState extends State<TaskListPage> {
     );
     final tasks = widget.store.document.data['tasks'] as List;
     task['assignee'] ??= _memberFilter;
-    if (await _edit(() => tasks.add(task), () => tasks.remove(task)) &&
+    if (await _edit(
+          () => tasks.add(task),
+          () => tasks.remove(task),
+          added: task,
+        ) &&
         mounted) {
       if (_input.text == text) _input.clear();
       _focus.requestFocus();
@@ -430,93 +521,70 @@ class _TaskListPageState extends State<TaskListPage> {
                   ),
                 ),
               ),
-              if (_completed > 0)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    style: vectorActionStyle(appearance: context.appearance),
-                    icon: Icon(
-                      _showDone ? Icons.expand_less : Icons.expand_more,
-                      size: 16,
-                    ),
-                    onPressed: () => setState(() {
-                      _showDone = !_showDone;
-                      _refresh();
-                    }),
-                    label: Text('Выполнено · $_completed'),
-                  ),
-                ),
-              if (_rows.isEmpty)
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(top: 54),
-                    children: [
-                      Icon(
-                        filtered
-                            ? Icons.filter_alt_outlined
-                            : Icons.check_circle_outline,
-                        size: 23,
-                        color: color(VectorColor.text3),
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
+                    for (final entry in _groups.entries) ...[
+                      SliverToBoxAdapter(
+                        child: _heading(entry.key, entry.value.length),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        filtered
-                            ? 'Нет активных дел у исполнителя'
-                            : 'Активных дел нет',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (filtered)
-                        Center(
-                          child: TextButton(
-                            onPressed: () => setState(() {
-                              _memberFilter = null;
-                              _refresh();
-                            }),
-                            child: const Text('Сбросить фильтр'),
-                          ),
-                        )
-                      else
-                        Text(
-                          'Введите название в поле выше и нажмите Enter.',
-                          textAlign: TextAlign.center,
-                          style: hint,
+                      if (!_folded.contains(entry.key))
+                        SliverList.builder(
+                          itemCount: entry.value.length,
+                          itemBuilder: (_, i) => _task(entry.value[i]),
                         ),
                     ],
-                  ),
-                )
-              else
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: _rows.length,
-                    itemBuilder: (_, i) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_headings[i] case final heading?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14, bottom: 3),
-                            child: Text(
-                              heading,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: color(switch (heading) {
-                                  'Просрочено' => VectorColor.danger,
-                                  'Сегодня' => VectorColor.accent,
-                                  _ => VectorColor.text2,
-                                }),
+                    if (_groups.isEmpty ||
+                        (_groups.length == 1 &&
+                            _groups.containsKey('Выполнено') &&
+                            _folded.contains('Выполнено')))
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 54),
+                          child: Column(
+                            children: [
+                              Icon(
+                                filtered
+                                    ? Icons.filter_alt_outlined
+                                    : Icons.check_circle_outline,
+                                size: 23,
+                                color: color(VectorColor.text3),
                               ),
-                            ),
+                              const SizedBox(height: 12),
+                              Text(
+                                filtered
+                                    ? 'Нет активных дел у исполнителя'
+                                    : 'Активных дел нет',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              if (filtered)
+                                Center(
+                                  child: TextButton(
+                                    onPressed: () => setState(() {
+                                      _memberFilter = null;
+                                      _refresh();
+                                    }),
+                                    child: const Text('Сбросить фильтр'),
+                                  ),
+                                )
+                              else
+                                Text(
+                                  'Введите название в поле выше и нажмите Enter.',
+                                  textAlign: TextAlign.center,
+                                  style: hint,
+                                ),
+                            ],
                           ),
-                        _task(_rows[i]),
-                      ],
-                    ),
-                  ),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),

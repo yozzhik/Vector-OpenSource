@@ -5,6 +5,8 @@
 | Запуск и тема окна | `lib/main.dart`, `lib/app/vector_app.dart` |
 | Палитры, контраст, размеры и настройки отображения | `lib/shared/vector_palette.dart` |
 | Панели и вкладки | `lib/app/shell_page.dart`, `lib/app/shell_sidebar.dart`, `lib/app/shell_bar.dart`, `lib/app/shell_tabs.dart` |
+| Строка вкладок, прокрутка и клавиатура | `lib/app/shell_tab_strip.dart`, `lib/app/shell_navigation.dart`, `test/shell_caption_test.dart` |
+| Рамка Windows и системные команды | `lib/app/window_caption.dart`, `windows/runner/native_caption.cpp`, `windows/runner/flutter_window.cpp`, `test/windows/native_caption_test.cpp`, `test/windows/CMakeLists.txt` |
 | Запись и восстановление локальных предпочтений | `lib/data/workspace_store.dart` |
 | Экран настроек | `lib/features/settings/data_settings.dart`, `interface_settings.dart`, `task_appearance_settings.dart` в той же папке |
 | Списки, строки и группы | `lib/features/tasks/mine_page.dart`, `task_row.dart`, `task_list_page.dart`, `lib/features/projects/project_roadmap.dart` |

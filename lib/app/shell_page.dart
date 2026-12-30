@@ -61,6 +61,7 @@ part 'shell_projects.dart';
 part 'shell_sidebar.dart';
 part 'shell_tabs.dart';
 part 'shell_bar.dart';
+part 'shell_tab_strip.dart';
 part 'shell_navigation.dart';
 
 class MyHomePage extends StatefulWidget {
@@ -110,7 +111,6 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   final _pages = <WorkingTab, _LivePage>{};
   final _shellFocus = FocusNode();
   final _taskDetails = FocusNode();
-  final _tabScroll = ScrollController();
   _LivePage get _live => _pages.putIfAbsent(_session.active, _LivePage.new);
   NavigationHistory get _history => _session.active.history;
   JsonObject? get _selected => _live.task;
@@ -393,7 +393,6 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     _watcher?.dispose();
     _shellFocus.dispose();
     _taskDetails.dispose();
-    _tabScroll.dispose();
     _taskChanges.dispose();
     _listChanges.dispose();
     _updates.dispose();

@@ -63,6 +63,16 @@ runs:
         if ($env:ENABLE_UPDATES -eq "true" -and [int]$env:APP_BUILD -le 4) { throw "Nonmonotonic build" }
         & flutter build windows --release --build-number=$env:GITHUB_RUN_NUMBER --dart-define=VECTOR_BUILD=$env:APP_BUILD --dart-define=VECTOR_ENABLE_UPDATES=$env:ENABLE_UPDATES --dart-define=VECTOR_UPDATE_REPO=https://github.com/yozzhik/Vector-OpenSource --dart-define=VECTOR_CHANNEL=preview
         if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+    - name: Verify Windows caption and system commands
+      shell: pwsh
+      run: |
+        $generator = ((Select-String -Path 'build/windows/x64/CMakeCache.txt' -Pattern '^CMAKE_GENERATOR:INTERNAL=').Line -split '=', 2)[1]
+        cmake -S test/windows -B build/caption-qa -G "$generator" -A x64
+        if ($LASTEXITCODE) {throw 'Caption test configuration failed'}
+        cmake --build build/caption-qa --config Release
+        if ($LASTEXITCODE) {throw 'Caption test compilation failed'}
+        ctest --test-dir build/caption-qa -C Release -V --output-on-failure
+        if ($LASTEXITCODE) {throw 'Caption test failed'}
     - name: Verify native update success, rollback and isolated profile
       shell: pwsh
       run: python test/windows/test_update_handoff.py --helper 'build/windows/x64/runner/Release/VectorUpdater.exe'

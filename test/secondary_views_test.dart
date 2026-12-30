@@ -625,6 +625,108 @@ void main() {
     );
   }
 
+  for (final list in ['home', 'personal']) {
+    testWidgets(
+      '$list groups fold by keyboard without losing drafts or changing dates',
+      (t) async {
+        screen(t, 1.25);
+        final store = _Store();
+        final data = store.document.data;
+        final now = DateTime.now();
+        final today = now.toIso8601String().substring(0, 10);
+        final yesterday = DateTime(
+          now.year,
+          now.month,
+          now.day - 1,
+        ).toIso8601String().substring(0, 10);
+        JsonObject task(
+          String id,
+          String title,
+          String? due, {
+          int? completed,
+        }) => {
+          'id': id,
+          'title': title,
+          'list': list,
+          'due': due,
+          'priority': 'med',
+          'status': completed == null ? 'todo' : 'done',
+          'completed': completed,
+        };
+        data['settings']['hideDone'] = false;
+        data['tasks'] = [
+          task('a', 'Отправить макет', today),
+          task(
+            'b',
+            'Проверить текст',
+            yesterday,
+            completed: now.millisecondsSinceEpoch,
+          ),
+          task('c', 'Созвониться', null),
+          task('d', 'Утвердить смету', yesterday, completed: 1),
+        ];
+        final before = store.document.encode();
+        await t.pumpWidget(
+          AppearanceScope(
+            value: const VectorAppearance(tintedGroups: true),
+            child: MaterialApp(
+              home: Scaffold(
+                body: TaskListPage(
+                  store: store,
+                  list: list,
+                  revision: 0,
+                  onOpen: (_) {},
+                  onRowChange: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        Finder group(String name) => find.byKey(ValueKey('list-group-$name'));
+        final heading = group('Сегодня');
+        expect(
+          group('Просрочено'),
+          list == 'home' ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: heading,
+            matching: find.text(list == 'home' ? '2' : '1'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Утвердить смету'), findsNothing);
+        await t.enterText(find.byType(TextField), 'Сохранить эту строку');
+        await t.tap(heading);
+        await t.pumpAndSettle();
+        expect(find.text('Отправить макет'), findsNothing);
+        expect(
+          find.text('Проверить текст'),
+          list == 'home' ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('Созвониться'), findsOneWidget);
+        await t.tap(find.text('По важности'));
+        await t.pumpAndSettle();
+        expect(find.text('Отправить макет'), findsOneWidget);
+        await t.tap(find.text('По датам'));
+        await t.pumpAndSettle();
+        expect(find.text('Отправить макет'), findsNothing);
+        final icon = find.descendant(of: heading, matching: find.byType(Icon));
+        Focus.of(t.element(icon)).requestFocus();
+        await t.pumpAndSettle();
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(find.text('Отправить макет'), findsOneWidget);
+        await t.tap(group('Выполнено'));
+        await t.pumpAndSettle();
+        expect(find.text('Утвердить смету'), findsOneWidget);
+        expect(find.text('Сохранить эту строку'), findsOneWidget);
+        expect(store.document.encode(), before);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('Agenda switches to Russian days, leaving event data unchanged', (
     t,
   ) async {

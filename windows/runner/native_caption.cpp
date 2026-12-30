@@ -37,7 +37,8 @@ int NativeCaption::Enable(HWND window, HWND view) {
 }
 
 int NativeCaption::ButtonAt(int right, POINT pt, UINT dpi) {
-  if (pt.y < 0 || pt.y >= MulDiv(42, dpi, 96) || pt.x >= right) return 0;
+  if (pt.x < 0 || pt.x >= right || pt.y < 0 ||
+      pt.y >= MulDiv(42, dpi, 96)) return 0;
   if (pt.x >= right - MulDiv(46, dpi, 96)) return HTCLOSE;
   if (pt.x >= right - MulDiv(92, dpi, 96)) return HTMAXBUTTON;
   if (pt.x >= right - MulDiv(138, dpi, 96)) return HTMINBUTTON;
@@ -63,6 +64,9 @@ void NativeCaption::Command(int hit) {
 
 void NativeCaption::Detach() {
   if (view_) {
+    pressed_ = 0;
+    if (GetCapture() == window_) ReleaseCapture();
+    width_ = dpi_ = 0;
     RemoveWindowSubclass(view_, ViewProc, 1);
     view_ = nullptr;
     window_ = nullptr;
@@ -87,9 +91,7 @@ LRESULT NativeCaption::HitTest(LPARAM point) const {
     if (pt.x >= client.right - corner) return HTTOPRIGHT;
     return HTTOP;
   }
-  if (pt.x >= 0) {
-    if (int hit = ButtonAt(client.right, pt, dpi)) return hit;
-  }
+  if (int hit = ButtonAt(client.right, pt, dpi)) return hit;
   if (width_ == client.right && dpi_ == dpi && PtInRect(&gap_, pt)) {
     return HTCAPTION;
   }
