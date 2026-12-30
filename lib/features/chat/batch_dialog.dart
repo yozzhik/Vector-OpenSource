@@ -11,7 +11,7 @@ class _BatchDialog extends StatefulWidget {
 }
 
 class _BatchDialogState extends State<_BatchDialog> {
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   ChatProposals get queue => widget.queue;
   JsonObject get current => widget.store.document.data;
   late final marker = queue.marker;
@@ -91,7 +91,7 @@ class _BatchDialogState extends State<_BatchDialog> {
   }
 
   Widget action(String label, VoidCallback onPressed) => TextButton(
-    style: vectorActionStyle(),
+    style: vectorActionStyle(appearance: context.appearance),
     onPressed: onPressed,
     child: Text(label),
   );

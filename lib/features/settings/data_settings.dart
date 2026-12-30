@@ -6,6 +6,7 @@ import 'package:vector/shared/vector_dialog.dart';
 
 import '../../app/app_page.dart';
 import '../tasks/task_appearance.dart';
+import 'interface_settings.dart';
 import 'task_appearance_settings.dart';
 import '../projects/task_columns.dart';
 import '../tabs/custom_tabs.dart' show tabIcons, tabTypes;
@@ -30,6 +31,7 @@ class _DataSettingsState extends State<DataSettings> {
   bool _projectOperation = false;
   bool _savingPreference = false;
   String? _appearanceError;
+  String? _interfaceError;
 
   bool _canUndoImport = false;
   String? _message;
@@ -135,6 +137,8 @@ class _DataSettingsState extends State<DataSettings> {
     String failure,
   ) async {
     if (_busy) return;
+    // The user can leave Settings before the atomic write completes.
+    final notify = widget.onChanged;
     setState(() {
       _busy = true;
       _savingPreference = true;
@@ -142,7 +146,7 @@ class _DataSettingsState extends State<DataSettings> {
     });
     try {
       await write();
-      if (mounted) widget.onChanged?.call();
+      notify?.call();
     } catch (_) {
       showError(failure);
     } finally {
@@ -178,7 +182,7 @@ class _DataSettingsState extends State<DataSettings> {
       'События': (data['events'] as List).length,
       'Сообщения': (data['chat'] as List).length,
     };
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     final muted = TextStyle(
       fontSize: 13,
       height: 1.4,
@@ -200,15 +204,23 @@ class _DataSettingsState extends State<DataSettings> {
         : const SizedBox.shrink();
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 26, bottom: 8),
-      child: Row(
-        children: [
-          Text(
-            text,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(width: 14),
-          Expanded(child: Divider(color: c(VectorColor.stroke2))),
-        ],
+      child: LayoutBuilder(
+        builder: (_, box) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * .85),
+              child: Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Divider(color: c(VectorColor.stroke2))),
+          ],
+        ),
       ),
     );
     Widget section(String id, String title, IconData icon, [String? type]) {
@@ -281,7 +293,7 @@ class _DataSettingsState extends State<DataSettings> {
       );
     }
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
       child: Center(
         child: ConstrainedBox(
@@ -311,7 +323,7 @@ class _DataSettingsState extends State<DataSettings> {
               );
               final reset = TextButton.icon(
                 key: const ValueKey('sidebar-reset'),
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 onPressed: hidden.isEmpty ? null : () => _show(null),
                 icon: const Icon(Icons.restore, size: 16),
                 label: const Text('По умолчанию'),
@@ -329,6 +341,15 @@ class _DataSettingsState extends State<DataSettings> {
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 14),
+                  InterfaceSettings(
+                    value: VectorAppearance.decode(widget.store.appearanceData),
+                    error: _interfaceError,
+                    onChanged: (value) => _savePreference(
+                      () => widget.store.saveAppearance(value.encode()),
+                      (message) => _interfaceError = message,
+                      'Не удалось сохранить оформление. Повторите попытку.',
+                    ),
+                  ),
                   TaskAppearanceSettings(
                     value: TaskAppearance.read(widget.store),
                     onChanged: _applyAppearance,
@@ -413,7 +434,10 @@ class _DataSettingsState extends State<DataSettings> {
                     runSpacing: 6,
                     children: [
                       TextButton.icon(
-                        style: vectorActionStyle(primary: true),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                          primary: true,
+                        ),
                         onPressed: _busy
                             ? null
                             : () => _run(
@@ -424,7 +448,9 @@ class _DataSettingsState extends State<DataSettings> {
                         label: const Text('Экспорт выбранного проекта'),
                       ),
                       TextButton.icon(
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: _busy
                             ? null
                             : () => _run(
@@ -448,7 +474,9 @@ class _DataSettingsState extends State<DataSettings> {
                     runSpacing: 6,
                     children: [
                       TextButton.icon(
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: _busy
                             ? null
                             : () => _run(
@@ -459,7 +487,9 @@ class _DataSettingsState extends State<DataSettings> {
                         label: const Text('Экспорт в файл'),
                       ),
                       TextButton.icon(
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: _busy
                             ? null
                             : () => _run(
@@ -471,7 +501,9 @@ class _DataSettingsState extends State<DataSettings> {
                       ),
                       if (_canUndoImport)
                         TextButton(
-                          style: vectorActionStyle(),
+                          style: vectorActionStyle(
+                            appearance: context.appearance,
+                          ),
                           onPressed: _busy
                               ? null
                               : () => _run(() async {
@@ -514,6 +546,10 @@ class _DataSettingsState extends State<DataSettings> {
           ),
         ),
       ),
+    );
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: content,
     );
   }
 }

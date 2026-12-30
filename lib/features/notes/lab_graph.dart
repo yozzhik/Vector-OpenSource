@@ -22,7 +22,7 @@ class LabGraph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     final data = links.graph(project);
     if (data.nodes.isEmpty) {
       return Center(

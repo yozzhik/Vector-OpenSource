@@ -15,7 +15,7 @@ class TaskAppearanceSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     final muted = TextStyle(fontSize: 12.5, color: c(VectorColor.text3));
     final now = DateTime.now();
     String day(int delta) => DateTime.utc(
@@ -28,7 +28,7 @@ class TaskAppearanceSettings extends StatelessWidget {
         Semantics(
           selected: selected,
           child: TextButton(
-            style: vectorActionStyle().copyWith(
+            style: vectorActionStyle(appearance: context.appearance).copyWith(
               minimumSize: const WidgetStatePropertyAll(Size(54, 32)),
               padding: const WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 10),
@@ -97,10 +97,14 @@ class TaskAppearanceSettings extends StatelessWidget {
 
     Widget example(String name, int delta) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      constraints: const BoxConstraints(minHeight: 43),
+      constraints: BoxConstraints(
+        minHeight: context.appearance.compact ? 36 : 43,
+      ),
       decoration: BoxDecoration(
         color: c(VectorColor.cardBg),
-        border: Border(bottom: value.divider(true)),
+        border: Border(
+          bottom: value.divider(true, appearance: context.appearance),
+        ),
       ),
       child: Row(
         children: [
@@ -133,7 +137,37 @@ class TaskAppearanceSettings extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Пример плашек', style: muted),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: context.appearance.tintedGroups
+                  ? c(VectorColor.bg3)
+                  : null,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.expand_more, size: 16, color: c(VectorColor.text2)),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    'Пример плашек',
+                    style: muted.copyWith(
+                      color: c(VectorColor.text1),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text('2', style: muted),
+                if (!context.appearance.tintedGroups) ...[
+                  const SizedBox(width: 10),
+                  const Expanded(child: Divider()),
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: 5),
           example('Сверить смету', -2),
           const SizedBox(height: 3),
@@ -155,7 +189,7 @@ class TaskAppearanceSettings extends StatelessWidget {
             ),
             TextButton.icon(
               key: const ValueKey('task-appearance-reset'),
-              style: vectorActionStyle(),
+              style: vectorActionStyle(appearance: context.appearance),
               onPressed: value.isDefault
                   ? null
                   : () => onChanged(const TaskAppearance()),

@@ -82,6 +82,9 @@ class WorkspaceStore {
   Future<void> saveTaskColumnRatio(double value) =>
       _changeView('taskColumnRatio', () => value);
 
+  Future<void> saveAppearance(JsonObject value) =>
+      _changeView('appearance', () => value);
+
   Future<void> saveTaskAppearance(JsonObject value) =>
       _changeView('taskAppearance', () => value);
 
@@ -567,6 +570,11 @@ class WorkspaceStore {
 /// Old document flags seed the initial view only. In particular, never
 /// change the document's chat/source restrictions from a display switch.
 extension SidebarPreferences on WorkspaceStore {
+  Object? get appearanceData {
+    final session = localTabs[document.data['activeWs'].toString()];
+    return session is Map ? session['appearance'] : null;
+  }
+
   Set<String> get hiddenSidebar {
     final data = document.data;
     final session = localTabs[data['activeWs'].toString()];
@@ -594,6 +602,7 @@ extension SidebarPreferences on WorkspaceStore {
     if (previous is JsonObject) {
       for (final key in [
         'sidebarHidden',
+        'appearance',
         'taskAppearance',
         'stageRail',
         'diaryView',

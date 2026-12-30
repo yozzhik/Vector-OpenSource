@@ -8,8 +8,6 @@ import '../../shared/vector_dialog.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
-final _c = VectorTheme.dark.color;
-
 class AiPage extends StatelessWidget {
   const AiPage({super.key, required this.store, this.adapter = localCheck});
   final WorkspaceStore store;
@@ -48,6 +46,7 @@ class _Draft extends StatefulWidget {
 }
 
 class _DraftState extends State<_Draft> {
+  Color _c(VectorColor role) => context.appearance.color(role);
   late final String space;
   late ContextSelection available;
   final selected = <ContextKey, ContextLine>{};
@@ -333,7 +332,7 @@ class _DraftState extends State<_Draft> {
             child: line('В запросе · ${selected.length}', size: 17, bold: true),
           ),
           TextButton(
-            style: vectorActionStyle(),
+            style: vectorActionStyle(appearance: context.appearance),
             onPressed:
                 selected.isEmpty && prompt.text.isEmpty && query.text.isEmpty
                 ? null
@@ -387,7 +386,10 @@ class _DraftState extends State<_Draft> {
             ),
           ),
           TextButton(
-            style: vectorActionStyle(primary: true),
+            style: vectorActionStyle(
+              appearance: context.appearance,
+              primary: true,
+            ),
             onPressed: selected.isEmpty || prompt.text.trim().isEmpty
                 ? null
                 : check,

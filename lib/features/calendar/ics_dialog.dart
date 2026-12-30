@@ -12,8 +12,6 @@ import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
 import '../projects/projects.dart';
 
-final _c = VectorTheme.dark.color;
-
 Future<String?> _pick() async => (await openFile(
   acceptedTypeGroups: const [
     XTypeGroup(label: 'iCalendar', extensions: ['ics']),
@@ -54,6 +52,7 @@ class _IcsDialog extends StatefulWidget {
 }
 
 class _IcsDialogState extends State<_IcsDialog> {
+  Color _c(VectorColor role) => context.appearance.color(role);
   IcsReview? review;
   String? projectId, zone, error;
   bool loading = true, saving = false, invalidReview = false;
@@ -295,9 +294,10 @@ class _IcsDialogState extends State<_IcsDialog> {
               ),
               const SizedBox(width: 10),
               TextButton(
-                style: vectorActionStyle().copyWith(
-                  minimumSize: const WidgetStatePropertyAll(Size(94, 24)),
-                ),
+                style: vectorActionStyle(appearance: context.appearance)
+                    .copyWith(
+                      minimumSize: const WidgetStatePropertyAll(Size(94, 24)),
+                    ),
                 onPressed: !selected && !rows.any((e) => e.suggested)
                     ? null
                     : () => setState(() {
@@ -424,7 +424,9 @@ class _IcsDialogState extends State<_IcsDialog> {
                             ),
                             for (final local in [true, false])
                               TextButton.icon(
-                                style: vectorActionStyle(),
+                                style: vectorActionStyle(
+                                  appearance: context.appearance,
+                                ),
                                 icon: Icon(
                                   current.keepLocal == local
                                       ? Icons.radio_button_checked
@@ -718,14 +720,14 @@ class IcsDetails extends StatelessWidget {
           ].join('  ·  '),
           style: TextStyle(
             fontWeight: FontWeight.w600,
-            color: _c(VectorColor.text1),
+            color: context.appearance.color(VectorColor.text1),
           ),
         ),
         const SizedBox(height: 5),
         Text(
           _busyLabel(meta),
           style: TextStyle(
-            color: _c(
+            color: context.appearance.color(
               meta['transp'] == 'TRANSPARENT'
                   ? VectorColor.text2
                   : VectorColor.warn,
@@ -738,7 +740,10 @@ class IcsDetails extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             '$status  ·  Версия ${meta['sequence']}',
-            style: TextStyle(color: _c(VectorColor.text2), fontSize: 12),
+            style: TextStyle(
+              color: context.appearance.color(VectorColor.text2),
+              fontSize: 12,
+            ),
           ),
         ],
       ],

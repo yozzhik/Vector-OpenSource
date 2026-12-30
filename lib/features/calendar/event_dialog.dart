@@ -10,9 +10,6 @@ import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
 import '../../shared/vector_view_toggle.dart';
 
-final _c = VectorTheme.dark.color;
-final _quiet = TextStyle(fontSize: 12.5, color: _c(VectorColor.text2));
-
 class EventDialog extends StatefulWidget {
   const EventDialog({
     super.key,
@@ -28,6 +25,9 @@ class EventDialog extends StatefulWidget {
 }
 
 class _EventDialogState extends State<EventDialog> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _quiet =>
+      TextStyle(fontSize: 12.5, color: _c(VectorColor.text2));
   late final event = widget.edit.original;
   late final source = event?['icsImport'] as Map?;
   late final local = event?['localInterval'] as Map?;
@@ -191,7 +191,7 @@ class _EventDialogState extends State<EventDialog> {
             ),
             if (!allDay && next != null)
               TextButton(
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 onPressed: () => change(() => end = next),
                 child: const Text('Конец на следующий день'),
               ),
@@ -252,7 +252,7 @@ class _EventDialogState extends State<EventDialog> {
           Semantics(
             selected: item.key == selected,
             child: TextButton(
-              style: vectorActionStyle().copyWith(
+              style: vectorActionStyle(appearance: context.appearance).copyWith(
                 minimumSize: const WidgetStatePropertyAll(Size(54, 32)),
                 padding: const WidgetStatePropertyAll(
                   EdgeInsets.symmetric(horizontal: 11),
@@ -308,7 +308,7 @@ class _EventDialogState extends State<EventDialog> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 onPressed: () => change(() => editingTime = !editingTime),
                 child: Text(
                   editingTime

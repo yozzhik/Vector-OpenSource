@@ -182,8 +182,12 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Просрочено · 2 дн.'), findsNothing);
-      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      final first = find.text('Одна строка');
+      await t.ensureVisible(first);
+      await t.tap(first);
       await t.pumpAndSettle();
+      Focus.of(t.element(first)).requestFocus();
+      await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pumpAndSettle();
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -525,12 +529,12 @@ void main() {
         ),
       );
       final mine = find.byKey(const ValueKey('sidebar-mine'));
-      // Traverse appearance choices and the project width slider before the sidebar switches.
-      for (var i = 0; i < 7; i++) {
-        await t.sendKeyEvent(LogicalKeyboardKey.tab);
-        await t.pumpAndSettle();
-      }
+      // Start on the first sidebar switch, independent of the number of appearance choices.
       await t.ensureVisible(mine);
+      Focus.of(
+        t.element(find.descendant(of: mine, matching: find.text('Задачи'))),
+      ).requestFocus();
+      await t.pumpAndSettle();
       expect(
         FocusManager.instance.primaryFocus!.context!
             .findAncestorWidgetOfExactType<InkWell>(),

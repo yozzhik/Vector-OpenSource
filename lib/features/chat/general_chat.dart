@@ -149,7 +149,7 @@ class _GeneralChatState extends State<GeneralChat> {
       final selected = i == index;
       final marker = selected ? reveal!.quote : null;
       final date = DateTime.fromMillisecondsSinceEpoch(m['at']);
-      final color = VectorTheme.dark.color;
+      final color = context.appearance.color;
       final action = widget.onTask;
       final body = m['text'] as String;
       final canDraft = action != null && body.trim().isNotEmpty && !sending;
@@ -361,7 +361,7 @@ class _GeneralChatState extends State<GeneralChat> {
 
   @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     final project = widget.participants != null;
     if ((project && widget.room == 'general') ||
         !canReadRoom(widget.store.document.data, widget.room)) {
@@ -422,7 +422,9 @@ class _GeneralChatState extends State<GeneralChat> {
                     if (queue != null && queue.enabled)
                       TextButton(
                         key: const ValueKey('chat-batch'),
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: sending
                             ? null
                             : () => _proposals(queue, messages: messages),
@@ -431,7 +433,9 @@ class _GeneralChatState extends State<GeneralChat> {
                     if (queue != null)
                       TextButton.icon(
                         key: const ValueKey('chat-proposals'),
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         icon: VectorIcon(
                           Icons.playlist_add_check,
                           size: 18,

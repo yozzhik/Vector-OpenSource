@@ -25,9 +25,6 @@ part 'task_toolbar.dart';
 part 'task_row.dart';
 part 'task_actions.dart';
 
-final _c = VectorTheme.dark.color;
-final _muted = TextStyle(fontSize: 12, color: _c(VectorColor.text3));
-
 class MinePage extends StatefulWidget {
   const MinePage({
     super.key,
@@ -57,6 +54,8 @@ class MinePage extends StatefulWidget {
 typedef _Completion = ({TaskActionTarget target, TaskStatusChange change});
 
 class MinePageState extends State<MinePage> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _muted => TextStyle(fontSize: 12, color: _c(VectorColor.text3));
   TaskViewState get state => widget.state;
   late final input = TextEditingController(text: state.draft);
   late final search = TextEditingController(text: state.query);
@@ -500,7 +499,9 @@ class MinePageState extends State<MinePage> {
       color: _c(VectorColor.bg1),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1192),
+          constraints: BoxConstraints(
+            maxWidth: context.appearance.listWidth(1192),
+          ),
           child: LayoutBuilder(
             builder: (context, box) {
               final pad = box.maxWidth >= 980 ? 32.0 : 16.0;
@@ -517,12 +518,14 @@ class MinePageState extends State<MinePage> {
                       // The viewport already isolates the list. Reuse its
                       // layer for the short, uniform rows on filter changes.
                       addRepaintBoundaries: false,
-                      itemExtent: 46 * scale.clamp(1.0, 3.0),
+                      itemExtent:
+                          (context.appearance.compact ? 40 : 46) *
+                          scale.clamp(1.0, 3.0),
                       itemCount: rows.length,
                       itemBuilder: (_, i) {
                         final item = rows[i];
                         return item is String
-                            ? groupHeader(item)
+                            ? groupHeader(item, box.maxWidth - 2 * pad)
                             : row(item as JsonObject, width, scale, appearance);
                       },
                     );

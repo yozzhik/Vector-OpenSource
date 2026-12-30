@@ -333,7 +333,7 @@ class EventsPageState extends State<EventsPage> {
         : this.tasks
               .where((t) => widget.tabTaskProjects!.contains(t['projectId']))
               .toList();
-    final today = isoDay(DateTime.now()), color = VectorTheme.dark.color;
+    final today = isoDay(DateTime.now()), color = context.appearance.color;
     final first = DateTime(month.year, month.month);
     final start = DateTime(first.year, first.month, 2 - first.weekday);
     final days = DateTime(month.year, month.month + 1, 0).day;
@@ -590,7 +590,7 @@ class EventsPageState extends State<EventsPage> {
               TextButton.icon(
                 key: const ValueKey('calendar-add-selected'),
                 onPressed: busy || _importing ? null : () => edit(),
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 icon: const VectorIcon(Icons.add, size: 15),
                 label: const Text('Добавить событие'),
               ),
@@ -734,19 +734,22 @@ class EventsPageState extends State<EventsPage> {
       final ts = byDay[iso] ?? <JsonObject>[];
       final tile = Material(
         color: iso == today
-            ? const Color(0xff30241b)
+            ? Color.alphaBlend(
+                color(VectorColor.accentSoft),
+                color(VectorColor.bg2),
+              )
             : outside
             ? color(VectorColor.bg0)
             : i % 7 >= 5
-            ? const Color(0xff1c2029)
-            : const Color(0xff161920),
+            ? color(VectorColor.bg3)
+            : color(VectorColor.bg2),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
             width: iso == selected ? 1.8 : 1,
             color: iso == today || iso == selected
                 ? color(VectorColor.accent)
-                : const Color(0xff2f3542),
+                : color(VectorColor.stroke2),
           ),
         ),
         child: InkWell(
@@ -1174,7 +1177,7 @@ class EventsPageState extends State<EventsPage> {
                   Tooltip(
                     message: 'Импорт из календаря · Ctrl+Shift+I',
                     child: TextButton.icon(
-                      style: vectorActionStyle(),
+                      style: vectorActionStyle(appearance: context.appearance),
                       onPressed: busy ? null : _import,
                       icon: const VectorIcon(
                         Icons.file_download_outlined,
@@ -1185,7 +1188,10 @@ class EventsPageState extends State<EventsPage> {
                   ),
                   const SizedBox(width: 8),
                   TextButton.icon(
-                    style: vectorActionStyle(primary: true),
+                    style: vectorActionStyle(
+                      appearance: context.appearance,
+                      primary: true,
+                    ),
                     onPressed: busy ? null : () => edit(),
                     icon: const VectorIcon(Icons.add, size: 15),
                     label: const Text('Событие'),

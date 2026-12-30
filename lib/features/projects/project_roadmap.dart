@@ -655,47 +655,65 @@ extension _Roadmap on _WorkspaceState {
         done = shown.where((t) => t['status'] == 'done').toList();
     sortWork(active, p);
     sortWork(done, p);
+    final tinted = context.appearance.tintedGroups;
+    final dense = context.appearance.compact;
     Widget tab(JsonObject? g) {
       final id = g?['id'];
       final n = g == null
           ? scoped.length
           : scoped.where((t) => t['groupId'] == id).length;
-      final button = GestureDetector(
-        onSecondaryTapDown: g == null
-            ? null
-            : (e) => nodeMenu(g, false, e.globalPosition),
+      final button = Semantics(
+        selected: group == g,
+        button: true,
+        child: GestureDetector(
+          onSecondaryTapDown: g == null
+              ? null
+              : (e) => nodeMenu(g, false, e.globalPosition),
 
-        child: InkWell(
-          onDoubleTap: g == null ? null : () => rename(g, 'Название группы'),
-          onTap: () => refresh(() {
-            if (g == null) {
-              selectedGroups.remove(current);
-            } else {
-              selectedGroups[current] = id;
-            }
-          }),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              color: color(group == g ? VectorColor.bg1 : VectorColor.bg2),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(9),
+          child: InkWell(
+            onDoubleTap: g == null ? null : () => rename(g, 'Название группы'),
+            onTap: () => refresh(() {
+              if (g == null) {
+                selectedGroups.remove(current);
+              } else {
+                selectedGroups[current] = id;
+              }
+            }),
+            child: Container(
+              key: ValueKey('project-group-$id'),
+              height: dense ? 30 : 34,
+              margin: tinted ? const EdgeInsets.only(right: 4) : null,
+              padding: EdgeInsets.symmetric(horizontal: dense ? 8 : 11),
+              decoration: BoxDecoration(
+                color: color(
+                  group == g
+                      ? (tinted ? VectorColor.accentSoft : VectorColor.bg1)
+                      : VectorColor.bg2,
+                ),
+                borderRadius: tinted
+                    ? BorderRadius.circular(5)
+                    : const BorderRadius.vertical(top: Radius.circular(9)),
+                border: Border.all(
+                  color: color(
+                    tinted && group == g
+                        ? VectorColor.accentLine
+                        : VectorColor.stroke1,
+                  ),
+                ),
               ),
-              border: Border.all(color: color(VectorColor.stroke1)),
-            ),
-            child: Center(
-              widthFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 200),
-                child: Text(
-                  '${g?['title'] ?? 'Все'}  $n',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: color(
-                      group == g ? VectorColor.accent : VectorColor.text2,
+              child: Center(
+                widthFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 200),
+                  child: Text(
+                    '${g?['title'] ?? 'Все'}  $n',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: color(
+                        group == g ? VectorColor.accent : VectorColor.text2,
+                      ),
                     ),
                   ),
                 ),
@@ -781,8 +799,18 @@ extension _Roadmap on _WorkspaceState {
                     ),
                   ),
                 ),
-                constraints: BoxConstraints(minHeight: recommended ? 56 : 44),
-                padding: const EdgeInsets.only(top: 5, bottom: 5, right: 10),
+                constraints: BoxConstraints(
+                  minHeight: recommended
+                      ? 56
+                      : dense
+                      ? 38
+                      : 44,
+                ),
+                padding: EdgeInsets.only(
+                  top: dense ? 2 : 5,
+                  bottom: dense ? 2 : 5,
+                  right: 10,
+                ),
                 child: Row(
                   children: [
                     SizedBox(width: compact ? 12 : 24),

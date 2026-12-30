@@ -122,7 +122,7 @@ class _MarkdownReview extends StatefulWidget {
 }
 
 class _MarkdownReviewState extends State<_MarkdownReview> {
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   late final _review = reviewMarkdown(widget.paths, widget.previous);
   int index = 0;
   bool compare = false, saving = false;
@@ -378,7 +378,7 @@ class _MarkdownReviewState extends State<_MarkdownReview> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 onPressed: () => setState(() => compare = !compare),
                 child: Text(compare ? 'Показать файл' : 'Сравнить с заметкой'),
               ),
@@ -462,7 +462,7 @@ class _SourcePreview extends StatelessWidget {
             .substring(boundary(i), boundary(i + 1))
             .replaceFirst(RegExp(r'\r?\n$'), ''),
         style: TextStyle(
-          color: VectorTheme.dark.color(VectorColor.text2),
+          color: context.appearance.color(VectorColor.text2),
           fontSize: 13,
           height: 1.48,
         ),

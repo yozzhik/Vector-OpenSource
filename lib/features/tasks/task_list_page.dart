@@ -275,7 +275,7 @@ class _TaskListPageState extends State<TaskListPage> {
 
   Widget _task(JsonObject task) {
     final done = task['status'] == 'done';
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     final title = task['title']?.toString() ?? '';
     return TaskSurface(
       host: context,
@@ -287,7 +287,9 @@ class _TaskListPageState extends State<TaskListPage> {
       deleted: () => widget.onDeleted?.call(task),
       commit: _edit,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 39),
+        constraints: BoxConstraints(
+          minHeight: context.appearance.compact ? 34 : 39,
+        ),
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: c(VectorColor.stroke1))),
         ),
@@ -324,7 +326,9 @@ class _TaskListPageState extends State<TaskListPage> {
                 onTap: () => widget.onOpen(task),
                 onDoubleTap: _busy ? null : () => _rename(task),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  padding: EdgeInsets.symmetric(
+                    vertical: context.appearance.compact ? 5 : 9,
+                  ),
                   child: Text(
                     title,
                     maxLines: 2,
@@ -354,14 +358,16 @@ class _TaskListPageState extends State<TaskListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     final home = widget.list == 'home';
     final filtered = _memberFilter != null;
     final hint = TextStyle(color: color(VectorColor.text3), fontSize: 13);
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 920),
+        constraints: BoxConstraints(
+          maxWidth: context.appearance.listWidth(920),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
           child: Column(
@@ -428,7 +434,7 @@ class _TaskListPageState extends State<TaskListPage> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
-                    style: vectorActionStyle(),
+                    style: vectorActionStyle(appearance: context.appearance),
                     icon: Icon(
                       _showDone ? Icons.expand_less : Icons.expand_more,
                       size: 16,

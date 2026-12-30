@@ -422,96 +422,112 @@ extension _PlanningInspector on _PlanningPageState {
   }
 }
 
-Widget _jumpLink({
-  required IconData icon,
-  required String label,
-  required String hint,
-  required VoidCallback onTap,
-  String? contextLabel,
-}) {
-  final accent = _color(VectorColor.accent);
-  final title = label.trim().isEmpty ? 'Без названия' : label;
-  return Tooltip(
-    message: [hint, ?contextLabel, title].join(' · '),
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
+extension _InspectorControls on State<StatefulWidget> {
+  Widget _jumpLink({
+    required IconData icon,
+    required String label,
+    required String hint,
+    required VoidCallback onTap,
+    String? contextLabel,
+  }) {
+    final accent = context.appearance.color(VectorColor.accent);
+    final title = label.trim().isEmpty ? 'Без названия' : label;
+    return Tooltip(
+      message: [hint, ?contextLabel, title].join(' · '),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(4),
+          hoverColor: context.appearance.color(VectorColor.accentSoft),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            child: Row(
+              children: [
+                VectorIcon(icon, size: 15, color: accent),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 3),
+                VectorIcon(Icons.chevron_right, size: 14, color: accent),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _smallIcon(IconData icon, String hint, VoidCallback action) =>
+      SizedBox.square(
+        dimension: 24,
+        child: IconButton(
+          tooltip: hint,
+          onPressed: action,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+          icon: VectorIcon(
+            icon,
+            size: 14,
+            color: context.appearance.color(VectorColor.text3),
+          ),
+        ),
+      );
+
+  Widget _picker(
+    String label,
+    IconData icon,
+    VoidCallback open, {
+    VoidCallback? clear,
+    bool warning = false,
+  }) {
+    return Material(
+      color: context.appearance.color(VectorColor.bg0),
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(4),
-        hoverColor: _color(VectorColor.accentSoft),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        side: BorderSide(color: context.appearance.color(VectorColor.stroke2)),
+      ),
+      child: InkWell(
+        onTap: open,
+        child: SizedBox(
+          height: 35,
           child: Row(
             children: [
-              VectorIcon(icon, size: 15, color: accent),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  title,
-                  maxLines: 2,
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: context.appearance.color(
+                      warning ? VectorColor.warn : VectorColor.text1,
+                    ),
+                  ),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, height: 1.35, color: accent),
                 ),
               ),
-              const SizedBox(width: 3),
-              VectorIcon(Icons.chevron_right, size: 14, color: accent),
+              if (clear != null) _smallIcon(Icons.close, 'Снять срок', clear),
+              VectorIcon(
+                icon,
+                size: 15,
+                color: context.appearance.color(VectorColor.text2),
+              ),
+              const SizedBox(width: 9),
             ],
           ),
         ),
       ),
-    ),
-  );
-}
-
-Widget _smallIcon(IconData icon, String hint, VoidCallback action) =>
-    SizedBox.square(
-      dimension: 24,
-      child: IconButton(
-        tooltip: hint,
-        onPressed: action,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-        icon: VectorIcon(icon, size: 14, color: _color(VectorColor.text3)),
-      ),
     );
-
-Widget _picker(
-  String label,
-  IconData icon,
-  VoidCallback open, {
-  VoidCallback? clear,
-  bool warning = false,
-}) {
-  return Material(
-    color: _color(VectorColor.bg0),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(4),
-      side: BorderSide(color: _color(VectorColor.stroke2)),
-    ),
-    child: InkWell(
-      onTap: open,
-      child: SizedBox(
-        height: 35,
-        child: Row(
-          children: [
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: _color(warning ? VectorColor.warn : VectorColor.text1),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (clear != null) _smallIcon(Icons.close, 'Снять срок', clear),
-            VectorIcon(icon, size: 15, color: _color(VectorColor.text2)),
-            const SizedBox(width: 9),
-          ],
-        ),
-      ),
-    ),
-  );
+  }
 }

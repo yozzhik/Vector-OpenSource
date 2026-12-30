@@ -12,7 +12,6 @@ import 'task_surface.dart';
 import '../../shared/context_actions.dart';
 import 'task_due_picker.dart';
 
-final _c = VectorTheme.dark.color;
 const inlineStatuses = {
   'todo': 'К выполнению',
   'doing': 'В работе',
@@ -25,14 +24,14 @@ const inlinePriorities = {
   '': 'Без приоритета',
 };
 
-Widget statusGlyph(String? status) => Icon(
+Widget statusGlyph(BuildContext context, String? status) => Icon(
   switch (status) {
     'doing' => Icons.timelapse_outlined,
     'done' => Icons.task_alt,
     _ => Icons.pending_actions_outlined,
   },
   size: 17,
-  color: _c(
+  color: context.appearance.color(
     status == 'doing'
         ? VectorColor.accent
         : status == 'done'
@@ -105,11 +104,11 @@ class TaskFieldMenu {
       semanticLabel: field.label,
       requestFocus: true,
       position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
-      color: _c(VectorColor.bg3),
+      color: context.appearance.color(VectorColor.bg3),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(7),
-        side: BorderSide(color: _c(VectorColor.stroke3)),
+        side: BorderSide(color: context.appearance.color(VectorColor.stroke3)),
       ),
       menuPadding: const EdgeInsets.symmetric(vertical: 4),
       popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
@@ -136,12 +135,12 @@ class TaskFieldMenu {
                         _ => Icons.calendar_month_outlined,
                       },
                       size: 16,
-                      color: _c(VectorColor.text2),
+                      color: context.appearance.color(VectorColor.text2),
                     )
                   else if (field == TaskField.priority)
-                    priorityGlyph(e.key)
+                    priorityGlyph(context, e.key)
                   else if (field == TaskField.status)
-                    statusGlyph(e.key),
+                    statusGlyph(context, e.key),
                   if (field != TaskField.owner) const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -152,7 +151,7 @@ class TaskFieldMenu {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
-                        color: _c(
+                        color: context.appearance.color(
                           isDue && e.key == 'none' && current.isEmpty
                               ? VectorColor.text3
                               : selected == e.key
@@ -163,7 +162,11 @@ class TaskFieldMenu {
                     ),
                   ),
                   if (selected == e.key)
-                    Icon(Icons.check, size: 16, color: _c(VectorColor.accent)),
+                    Icon(
+                      Icons.check,
+                      size: 16,
+                      color: context.appearance.color(VectorColor.accent),
+                    ),
                 ],
               ),
             ),
@@ -199,13 +202,14 @@ class TaskFieldMenu {
     }, () => undo());
   }
 
-  static Color tone(String rank) => _c(switch (rank) {
-    'high' => VectorColor.accent,
-    'med' => VectorColor.text1,
-    'low' => VectorColor.text2,
-    _ => VectorColor.text3,
-  });
-  static Widget priorityGlyph(String rank) => CustomPaint(
+  static Color tone(BuildContext context, String rank) =>
+      context.appearance.color(switch (rank) {
+        'high' => VectorColor.accent,
+        'med' => VectorColor.text1,
+        'low' => VectorColor.text2,
+        _ => VectorColor.text3,
+      });
+  static Widget priorityGlyph(BuildContext context, String rank) => CustomPaint(
     size: const Size(15, 12),
     painter: _PriorityBars(
       switch (rank) {
@@ -214,8 +218,8 @@ class TaskFieldMenu {
         'low' => 1,
         _ => 0,
       },
-      tone(rank),
-      _c(VectorColor.stroke4),
+      tone(context, rank),
+      context.appearance.color(VectorColor.stroke4),
     ),
   );
 }
@@ -283,7 +287,7 @@ class InlineTaskFields extends StatelessWidget {
                     horizontal: field == TaskField.due ? 3 : 6,
                   ),
                   minimumSize: const Size(34, 34),
-                  foregroundColor: _c(VectorColor.accent),
+                  foregroundColor: context.appearance.color(VectorColor.accent),
                   animationDuration: Duration.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
@@ -292,7 +296,9 @@ class InlineTaskFields extends StatelessWidget {
                 ).copyWith(
                   side: WidgetStateProperty.resolveWith(
                     (states) => states.contains(WidgetState.focused)
-                        ? BorderSide(color: _c(VectorColor.accent))
+                        ? BorderSide(
+                            color: context.appearance.color(VectorColor.accent),
+                          )
                         : BorderSide.none,
                   ),
                 ),
@@ -312,8 +318,8 @@ class InlineTaskFields extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: field == TaskField.priority
-                                  ? TaskFieldMenu.tone(rank)
-                                  : _c(VectorColor.text2),
+                                  ? TaskFieldMenu.tone(context, rank)
+                                  : context.appearance.color(VectorColor.text2),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w500,
                             ),
@@ -357,7 +363,7 @@ class InlineTaskFields extends StatelessWidget {
             TaskField.status,
             target.status ?? 'todo',
             inlineStatuses,
-            statusGlyph(target.status),
+            statusGlyph(context, target.status),
           ),
         if (people.isNotEmpty)
           button(
@@ -368,16 +374,16 @@ class InlineTaskFields extends StatelessWidget {
                 ? Icon(
                     Icons.person_add_alt_outlined,
                     size: 17,
-                    color: _c(VectorColor.text3),
+                    color: context.appearance.color(VectorColor.text3),
                   )
                 : CircleAvatar(
                     radius: 11,
-                    backgroundColor: _c(VectorColor.bg5),
+                    backgroundColor: context.appearance.color(VectorColor.bg5),
                     child: Text(
                       name.characters.first.toUpperCase(),
                       style: TextStyle(
                         fontSize: 11,
-                        color: _c(VectorColor.text1),
+                        color: context.appearance.color(VectorColor.text1),
                       ),
                     ),
                   ),
@@ -389,7 +395,7 @@ class InlineTaskFields extends StatelessWidget {
           TaskField.priority,
           rank,
           inlinePriorities,
-          TaskFieldMenu.priorityGlyph(rank),
+          TaskFieldMenu.priorityGlyph(context, rank),
           text: label ? (rank.isEmpty ? '—' : inlinePriorities[rank]) : null,
         ),
         TaskDeleteButton(),

@@ -18,6 +18,7 @@ class _LinkDialog extends StatefulWidget {
 typedef _LinkRow = ({String id, String title, String source, String search});
 
 class _LinkDialogState extends State<_LinkDialog> {
+  Color _color(VectorColor role) => context.appearance.color(role);
   final _scroll = ScrollController();
   late final _rows = _index();
   late List<_LinkRow> _visible = _rows;

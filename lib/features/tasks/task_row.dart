@@ -1,7 +1,7 @@
 part of 'mine_page.dart';
 
 extension _TaskRow on MinePageState {
-  Widget groupHeader(String id) {
+  Widget groupHeader(String id, double availableWidth) {
     final by = state.grouping;
     final collapsed = state.folded.contains((by, id));
     final label = switch (by) {
@@ -22,20 +22,25 @@ extension _TaskRow on MinePageState {
         : id == TaskWindow.today.title
         ? VectorColor.accent
         : VectorColor.text1;
-    return Row(
+    final tinted = context.appearance.tintedGroups;
+    final header = Row(
       children: [
-        IconButton(
-          tooltip: 'Свернуть или развернуть',
-          onPressed: () => fold(id),
-          icon: VectorIcon(
-            collapsed ? Icons.chevron_right : Icons.expand_more,
-            size: 16,
-            color: _c(tone),
+        Semantics(
+          expanded: !collapsed,
+          label: label,
+          child: IconButton(
+            tooltip: 'Свернуть или развернуть',
+            onPressed: () => fold(id),
+            icon: VectorIcon(
+              collapsed ? Icons.chevron_right : Icons.expand_more,
+              size: 16,
+              color: _c(tone),
+            ),
           ),
         ),
         ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * .34,
+            maxWidth: (availableWidth - 135).clamp(0.0, availableWidth * .6),
           ),
           child: InkWell(
             onTap: () =>
@@ -58,9 +63,21 @@ extension _TaskRow on MinePageState {
         const SizedBox(width: 10),
         Text('${view.groups[id]!.length}', style: _muted),
         const SizedBox(width: 14),
-        Expanded(child: Divider(color: _c(VectorColor.stroke2))),
+        if (!tinted) Expanded(child: Divider(color: _c(VectorColor.stroke2))),
       ],
     );
+    return tinted
+        ? Material(
+            key: ValueKey('tinted-group-$id'),
+            color: _c(switch (tone) {
+              VectorColor.danger => VectorColor.dangerSoft,
+              VectorColor.accent => VectorColor.accentSoft,
+              _ => VectorColor.bg3,
+            }),
+            borderRadius: BorderRadius.circular(5),
+            child: header,
+          )
+        : header;
   }
 
   Widget row(
@@ -110,7 +127,7 @@ extension _TaskRow on MinePageState {
     );
     final text = Text(
       title,
-      maxLines: tiny ? 1 : 2,
+      maxLines: tiny || context.appearance.compact ? 1 : 2,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: 14.5,
@@ -134,7 +151,7 @@ extension _TaskRow on MinePageState {
           ? VectorColor.danger
           : VectorColor.stroke3,
     );
-    final divider = appearance.divider(tiles);
+    final divider = appearance.divider(tiles, appearance: context.appearance);
     final radius = BorderRadius.circular(5);
     final content = TaskSurface(
       key: ObjectKey(task),

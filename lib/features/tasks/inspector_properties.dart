@@ -17,7 +17,7 @@ class _Property extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     return ActionReveal(
       child: Builder(
         builder: (anchor) => Tooltip(
@@ -101,7 +101,7 @@ class _Avatar extends StatelessWidget {
   final String name;
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     return ExcludeSemantics(
       child: CircleAvatar(
         radius: 12,
@@ -206,7 +206,7 @@ extension _InspectorFields on _TaskInspectorState {
               final overlay =
                   Navigator.of(anchor).overlay!.context.findRenderObject()!
                       as RenderBox;
-              final c = VectorTheme.dark.color;
+              final c = context.appearance.color;
               final value = await showMenu<String>(
                 context: anchor,
                 semanticLabel: label,

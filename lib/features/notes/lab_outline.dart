@@ -167,7 +167,7 @@ class _HeadingPickerState extends State<_HeadingPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     final height = math.max(
       42.0,
       MediaQuery.textScalerOf(context).scale(14) * 2.65,

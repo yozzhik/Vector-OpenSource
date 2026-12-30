@@ -43,7 +43,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
     _lastSelected = draft._selected;
   }
 
-  final c = VectorTheme.dark.color;
+  Color c(VectorColor role) => context.appearance.color(role);
   bool get root => widget.root;
   DiaryDraft get draft => widget.draft;
 
@@ -386,7 +386,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TextButton.icon(
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 onPressed: widget.exit,
                 icon: const VectorIcon(Icons.chevron_left, size: 16),
                 label: Text('К записи · ${dateLabel(draft.day)}'),
@@ -414,7 +414,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                   Expanded(child: search),
                   const SizedBox(width: 12),
                   TextButton.icon(
-                    style: vectorActionStyle(),
+                    style: vectorActionStyle(appearance: context.appearance),
                     onPressed: widget.sort,
                     icon: VectorIcon(
                       widget.ascending

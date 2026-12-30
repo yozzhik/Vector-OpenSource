@@ -10,9 +10,6 @@ import '../../domain/event_time.dart';
 import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
 
-final _c = VectorTheme.dark.color;
-final _quiet = TextStyle(fontSize: 13, color: _c(VectorColor.text2));
-
 class TaskBlockDialog extends StatefulWidget {
   const TaskBlockDialog({super.key, required this.store, required this.edit});
   final WorkspaceStore store;
@@ -23,6 +20,8 @@ class TaskBlockDialog extends StatefulWidget {
 }
 
 class _TaskBlockDialogState extends State<TaskBlockDialog> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _quiet => TextStyle(fontSize: 13, color: _c(VectorColor.text2));
   late final event = widget.edit.original!;
   late final JsonObject? task;
   late final BlockMove? operation;
@@ -160,7 +159,7 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
   Widget _adjust(int by) {
     final value = (start ?? operation!.original.start) + by;
     return TextButton(
-      style: vectorActionStyle(),
+      style: vectorActionStyle(appearance: context.appearance),
       onPressed: value < 0 || value + operation!.original.minutes > 1440
           ? null
           : () {
@@ -212,7 +211,7 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
           runSpacing: 10,
           children: [
             TextButton.icon(
-              style: vectorActionStyle(),
+              style: vectorActionStyle(appearance: context.appearance),
               onPressed: _chooseDate,
               icon: const Icon(Icons.calendar_today_outlined, size: 16),
               label: Text(_date(day)),
@@ -289,7 +288,7 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: _check,
-              style: vectorActionStyle(),
+              style: vectorActionStyle(appearance: context.appearance),
               child: const Text('Проверить ещё раз'),
             ),
           ),
@@ -365,7 +364,9 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton.icon(
-                          style: vectorActionStyle(),
+                          style: vectorActionStyle(
+                            appearance: context.appearance,
+                          ),
                           onPressed: () => Navigator.pop(context, 'task'),
                           icon: const Icon(Icons.open_in_new, size: 15),
                           label: const Text('Открыть задачу'),

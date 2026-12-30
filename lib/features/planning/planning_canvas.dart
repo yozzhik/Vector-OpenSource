@@ -38,6 +38,7 @@ class _PlanCanvas extends StatefulWidget {
 }
 
 class _PlanCanvasState extends State<_PlanCanvas> {
+  Color _color(VectorColor role) => context.appearance.color(role);
   late final _x = ScrollController(
     initialScrollOffset: widget.initialScroll.dx,
     keepScrollOffset: false,
@@ -365,6 +366,7 @@ class _PlanCanvasState extends State<_PlanCanvas> {
         CustomPaint(
           isComplex: true,
           painter: _PlanPainter(
+            appearance: context.appearance,
             nodes: _nodes,
             positions: _positions,
             path: _path,
@@ -521,6 +523,7 @@ class _PlanCanvasState extends State<_PlanCanvas> {
         child: IgnorePointer(
           child: CustomPaint(
             painter: _PlanPainter(
+              appearance: context.appearance,
               nodes: _nodes,
               path: _path,
               positions: _positions,
@@ -661,7 +664,10 @@ class _PlanCanvasState extends State<_PlanCanvas> {
 }
 
 class _PlanPainter extends CustomPainter {
+  final VectorAppearance appearance;
+  Color _color(VectorColor role) => appearance.color(role);
   _PlanPainter({
+    required this.appearance,
     this.miniature = false,
     required this.path,
     required this.nodes,
@@ -847,6 +853,7 @@ class _PlanPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PlanPainter old) =>
+      appearance != old.appearance ||
       old.miniature != miniature ||
       old.path != path ||
       old.positions != positions ||
@@ -881,6 +888,7 @@ class _PlanCard extends StatefulWidget {
 }
 
 class _PlanCardState extends State<_PlanCard> {
+  Color _color(VectorColor role) => context.appearance.color(role);
   bool hover = false;
   @override
   Widget build(BuildContext context) {

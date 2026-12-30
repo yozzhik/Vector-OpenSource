@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'package:flutter/widgets.dart';
 
 enum VectorTheme { dark, mid, light, aura }
 
@@ -66,34 +66,34 @@ const _palettes = <VectorTheme, List<Color>>{
     Color(0xff292b2c), // card-stroke
   ],
   VectorTheme.mid: [
-    Color(0xff363b3f), // bg-0
-    Color(0xff3e4347), // bg-1
-    Color(0xff464c50), // bg-2
-    Color(0xff50565b), // bg-3
-    Color(0xff5b6267), // bg-4
-    Color(0xff666e74), // bg-5
-    Color(0xff4a5055), // stroke-1
-    Color(0xff565d63), // stroke-2
-    Color(0xff646c72), // stroke-3
-    Color(0xff7c858c), // stroke-4
+    Color(0xff202326), // bg-0
+    Color(0xff272a2d), // bg-1
+    Color(0xff2e3235), // bg-2
+    Color(0xff373b3f), // bg-3
+    Color(0xff40454a), // bg-4
+    Color(0xff4b5156), // bg-5
+    Color(0xff33383c), // stroke-1
+    Color(0xff41474c), // stroke-2
+    Color(0xff50575d), // stroke-3
+    Color(0xff697279), // stroke-4
     Color(0xfff4f5f3), // text-1
     Color(0xffe1e4e1), // text-2
     Color(0xffc7ccc8), // text-3
     Color(0xffabb1ad), // text-4
     Color(0xfff2a66c), // accent
     Color(0xfff7bc8f), // accent-h
-    Color.fromRGBO(242, 166, 108, 0.17), // accent-soft
+    Color.fromRGBO(242, 166, 108, 0.125), // accent-soft
     Color.fromRGBO(242, 166, 108, 0.5), // accent-line
     Color(0xff1f160f), // on-accent
     Color(0xffff9d94), // danger
-    Color.fromRGBO(255, 157, 148, 0.16), // danger-soft
+    Color.fromRGBO(255, 157, 148, 0.12), // danger-soft
     Color(0xffeed08d), // warn
     Color(0xffa9dcc2), // success
     Color.fromRGBO(255, 255, 255, 0.07), // hover
     Color.fromRGBO(255, 255, 255, 0.12), // active
-    Color(0xff474d52), // head-bg
-    Color(0xff4c5358), // card-bg
-    Color(0xff5c646a), // card-stroke
+    Color(0xff303539), // head-bg
+    Color(0xff32373b), // card-bg
+    Color(0xff41484d), // card-stroke
   ],
   VectorTheme.light: [
     Color(0xfff4f2ee), // bg-0
@@ -110,15 +110,15 @@ const _palettes = <VectorTheme, List<Color>>{
     Color(0xff46413a), // text-2
     Color(0xff565148), // text-3
     Color(0xff6d675d), // text-4
-    Color(0xffc9762e), // accent
-    Color(0xffb96820), // accent-h
+    Color(0xff94470c), // accent
+    Color(0xff803d09), // accent-h
     Color.fromRGBO(201, 118, 46, 0.14), // accent-soft
     Color.fromRGBO(201, 118, 46, 0.5), // accent-line
     Color(0xfffff7ef), // on-accent
-    Color(0xffc44e42), // danger
+    Color(0xffa32d25), // danger
     Color.fromRGBO(196, 78, 66, 0.12), // danger-soft
-    Color(0xffa07a24), // warn
-    Color(0xff3e7d5c), // success
+    Color(0xff825908), // warn
+    Color(0xff286745), // success
     Color.fromRGBO(38, 34, 28, 0.05), // hover
     Color.fromRGBO(38, 34, 28, 0.1), // active
     Color(0xfff6f4f0), // head-bg
@@ -161,16 +161,207 @@ extension VectorThemeColors on VectorTheme {
   Color color(VectorColor role) => _palettes[this]![role.index];
 }
 
-/// Portotip1 navigation surfaces. Content screens keep their own theme.
-abstract final class VectorChrome {
-  static const sidebar = Color(0xff1a1816);
-  static Color color(VectorColor role) => switch (role) {
-    VectorColor.bg1 => const Color(0xff181614),
-    VectorColor.stroke1 => const Color(0xff282522),
-    VectorColor.text1 => const Color(0xffe8dfd2),
-    VectorColor.text2 => const Color(0xffccc3b7),
-    VectorColor.text3 => const Color(0xffaaa196),
-    VectorColor.accentSoft => const Color.fromRGBO(242, 166, 108, .08),
-    _ => VectorTheme.dark.color(role),
+/// Warm surfaces are independent of project colours and status accents.
+const _warm = <VectorTheme, Map<VectorColor, Color>>{
+  VectorTheme.dark: {
+    VectorColor.bg0: Color(0xff141210),
+    VectorColor.bg1: Color(0xff181614),
+    VectorColor.bg2: Color(0xff1d1b19),
+    VectorColor.bg3: Color(0xff242220),
+    VectorColor.bg4: Color(0xff2c2a27),
+    VectorColor.bg5: Color(0xff35322f),
+    VectorColor.stroke1: Color(0xff282522),
+    VectorColor.stroke2: Color(0xff34312d),
+    VectorColor.stroke3: Color(0xff423e39),
+    VectorColor.stroke4: Color(0xff56514b),
+    VectorColor.text1: Color(0xffe8dfd2),
+    VectorColor.text2: Color(0xffccc3b7),
+    VectorColor.text3: Color(0xffaaa196),
+    VectorColor.text4: Color(0xff90877d),
+    VectorColor.headBg: Color(0xff211e1b),
+    VectorColor.cardBg: Color(0xff201d1b),
+    VectorColor.cardStroke: Color(0xff302c28),
+  },
+  VectorTheme.mid: {
+    VectorColor.bg0: Color(0xff252321),
+    VectorColor.bg1: Color(0xff2c2926),
+    VectorColor.bg2: Color(0xff34312e),
+    VectorColor.bg3: Color(0xff3d3935),
+    VectorColor.bg4: Color(0xff46413d),
+    VectorColor.bg5: Color(0xff514b46),
+    VectorColor.stroke1: Color(0xff383530),
+    VectorColor.stroke2: Color(0xff45413c),
+    VectorColor.stroke3: Color(0xff57514b),
+    VectorColor.stroke4: Color(0xff716961),
+    VectorColor.text1: Color(0xfff0e9df),
+    VectorColor.text2: Color(0xffdfd7cb),
+    VectorColor.text3: Color(0xffc8bfb3),
+    VectorColor.text4: Color(0xffb0a79b),
+    VectorColor.headBg: Color(0xff35312e),
+    VectorColor.cardBg: Color(0xff37332f),
+    VectorColor.cardStroke: Color(0xff48423d),
+  },
+  VectorTheme.light: {
+    VectorColor.bg0: Color(0xfff4efe6),
+    VectorColor.bg1: Color(0xfffaf5eb),
+    VectorColor.bg2: Color(0xfffdf9f1),
+    VectorColor.bg3: Color(0xfff0eae0),
+    VectorColor.bg4: Color(0xffe8e0d4),
+    VectorColor.bg5: Color(0xffded5c7),
+    VectorColor.stroke1: Color(0xffe2dace),
+    VectorColor.stroke2: Color(0xffd5cbbb),
+    VectorColor.stroke3: Color(0xffc4b8a7),
+    VectorColor.stroke4: Color(0xffa79a87),
+    VectorColor.text1: Color(0xff2b251e),
+    VectorColor.text2: Color(0xff4a4238),
+    VectorColor.text3: Color(0xff584f44),
+    VectorColor.text4: Color(0xff685e51),
+    VectorColor.headBg: Color(0xfff6f0e7),
+    VectorColor.cardBg: Color(0xfffdf9f1),
+    VectorColor.cardStroke: Color(0xffdfd5c7),
+  },
+};
+
+enum ContentWidth { standard, compact, full }
+
+@immutable
+class VectorAppearance {
+  const VectorAppearance({
+    this.theme = VectorTheme.dark,
+    this.warm = true,
+    this.contrast = false,
+    this.compact = false,
+    this.tintedGroups = false,
+    this.width = ContentWidth.standard,
+    this.noteWidth = ContentWidth.full,
+  });
+
+  final VectorTheme theme;
+  final bool warm, contrast, compact, tintedGroups;
+  final ContentWidth width, noteWidth;
+
+  factory VectorAppearance.decode(Object? raw) {
+    if (raw is! Map) return const VectorAppearance();
+    return VectorAppearance(
+      theme:
+          VectorTheme.values.where((v) => v.name == raw['theme']).firstOrNull ??
+          VectorTheme.dark,
+      warm: raw['warm'] != false,
+      contrast: raw['contrast'] == true,
+      compact: raw['compact'] == true,
+      tintedGroups: raw['groups'] == 'tinted',
+      noteWidth:
+          ContentWidth.values
+              .where((v) => v.name == raw['noteWidth'])
+              .firstOrNull ??
+          ContentWidth.full,
+      width:
+          ContentWidth.values
+              .where((v) => v.name == raw['width'])
+              .firstOrNull ??
+          ContentWidth.standard,
+    );
+  }
+
+  Map<String, dynamic> encode() => {
+    if (theme != VectorTheme.dark) 'theme': theme.name,
+    if (!warm) 'warm': false,
+    if (contrast) 'contrast': true,
+    if (compact) 'compact': true,
+    if (tintedGroups) 'groups': 'tinted',
+    if (noteWidth != ContentWidth.full) 'noteWidth': noteWidth.name,
+    if (width != ContentWidth.standard) 'width': width.name,
   };
+
+  VectorAppearance copyWith({
+    VectorTheme? theme,
+    bool? warm,
+    bool? contrast,
+    bool? compact,
+    bool? tintedGroups,
+    ContentWidth? width,
+    ContentWidth? noteWidth,
+  }) => VectorAppearance(
+    theme: theme ?? this.theme,
+    warm: warm ?? this.warm,
+    contrast: contrast ?? this.contrast,
+    compact: compact ?? this.compact,
+    tintedGroups: tintedGroups ?? this.tintedGroups,
+    width: width ?? this.width,
+    noteWidth: noteWidth ?? this.noteWidth,
+  );
+
+  bool get light => theme == VectorTheme.light;
+  double listWidth(double standard) => switch (width) {
+    ContentWidth.standard => standard,
+    ContentWidth.compact => 820,
+    ContentWidth.full => double.infinity,
+  };
+
+  double get editorWidth => switch (noteWidth) {
+    ContentWidth.compact => 680,
+    ContentWidth.standard => 900,
+    ContentWidth.full => double.infinity,
+  };
+
+  Color _base(VectorColor role) =>
+      (warm ? (_warm[theme]?[role]) : null) ?? theme.color(role);
+
+  Color color(VectorColor role) {
+    if (!contrast) return _base(role);
+    return _base(switch (role) {
+      VectorColor.text2 => VectorColor.text1,
+      VectorColor.text3 => VectorColor.text2,
+      VectorColor.text4 => VectorColor.text3,
+      VectorColor.stroke1 => VectorColor.stroke2,
+      VectorColor.stroke2 || VectorColor.cardStroke => VectorColor.stroke3,
+      VectorColor.stroke3 => VectorColor.stroke4,
+      _ => role,
+    });
+  }
+
+  Color get sidebar => theme == VectorTheme.dark
+      ? (warm ? const Color(0xff1a1816) : const Color(0xff161616))
+      : color(VectorColor.bg1);
+
+  Color chrome(VectorColor role) => role == VectorColor.accentSoft
+      ? color(role).withValues(alpha: contrast ? .16 : .08)
+      : color(role);
+
+  @override
+  bool operator ==(Object other) =>
+      other is VectorAppearance &&
+      theme == other.theme &&
+      warm == other.warm &&
+      contrast == other.contrast &&
+      compact == other.compact &&
+      tintedGroups == other.tintedGroups &&
+      width == other.width &&
+      noteWidth == other.noteWidth;
+
+  @override
+  int get hashCode => Object.hash(
+    theme,
+    warm,
+    contrast,
+    compact,
+    tintedGroups,
+    width,
+    noteWidth,
+  );
+}
+
+/// Above the navigator so dialogs, menus and kept-alive tabs see the same palette.
+class AppearanceScope extends InheritedWidget {
+  const AppearanceScope({super.key, required this.value, required super.child});
+  final VectorAppearance value;
+  @override
+  bool updateShouldNotify(AppearanceScope oldWidget) =>
+      value != oldWidget.value;
+}
+
+extension VectorColors on BuildContext {
+  VectorAppearance get appearance =>
+      dependOnInheritedWidgetOfExactType<AppearanceScope>()?.value ??
+      const VectorAppearance(warm: false);
 }

@@ -62,7 +62,7 @@ class _ProjectTreeState extends State<ProjectTree> {
         }
       }
     }
-    final color = VectorChrome.color;
+    final color = context.appearance.chrome;
     return SliverList.builder(
       itemCount: rows.length,
       itemBuilder: (context, index) {

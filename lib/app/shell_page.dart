@@ -68,9 +68,11 @@ class MyHomePage extends StatefulWidget {
     super.key,
     required this.store,
     required this.enableAutomaticUpdates,
+    this.onAppearanceChanged,
   });
   final WorkspaceStore store;
   final bool enableAutomaticUpdates;
+  final VoidCallback? onAppearanceChanged;
   @override
   State<MyHomePage> createState() => _MyHomePageState();
 }
@@ -526,7 +528,14 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   }
 
   Widget pageContent(int revision) => _page == AppPage.settings
-      ? DataSettings(store: widget.store, onChanged: () => setState(() {}))
+      ? DataSettings(
+          store: widget.store,
+          onChanged: () {
+            if (!mounted) return;
+            widget.onAppearanceChanged?.call();
+            setState(() {});
+          },
+        )
       : _page == AppPage.projects || (_projectView != null && _project == null)
       ? ProjectsPage(
           key: catalogKey,

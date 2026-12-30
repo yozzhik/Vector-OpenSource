@@ -75,6 +75,8 @@ class _IdeaTaskDialog extends StatefulWidget {
 }
 
 class _IdeaTaskDialogState extends State<_IdeaTaskDialog> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _muted => TextStyle(fontSize: 12, color: _c(VectorColor.text3));
   late IdeaTaskList? batch = widget.initialList;
   late bool many = batch != null;
   IdeaTaskDraft get draft => many ? batch!.destination : widget.draft;
@@ -226,7 +228,7 @@ class _IdeaTaskDialogState extends State<_IdeaTaskDialog> {
                   ),
                   if (widget.initialList == null)
                     TextButton.icon(
-                      style: vectorActionStyle(),
+                      style: vectorActionStyle(appearance: context.appearance),
                       icon: VectorIcon(
                         many ? Icons.add_task : Icons.format_list_bulleted,
                         size: 16,
@@ -370,12 +372,15 @@ class _IdeaTaskDialogState extends State<_IdeaTaskDialog> {
                                 child: TextButton.icon(
                                   key: const ValueKey('idea-due'),
                                   onPressed: selectDay,
-                                  style: vectorActionStyle().copyWith(
-                                    padding: const WidgetStatePropertyAll(
-                                      EdgeInsets.symmetric(horizontal: 6),
-                                    ),
-                                    alignment: Alignment.centerLeft,
-                                  ),
+                                  style:
+                                      vectorActionStyle(
+                                        appearance: context.appearance,
+                                      ).copyWith(
+                                        padding: const WidgetStatePropertyAll(
+                                          EdgeInsets.symmetric(horizontal: 6),
+                                        ),
+                                        alignment: Alignment.centerLeft,
+                                      ),
                                   icon: const VectorIcon(
                                     Icons.calendar_month_outlined,
                                     size: 16,

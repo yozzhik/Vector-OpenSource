@@ -324,10 +324,10 @@ extension _Board on _WorkspaceState {
                     VectorIcon(
                       Icons.circle,
                       size: 8,
-                      color: const {
-                        'todo': Color(0xffa9b6c2),
-                        'doing': Color(0xfff2a66c),
-                        'done': Color(0xff9ccfb6),
+                      color: {
+                        'todo': color(VectorColor.text3),
+                        'doing': color(VectorColor.accent),
+                        'done': color(VectorColor.success),
                       }[key],
                     ),
                     const SizedBox(width: 12),

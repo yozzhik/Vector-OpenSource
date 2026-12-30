@@ -9,6 +9,7 @@ class _TaskActions extends StatefulWidget {
 }
 
 class _TaskActionsState extends State<_TaskActions> {
+  Color _c(VectorColor role) => context.appearance.color(role);
   final menu = MenuController();
   final trigger = FocusNode();
   final first = FocusNode();
@@ -279,8 +280,10 @@ class _TaskActionsState extends State<_TaskActions> {
                     ),
                 child:
                     (task['status'] ?? 'todo') == 'todo' && !controller.isOpen
-                    ? RevealedAction(child: statusGlyph(task['status']))
-                    : statusGlyph(task['status']),
+                    ? RevealedAction(
+                        child: statusGlyph(context, task['status']),
+                      )
+                    : statusGlyph(context, task['status']),
               ),
             ),
             const SizedBox(width: 6),

@@ -10,6 +10,8 @@ class _ReviewRows extends StatefulWidget {
 }
 
 class _ReviewRowsState extends State<_ReviewRows> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _muted => TextStyle(fontSize: 12, color: _c(VectorColor.text3));
   static const extent = 44.0;
   final scroll = ScrollController();
   IdeaTaskList get review => widget.review;
@@ -70,7 +72,7 @@ class _ReviewRowsState extends State<_ReviewRows> {
                     }
                     onChange();
                   },
-                  style: vectorActionStyle(),
+                  style: vectorActionStyle(appearance: context.appearance),
                   icon: VectorIcon(
                     all
                         ? Icons.check_box_outlined
@@ -81,7 +83,7 @@ class _ReviewRowsState extends State<_ReviewRows> {
                 ),
               if (created > 0) Text('Создано · $created', style: _muted),
               TextButton.icon(
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 icon: VectorIcon(
                   Icons.add,
                   size: 16,
@@ -300,7 +302,7 @@ class _ItemEditorState extends State<_ItemEditor> {
             Tooltip(
               message: 'Поставьте курсор внутри названия. Описание останется у первой задачи.',
               child: TextButton.icon(
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 icon: const VectorIcon(Icons.content_cut, size: 16),
                 label: const Text('Разделить у курсора'),
                 onPressed: canSplit ? () => finish(offset) : null,

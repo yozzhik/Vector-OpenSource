@@ -155,7 +155,7 @@ class _LabFilesState extends State<LabFiles> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: VectorTheme.dark.color(VectorColor.bg2),
+        backgroundColor: context.appearance.color(VectorColor.bg2),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920, maxHeight: 720),
           child: Padding(
@@ -202,10 +202,10 @@ class _LabFilesState extends State<LabFiles> {
   }
 
   Widget thumb(JsonObject file) {
-    const fallback = VectorIcon(
+    final fallback = VectorIcon(
       Icons.insert_drive_file_outlined,
       size: 22,
-      color: Color(0xffa3a8a3),
+      color: context.appearance.color(VectorColor.text3),
     );
     final bytes = _bytes(file);
     if (bytes == null) return fallback;
@@ -223,7 +223,7 @@ class _LabFilesState extends State<LabFiles> {
 
   @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     final notes = (widget.project['notes'] as List).cast<JsonObject>();
     final items = files
         .where(

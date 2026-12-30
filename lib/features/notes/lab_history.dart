@@ -77,7 +77,7 @@ class _HistoryDialog extends StatefulWidget {
 
 class _HistoryDialogState extends State<_HistoryDialog> {
   int index = 0;
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   String date(DateTime at) {
     String pad(int n) => n.toString().padLeft(2, '0');
     return '${pad(at.day)}.${pad(at.month)}.${at.year}  ·  ${pad(at.hour)}:${pad(at.minute)}:${pad(at.second)}';
@@ -264,13 +264,18 @@ class _HistoryDialogState extends State<_HistoryDialog> {
                     spacing: 8,
                     children: [
                       TextButton(
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: () => Navigator.pop(context),
                         child: const Text('Закрыть'),
                       ),
                       if (version != null && !same)
                         TextButton(
-                          style: vectorActionStyle(primary: true),
+                          style: vectorActionStyle(
+                            appearance: context.appearance,
+                            primary: true,
+                          ),
                           onPressed: () => Navigator.pop(context, version),
                           child: const Text('Восстановить'),
                         ),

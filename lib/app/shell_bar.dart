@@ -6,7 +6,7 @@ extension _ShellBar on _MyHomePageState {
     builder: (context, _) => WindowCaption(
       enabled: true,
       builder: (context, box, inset, addTab, gapEnd) {
-        final c = VectorChrome.color;
+        final c = context.appearance.chrome;
         final data = widget.store.document.data;
         final index = RouteIndex(
           _page == AppPage.ai
@@ -531,7 +531,7 @@ class _BarButton extends StatelessWidget {
     icon: VectorIcon(
       icon,
       size: 16,
-      color: VectorTheme.dark
+      color: context.appearance
           .color(VectorColor.text3)
           .withValues(alpha: action == null ? .32 : 1),
     ),
@@ -602,7 +602,7 @@ class _TabChipState extends State<_TabChip> {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorChrome.color;
+    final c = context.appearance.chrome;
     final tab = widget.tab;
     final show = widget.active || hover;
     final tile = MouseRegion(

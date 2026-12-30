@@ -21,8 +21,8 @@ class VectorViewToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
-    final style = vectorActionStyle().copyWith(
+    final c = context.appearance.color;
+    final style = vectorActionStyle(appearance: context.appearance).copyWith(
       minimumSize: WidgetStatePropertyAll(Size(icons == null ? 52 : 34, 30)),
       tapTargetSize: icons == null ? null : MaterialTapTargetSize.shrinkWrap,
       padding: WidgetStatePropertyAll(

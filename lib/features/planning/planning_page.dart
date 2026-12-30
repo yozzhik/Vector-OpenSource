@@ -22,8 +22,6 @@ part 'planning_review_panel.dart';
 part 'planning_link_dialog.dart';
 part 'planning_toolbar.dart';
 
-final _color = VectorTheme.dark.color;
-
 /// Only the node ID is persisted in tab history. Camera state is local to
 /// the live tab and never modifies a workspace or triggers a document write.
 typedef PlanningView = ({
@@ -63,6 +61,7 @@ class PlanningPage extends StatefulWidget {
 }
 
 class _PlanningPageState extends State<PlanningPage> {
+  Color _color(VectorColor role) => context.appearance.color(role);
   late final _data = widget.store.document.data;
   late final _space = _data['activeWs'] as String;
   final _canvas = GlobalKey<_PlanCanvasState>();

@@ -14,6 +14,7 @@ class _ProposalList extends StatefulWidget {
 }
 
 class _ProposalListState extends State<_ProposalList> {
+  Color _c(VectorColor role) => context.appearance.color(role);
   WorkspaceStore get store => widget.writer.store;
   late final StreamSubscription<void> changes;
   List<ProposalRow> rows = [];
@@ -168,7 +169,7 @@ class _ProposalListState extends State<_ProposalList> {
       selected: active,
       child: TextButton(
         key: ValueKey(row.key),
-        style: vectorActionStyle().copyWith(
+        style: vectorActionStyle(appearance: context.appearance).copyWith(
           backgroundColor: WidgetStatePropertyAll(
             _c(active ? VectorColor.accentSoft : VectorColor.bg2),
           ),
@@ -245,7 +246,7 @@ class _ProposalListState extends State<_ProposalList> {
     final current = visible.where((r) => r.key == selected).firstOrNull;
     final n = filtered.where((r) => !r.later).length;
     Widget tab(bool deferred, String label) => TextButton(
-      style: vectorActionStyle().copyWith(
+      style: vectorActionStyle(appearance: context.appearance).copyWith(
         foregroundColor: WidgetStatePropertyAll(
           _c(later == deferred ? VectorColor.accent : VectorColor.text2),
         ),
@@ -269,7 +270,7 @@ class _ProposalListState extends State<_ProposalList> {
               children: [
                 Expanded(child: Text('Предложения · ${rows.length}')),
                 TextButton(
-                  style: vectorActionStyle(),
+                  style: vectorActionStyle(appearance: context.appearance),
                   onPressed: settings,
                   child: const Text('Правило для мыслей'),
                 ),
@@ -357,7 +358,9 @@ class _ProposalListState extends State<_ProposalList> {
                   Row(
                     children: [
                       TextButton(
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: () => open(current, reveal: true),
                         child: Text(
                           current.room == null ? 'К мысли' : 'К сообщению',
@@ -365,12 +368,17 @@ class _ProposalListState extends State<_ProposalList> {
                       ),
                       const Spacer(),
                       TextButton(
-                        style: vectorActionStyle(),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
                         onPressed: () => decide(current, false),
                         child: Text(later ? 'Вернуть' : 'Отложить'),
                       ),
                       TextButton(
-                        style: vectorActionStyle(destructive: true),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                          destructive: true,
+                        ),
                         onPressed: () => decide(current, true),
                         child: const Text('Отклонить'),
                       ),

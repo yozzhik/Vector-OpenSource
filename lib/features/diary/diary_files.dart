@@ -155,7 +155,7 @@ class _DiaryFileBar extends StatefulWidget {
 class _DiaryFileBarState extends State<_DiaryFileBar> {
   bool busy = false;
   String? selectedId;
-  final c = VectorTheme.dark.color;
+  Color c(VectorColor role) => context.appearance.color(role);
   void message(String text) {
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -299,7 +299,7 @@ class _DiaryFileBarState extends State<_DiaryFileBar> {
         active.where((f) => f['id'] == selectedId).firstOrNull ??
         active.lastOrNull;
     Widget row(JsonObject file) => TextButton.icon(
-      style: vectorActionStyle(),
+      style: vectorActionStyle(appearance: context.appearance),
       icon: VectorIcon(
         Icons.insert_drive_file_outlined,
         size: 16,
@@ -360,7 +360,7 @@ class _DiaryFileBarState extends State<_DiaryFileBar> {
                 ? 'Сначала введите название или текст'
                 : 'Ctrl+Shift+U · до 2 МиБ · файл войдёт в личную копию',
             child: TextButton.icon(
-              style: vectorActionStyle(),
+              style: vectorActionStyle(appearance: context.appearance),
               onPressed: busy || files == null ? null : attach,
               icon: VectorIcon(
                 Icons.attach_file,

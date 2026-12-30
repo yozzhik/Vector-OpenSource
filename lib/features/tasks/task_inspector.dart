@@ -285,7 +285,7 @@ class _TaskInspectorState extends State<TaskInspector> {
       style: TextStyle(
         fontSize: 13.5,
         fontWeight: FontWeight.w600,
-        color: VectorTheme.dark.color(VectorColor.text1),
+        color: context.appearance.color(VectorColor.text1),
       ),
     ),
   );
@@ -329,7 +329,7 @@ class _TaskInspectorState extends State<TaskInspector> {
   @override
   Widget build(BuildContext context) {
     final project = _project;
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     final target = TaskActionTarget(widget.store.document.data, task);
     final writable = target.writable;
     final memberNames = target.people;
@@ -517,7 +517,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                   TaskField.status,
                   target.status ?? 'todo',
                   inlineStatuses,
-                  icon: statusGlyph(target.status),
+                  icon: statusGlyph(context, target.status),
                 ),
               _property(
                 target,
@@ -531,7 +531,9 @@ class _TaskInspectorState extends State<TaskInspector> {
                 TaskField.priority,
                 rank,
                 inlinePriorities,
-                icon: rank.isEmpty ? null : TaskFieldMenu.priorityGlyph(rank),
+                icon: rank.isEmpty
+                    ? null
+                    : TaskFieldMenu.priorityGlyph(context, rank),
               ),
               if (shared)
                 _property(

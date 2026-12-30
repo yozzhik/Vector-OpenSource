@@ -38,7 +38,7 @@ class _FocusPageState extends State<FocusPage> {
   @override
   Widget build(BuildContext context) {
     final targets = focusTargets(widget.store.document);
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     Widget card(JsonObject item, int index, double width) {
       final links = item['links'] as List? ?? [];
       final rows = focusLinks(item).toList();

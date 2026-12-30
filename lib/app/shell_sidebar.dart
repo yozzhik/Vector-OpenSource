@@ -49,7 +49,7 @@ extension _ShellSidebar on _MyHomePageState {
     bool overdue = false,
     bool primary = false,
   }) {
-    final c = VectorChrome.color;
+    final c = context.appearance.chrome;
     final active = page == _page;
     // Keep all main destinations above the fixed footer on short rails.
     final shortRail = compact && MediaQuery.sizeOf(context).height < 580;
@@ -78,7 +78,11 @@ extension _ShellSidebar on _MyHomePageState {
                 child: InkWell(
                   onTap: () => sidebarGo(page),
                   child: SizedBox(
-                    height: primary && !shortRail ? 37 : 32,
+                    height: context.appearance.compact
+                        ? (primary ? 32 : 29)
+                        : primary && !shortRail
+                        ? 37
+                        : 32,
                     child: Row(
                       children: [
                         AnimatedContainer(
@@ -150,11 +154,11 @@ extension _ShellSidebar on _MyHomePageState {
   }
 
   Widget sidebar(bool compact) {
-    final c = VectorChrome.color;
+    final c = context.appearance.chrome;
     return Container(
       width: compact ? 56 : 244,
       decoration: BoxDecoration(
-        color: VectorChrome.sidebar,
+        color: context.appearance.sidebar,
         border: Border(right: BorderSide(color: c(VectorColor.stroke1))),
       ),
       child: Column(
@@ -295,7 +299,7 @@ extension _ShellSidebar on _MyHomePageState {
   }
 
   Widget workspaceFooter(bool compact) {
-    final c = VectorChrome.color;
+    final c = context.appearance.chrome;
     final data = widget.store.document.data;
     final spaces = data['workspaces'] as List;
     final name =
@@ -397,7 +401,7 @@ class _SidebarGroup extends StatelessWidget {
   final ValueChanged<Offset>? onMenu;
   @override
   Widget build(BuildContext context) {
-    final c = VectorChrome.color;
+    final c = context.appearance.chrome;
     final toggleLabel = '${isFolded ? "Развернуть" : "Свернуть"} «$title»';
     final icon = isFolded ? Icons.chevron_right : Icons.expand_more;
     final canFold = !empty;

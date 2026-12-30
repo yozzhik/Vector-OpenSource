@@ -5,8 +5,6 @@ import '../../shared/calendar_date.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
-final _c = VectorTheme.dark.color;
-
 class TaskAppearance {
   const TaskAppearance({this.detailed = false, this.lines});
   final bool detailed;
@@ -29,9 +27,14 @@ class TaskAppearance {
     if (lines != null) 'lines': lines,
   };
 
-  BorderSide divider(bool tiles) => (lines ?? !tiles)
+  BorderSide divider(
+    bool tiles, {
+    VectorAppearance appearance = const VectorAppearance(),
+  }) => (lines ?? !tiles)
       ? BorderSide(
-          color: _c(lines == true ? VectorColor.stroke3 : VectorColor.stroke1),
+          color: appearance.color(
+            lines == true ? VectorColor.stroke3 : VectorColor.stroke1,
+          ),
         )
       : BorderSide.none;
 }
@@ -74,6 +77,7 @@ class TaskDueLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.appearance.color;
     final subtitle = detailed ? taskDueDetail(due, today, done: done) : null;
     final late = !done && due.isNotEmpty && due.compareTo(today) < 0;
     final now = !done && due == today;
@@ -86,7 +90,7 @@ class TaskDueLabel extends StatelessWidget {
         : !done && due == tomorrow
         ? 'Завтра'
         : shortCalendarDate(due, today);
-    final dateTone = _c(
+    final dateTone = c(
       late
           ? VectorColor.danger
           : now
@@ -125,7 +129,7 @@ class TaskDueLabel extends StatelessWidget {
                 style: TextStyle(
                   height: 1.15,
                   fontSize: 11.5,
-                  color: late ? dateTone : _c(VectorColor.text2),
+                  color: late ? dateTone : c(VectorColor.text2),
                 ),
               ),
             ],
@@ -159,7 +163,7 @@ class TaskDueLabel extends StatelessWidget {
                 vertical: subtitle == null ? 3 : 2,
               ),
               decoration: BoxDecoration(
-                color: _c(
+                color: c(
                   late
                       ? VectorColor.dangerSoft
                       : now

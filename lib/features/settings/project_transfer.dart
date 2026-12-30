@@ -19,7 +19,7 @@ extension _ProjectTransfer on _DataSettingsState {
         stream: store.changes,
         builder: (_, _) {
           final choices = current() ? ProjectPackage.choices(target.data) : [];
-          final c = VectorTheme.dark.color;
+          final c = context.appearance.color;
           return Dialog(
             backgroundColor: c(VectorColor.bg2),
             surfaceTintColor: Colors.transparent,
@@ -71,7 +71,9 @@ extension _ProjectTransfer on _DataSettingsState {
                           final p = choices[i];
                           return TextButton(
                             autofocus: i == 0,
-                            style: vectorActionStyle(),
+                            style: vectorActionStyle(
+                              appearance: context.appearance,
+                            ),
                             onPressed: () => Navigator.pop(ctx, p['id']),
                             child: Row(
                               children: [
@@ -174,7 +176,7 @@ extension _ProjectTransfer on _DataSettingsState {
             for (final t in body['tasks'])
               'Задача · ${t['title']}${t['due'] == null ? '' : '   ·   ${t['due']}'}',
           ];
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     return await showVectorDialog<bool>(
           context: context,
           builder: (ctx) => StreamBuilder<void>(
@@ -300,7 +302,7 @@ class _TitleReview extends StatefulWidget {
 }
 
 class _TitleReviewState extends State<_TitleReview> {
-  final c = VectorTheme.dark.color;
+  Color c(VectorColor role) => context.appearance.color(role);
   final scroll = ScrollController();
   late final rows = widget.package.titles;
   late final automatic = rows
@@ -438,7 +440,7 @@ class _TitleReviewState extends State<_TitleReview> {
                     child: TextButton(
                       key: ValueKey(r.key),
                       autofocus: i == first,
-                      style: vectorActionStyle(),
+                      style: vectorActionStyle(appearance: context.appearance),
                       onPressed: () => setState(() {
                         if (masked) {
                           hidden.remove(r.key);

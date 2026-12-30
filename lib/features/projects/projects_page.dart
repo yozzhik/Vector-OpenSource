@@ -186,7 +186,7 @@ class ProjectsPageState extends State<ProjectsPage> {
   }
 
   Widget card(JsonObject p) {
-    final c = count(p), color = VectorTheme.dark.color;
+    final c = count(p), color = context.appearance.color;
     return GestureDetector(
       onSecondaryTapDown: (e) => widget.onContext?.call(p, e.globalPosition),
       child: Material(
@@ -356,7 +356,10 @@ class ProjectsPageState extends State<ProjectsPage> {
                           ),
                         ),
                         TextButton.icon(
-                          style: vectorActionStyle(primary: true),
+                          style: vectorActionStyle(
+                            appearance: context.appearance,
+                            primary: true,
+                          ),
                           onPressed: busy ? null : () => edit(),
                           icon: const Icon(Icons.add, size: 15),
                           label: const Text('Новый проект'),
@@ -388,7 +391,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                         'Создайте первый проект с помощью кнопки вверху.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: VectorTheme.dark.color(VectorColor.text3),
+                          color: context.appearance.color(VectorColor.text3),
                         ),
                       ),
                     ],

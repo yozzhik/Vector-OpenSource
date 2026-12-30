@@ -1,8 +1,5 @@
 part of 'updates.dart';
 
-final _ink = VectorTheme.dark.color;
-final _accent = _ink(VectorColor.accent);
-
 enum _Step {
   notes('Что изменилось'),
   checksum('Получение контрольной суммы'),
@@ -18,46 +15,62 @@ enum _Step {
 String _channel(UpdateManifest m) =>
     m.channel == 'preview' ? 'Preview' : 'Stable';
 
-Widget _primary(String label, VoidCallback action, {bool autofocus = false}) =>
-    FilledButton(
-      onPressed: action,
-      autofocus: autofocus,
-      style: FilledButton.styleFrom(
-        backgroundColor: _accent,
-        foregroundColor: _ink(VectorColor.onAccent),
-        overlayColor: _ink(VectorColor.onAccent),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const Size(0, 34),
-        visualDensity: VisualDensity.standard,
-        textStyle: const TextStyle(
-          fontFamily: 'Segoe UI',
-          fontWeight: FontWeight.w600,
-          fontSize: 14,
-        ),
-      ),
-      child: Text(label),
-    );
-
-Widget _close(String hint, VoidCallback onPressed) => IconButton(
-  tooltip: hint,
-  onPressed: onPressed,
-  style: IconButton.styleFrom(
-    minimumSize: const Size.square(32),
-    padding: EdgeInsets.zero,
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+Widget _primary(
+  BuildContext context,
+  String label,
+  VoidCallback action, {
+  bool autofocus = false,
+}) => FilledButton(
+  onPressed: action,
+  autofocus: autofocus,
+  style: FilledButton.styleFrom(
+    backgroundColor: context.appearance.color(VectorColor.accent),
+    foregroundColor: context.appearance.color(VectorColor.onAccent),
+    overlayColor: context.appearance.color(VectorColor.onAccent),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    minimumSize: const Size(0, 34),
+    visualDensity: VisualDensity.standard,
+    textStyle: const TextStyle(
+      fontFamily: 'Segoe UI',
+      fontWeight: FontWeight.w600,
+      fontSize: 14,
+    ),
   ),
-  icon: VectorIcon(Icons.close, size: 16, color: _ink(VectorColor.text2)),
+  child: Text(label),
 );
 
+Widget _close(BuildContext context, String hint, VoidCallback onPressed) =>
+    IconButton(
+      tooltip: hint,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(32),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      ),
+      icon: VectorIcon(
+        Icons.close,
+        size: 16,
+        color: context.appearance.color(VectorColor.text2),
+      ),
+    );
+
 Widget _wait(BuildContext context) => MediaQuery.disableAnimationsOf(context)
-    ? Icon(Icons.hourglass_empty, size: 18, color: _accent)
+    ? Icon(
+        Icons.hourglass_empty,
+        size: 18,
+        color: context.appearance.color(VectorColor.accent),
+      )
     : RepaintBoundary(
         child: SizedBox.square(
           dimension: 16,
-          child: CircularProgressIndicator(color: _accent, strokeWidth: 2),
+          child: CircularProgressIndicator(
+            color: context.appearance.color(VectorColor.accent),
+            strokeWidth: 2,
+          ),
         ),
       );
 
@@ -90,11 +103,13 @@ class VectorUpdateActions extends StatelessWidget {
               !updates.installing &&
               !updates.changingChannel,
           icon: const Icon(Icons.expand_more),
-          color: _ink(VectorColor.bg3),
+          color: context.appearance.color(VectorColor.bg3),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(6),
-            side: BorderSide(color: _ink(VectorColor.stroke3)),
+            side: BorderSide(
+              color: context.appearance.color(VectorColor.stroke3),
+            ),
           ),
           popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
               ? AnimationStyle.noAnimation
@@ -110,13 +125,19 @@ class VectorUpdateActions extends StatelessWidget {
                     SizedBox(
                       width: 24,
                       child: updates.preview == preview
-                          ? VectorIcon(Icons.check, size: 16, color: _accent)
+                          ? VectorIcon(
+                              Icons.check,
+                              size: 16,
+                              color: context.appearance.color(
+                                VectorColor.accent,
+                              ),
+                            )
                           : null,
                     ),
                     Text(
                       preview ? 'Preview + Stable' : 'Stable',
                       style: TextStyle(
-                        color: _ink(VectorColor.text1),
+                        color: context.appearance.color(VectorColor.text1),
                         fontSize: 14,
                       ),
                     ),
@@ -145,18 +166,23 @@ class VectorUpdateBanner extends StatelessWidget {
         return const SizedBox.shrink();
       }
       final retry = offer == null && !checking && updates.lookupFailed;
-      final color = retry ? _ink(VectorColor.danger) : _accent;
+      final color = retry
+          ? context.appearance.color(VectorColor.danger)
+          : context.appearance.color(VectorColor.accent);
       final action = offer != null
-          ? _primary('Обновить', () => updates.openUpdate(context))
+          ? _primary(context, 'Обновить', () => updates.openUpdate(context))
           : retry
-          ? _primary('Повторить', () => updates.check(manual: true))
+          ? _primary(context, 'Повторить', () => updates.check(manual: true))
           : null;
       final body = Semantics(
         liveRegion: true,
         child: offer == null
             ? Text(
                 message!,
-                style: TextStyle(fontSize: 14, color: _ink(VectorColor.text1)),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: context.appearance.color(VectorColor.text1),
+                ),
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -166,7 +192,7 @@ class VectorUpdateBanner extends StatelessWidget {
                     'Доступно обновление',
                     style: TextStyle(
                       fontSize: 13,
-                      color: _ink(VectorColor.text2),
+                      color: context.appearance.color(VectorColor.text2),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -176,13 +202,15 @@ class VectorUpdateBanner extends StatelessWidget {
                         const TextSpan(text: 'Vector  '),
                         TextSpan(
                           text: '#${offer.build}',
-                          style: TextStyle(color: _accent),
+                          style: TextStyle(
+                            color: context.appearance.color(VectorColor.accent),
+                          ),
                         ),
                         TextSpan(
                           text: '   ${_channel(offer)}',
                           style: TextStyle(
                             fontSize: 12,
-                            color: _ink(VectorColor.text3),
+                            color: context.appearance.color(VectorColor.text3),
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -191,7 +219,7 @@ class VectorUpdateBanner extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
-                      color: _ink(VectorColor.text1),
+                      color: context.appearance.color(VectorColor.text1),
                     ),
                   ),
                 ],
@@ -207,10 +235,12 @@ class VectorUpdateBanner extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 448),
               child: Material(
-                color: _ink(VectorColor.bg3),
+                color: context.appearance.color(VectorColor.bg3),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(color: _ink(VectorColor.stroke3)),
+                  side: BorderSide(
+                    color: context.appearance.color(VectorColor.stroke3),
+                  ),
                 ),
                 elevation: 6,
                 surfaceTintColor: Colors.transparent,
@@ -253,7 +283,11 @@ class VectorUpdateBanner extends StatelessWidget {
                               ],
                               if (!checking) ...[
                                 const SizedBox(width: 8),
-                                _close('Закрыть уведомление', updates.dismiss),
+                                _close(
+                                  context,
+                                  'Закрыть уведомление',
+                                  updates.dismiss,
+                                ),
                               ],
                             ],
                           ),
@@ -311,12 +345,12 @@ extension _UpdateViews on _DownloadDialogState {
         : null;
     return Dialog(
       elevation: 0,
-      backgroundColor: _ink(VectorColor.bg2),
+      backgroundColor: context.appearance.color(VectorColor.bg2),
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: _ink(VectorColor.stroke3)),
+        side: BorderSide(color: context.appearance.color(VectorColor.stroke3)),
       ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
@@ -335,7 +369,7 @@ extension _UpdateViews on _DownloadDialogState {
                       children: [
                         Icon(
                           Icons.system_update_alt_outlined,
-                          color: _accent,
+                          color: context.appearance.color(VectorColor.accent),
                           size: 18,
                         ),
                         const SizedBox(width: 9),
@@ -345,12 +379,14 @@ extension _UpdateViews on _DownloadDialogState {
                             style: TextStyle(
                               letterSpacing: 1.35,
                               fontSize: 11.5,
-                              color: _accent,
+                              color: context.appearance.color(
+                                VectorColor.accent,
+                              ),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        if (review) _close('Закрыть', close),
+                        if (review) _close(context, 'Закрыть', close),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -364,13 +400,15 @@ extension _UpdateViews on _DownloadDialogState {
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
                               fontSize: 22,
-                              color: _ink(VectorColor.text3),
+                              color: context.appearance.color(
+                                VectorColor.text3,
+                              ),
                             ),
                           ),
                           Icon(
                             Icons.arrow_forward,
                             size: 18,
-                            color: _ink(VectorColor.text3),
+                            color: context.appearance.color(VectorColor.text3),
                           ),
                         ],
                         Text(
@@ -379,7 +417,7 @@ extension _UpdateViews on _DownloadDialogState {
                             fontWeight: FontWeight.w600,
                             fontSize: 30,
                             height: 1.2,
-                            color: _ink(VectorColor.text1),
+                            color: context.appearance.color(VectorColor.text1),
                           ),
                         ),
                         Text(
@@ -387,12 +425,15 @@ extension _UpdateViews on _DownloadDialogState {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: _accent,
+                            color: context.appearance.color(VectorColor.accent),
                           ),
                         ),
                       ],
                     ),
-                    Divider(height: 30, color: _ink(VectorColor.stroke2)),
+                    Divider(
+                      height: 30,
+                      color: context.appearance.color(VectorColor.stroke2),
+                    ),
                     Semantics(
                       liveRegion: true,
                       header: true,
@@ -402,7 +443,9 @@ extension _UpdateViews on _DownloadDialogState {
                             Icon(
                               Icons.error_outline,
                               size: 19,
-                              color: _ink(VectorColor.danger),
+                              color: context.appearance.color(
+                                VectorColor.danger,
+                              ),
                             ),
                             const SizedBox(width: 8),
                           ],
@@ -412,7 +455,7 @@ extension _UpdateViews on _DownloadDialogState {
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
-                                color: _ink(
+                                color: context.appearance.color(
                                   failed
                                       ? VectorColor.danger
                                       : VectorColor.text1,
@@ -424,7 +467,9 @@ extension _UpdateViews on _DownloadDialogState {
                             Text(
                               '${(fraction * 100).floor()}%',
                               style: TextStyle(
-                                color: _accent,
+                                color: context.appearance.color(
+                                  VectorColor.accent,
+                                ),
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -437,7 +482,7 @@ extension _UpdateViews on _DownloadDialogState {
                       Text(
                         _notes(manifest.notes),
                         style: TextStyle(
-                          color: _ink(VectorColor.text2),
+                          color: context.appearance.color(VectorColor.text2),
                           fontSize: 14,
                           height: 1.55,
                         ),
@@ -452,8 +497,10 @@ extension _UpdateViews on _DownloadDialogState {
                           child: LinearProgressIndicator(
                             value: fraction,
                             minHeight: 5,
-                            color: _accent,
-                            backgroundColor: _ink(VectorColor.stroke3),
+                            color: context.appearance.color(VectorColor.accent),
+                            backgroundColor: context.appearance.color(
+                              VectorColor.stroke3,
+                            ),
                             borderRadius: BorderRadius.circular(2),
                             semanticsLabel: title,
                           ),
@@ -465,7 +512,7 @@ extension _UpdateViews on _DownloadDialogState {
                       style: TextStyle(
                         fontSize: 13.5,
                         height: 1.4,
-                        color: _ink(
+                        color: context.appearance.color(
                           review ? VectorColor.text3 : VectorColor.text2,
                         ),
                       ),
@@ -482,7 +529,9 @@ extension _UpdateViews on _DownloadDialogState {
                 ),
                 decoration: BoxDecoration(
                   border: Border(
-                    top: BorderSide(color: _ink(VectorColor.stroke2)),
+                    top: BorderSide(
+                      color: context.appearance.color(VectorColor.stroke2),
+                    ),
                   ),
                 ),
                 child: Wrap(
@@ -494,7 +543,9 @@ extension _UpdateViews on _DownloadDialogState {
                     TextButton(
                       autofocus: !failed,
                       style: TextButton.styleFrom(
-                        foregroundColor: _ink(VectorColor.text2),
+                        foregroundColor: context.appearance.color(
+                          VectorColor.text2,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(5),
                         ),
@@ -509,10 +560,11 @@ extension _UpdateViews on _DownloadDialogState {
                       ),
                     ),
                     if (review && !widget.canInstall)
-                      _primary('Скопировать ссылку', copyReleaseLink)
+                      _primary(context, 'Скопировать ссылку', copyReleaseLink)
                     else if (widget.canInstall &&
                         (review || failed && !_helperStarted))
                       _primary(
+                        context,
                         review ? 'Установить' : 'Повторить',
                         start,
                         autofocus: failed,

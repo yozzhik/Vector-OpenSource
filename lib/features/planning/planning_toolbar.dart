@@ -1,93 +1,97 @@
 part of 'planning_page.dart';
 
-Widget _button(
-  String label,
-  VoidCallback action, {
-  bool primary = false,
-  bool autofocus = false,
-  bool selected = false,
-  bool danger = false,
-  bool filled = false,
-  String? hint,
-  IconData? icon,
-}) {
-  final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
-  final button = TextButton(
-    autofocus: autofocus,
-    style: TextButton.styleFrom(
-      foregroundColor: _color(
-        primary
-            ? VectorColor.onAccent
-            : danger
-            ? VectorColor.danger
-            : VectorColor.text1,
+extension _ToolbarControls on State<StatefulWidget> {
+  Widget _button(
+    String label,
+    VoidCallback action, {
+    bool primary = false,
+    bool autofocus = false,
+    bool selected = false,
+    bool danger = false,
+    bool filled = false,
+    String? hint,
+    IconData? icon,
+  }) {
+    final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final button = TextButton(
+      autofocus: autofocus,
+      style: TextButton.styleFrom(
+        foregroundColor: context.appearance.color(
+          primary
+              ? VectorColor.onAccent
+              : danger
+              ? VectorColor.danger
+              : VectorColor.text1,
+        ),
+        backgroundColor: primary
+            ? context.appearance.color(VectorColor.accent)
+            : selected
+            ? context.appearance.color(VectorColor.bg4)
+            : filled
+            ? context.appearance.color(VectorColor.bg3)
+            : Colors.transparent,
+        textStyle: const TextStyle(
+          fontFamily: 'Segoe UI',
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
+        minimumSize: const Size(32, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
-      backgroundColor: primary
-          ? _color(VectorColor.accent)
-          : selected
-          ? _color(VectorColor.bg4)
-          : filled
-          ? _color(VectorColor.bg3)
-          : Colors.transparent,
-      textStyle: const TextStyle(
-        fontFamily: 'Segoe UI',
-        fontSize: 12.5,
-        fontWeight: FontWeight.w600,
-      ),
-      minimumSize: const Size(32, 30),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.standard,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-    ),
-    onPressed: action,
-    child: icon == null
-        ? text
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              VectorIcon(
-                icon,
-                size: 15,
-                color: _color(
-                  primary ? VectorColor.onAccent : VectorColor.text2,
+      onPressed: action,
+      child: icon == null
+          ? text
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                VectorIcon(
+                  icon,
+                  size: 15,
+                  color: context.appearance.color(
+                    primary ? VectorColor.onAccent : VectorColor.text2,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              text,
-            ],
-          ),
-  );
-  return hint == null ? button : Tooltip(message: hint, child: button);
-}
-
-Widget _segments(
-  Map<String, String> labels,
-  String active,
-  ValueChanged<String> choose,
-) {
-  return Container(
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      color: _color(VectorColor.bg1),
-      borderRadius: BorderRadius.circular(6),
-      border: Border.all(color: _color(VectorColor.stroke2)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final entry in labels.entries)
-          Semantics(
-            selected: entry.key == active,
-            child: _button(
-              entry.value,
-              () => choose(entry.key),
-              selected: entry.key == active,
+                const SizedBox(width: 6),
+                text,
+              ],
             ),
-          ),
-      ],
-    ),
-  );
+    );
+    return hint == null ? button : Tooltip(message: hint, child: button);
+  }
+
+  Widget _segments(
+    Map<String, String> labels,
+    String active,
+    ValueChanged<String> choose,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: context.appearance.color(VectorColor.bg1),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: context.appearance.color(VectorColor.stroke2),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final entry in labels.entries)
+            Semantics(
+              selected: entry.key == active,
+              child: _button(
+                entry.value,
+                () => choose(entry.key),
+                selected: entry.key == active,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 String _kind(JsonObject node) => node['parent'] == null

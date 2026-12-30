@@ -31,7 +31,7 @@ class ProposalDialog extends StatefulWidget {
 class _ProposalDialogState extends State<ProposalDialog> {
   LocalProposals get queue => widget.queue;
   bool get ideas => queue is IdeaProposals;
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   late String marker;
   late bool settings;
   String sample = '#задача Проверить макет';
@@ -104,7 +104,10 @@ class _ProposalDialogState extends State<ProposalDialog> {
 
   Widget _button(String label, VoidCallback press, {bool danger = false}) =>
       TextButton(
-        style: vectorActionStyle(destructive: danger),
+        style: vectorActionStyle(
+          appearance: context.appearance,
+          destructive: danger,
+        ),
         onPressed: press,
         child: Text(label),
       );

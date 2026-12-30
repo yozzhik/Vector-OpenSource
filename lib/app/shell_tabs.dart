@@ -194,7 +194,9 @@ extension _ShellTabs on _MyHomePageState {
                           color:
                               hover.isNotEmpty ||
                                   _page == AppPage.tab && _route.id == t['id']
-                              ? VectorChrome.color(VectorColor.accentSoft)
+                              ? context.appearance.chrome(
+                                  VectorColor.accentSoft,
+                                )
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           child: InkWell(
@@ -211,7 +213,7 @@ extension _ShellTabs on _MyHomePageState {
                                       VectorIcon(
                                         tabIcons[t['type']] ?? Icons.tab,
                                         size: 16,
-                                        color: VectorChrome.color(
+                                        color: context.appearance.chrome(
                                           VectorColor.text3,
                                         ),
                                       ),
@@ -221,7 +223,7 @@ extension _ShellTabs on _MyHomePageState {
                                           child: Text(
                                             t['title'],
                                             style: TextStyle(
-                                              color: VectorChrome.color(
+                                              color: context.appearance.chrome(
                                                 VectorColor.text2,
                                               ),
                                               fontSize: 13.5,

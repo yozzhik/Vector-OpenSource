@@ -543,7 +543,7 @@ class _DayScheduleState extends State<DayScheduleDialog>
               ),
             ),
             TextButton.icon(
-              style: vectorActionStyle(),
+              style: vectorActionStyle(appearance: context.appearance),
               focusNode: editFocus,
               onPressed: calculate,
               icon: const Icon(Icons.arrow_back, size: 16),

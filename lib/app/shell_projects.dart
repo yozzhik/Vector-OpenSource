@@ -20,6 +20,7 @@ extension _ShellProjects on _MyHomePageState {
       if (mounted) {
         _refreshShell(() {
           restoreTabs();
+          widget.onAppearanceChanged?.call();
         });
       }
     } catch (error) {

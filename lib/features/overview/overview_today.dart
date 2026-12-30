@@ -35,7 +35,7 @@ extension _Today on OverviewPageState {
         ),
         if (width >= 495)
           TextButton.icon(
-            style: vectorActionStyle(),
+            style: vectorActionStyle(appearance: context.appearance),
             onPressed: writing ? null : _schedule,
             icon: const Icon(Icons.view_agenda_outlined, size: 16),
             label: const Text('План дня'),
@@ -172,18 +172,23 @@ extension _Today on OverviewPageState {
                         ),
                         if (task != null)
                           TextButton.icon(
-                            style: vectorActionStyle().copyWith(
-                              minimumSize: const WidgetStatePropertyAll(
-                                Size(0, 27),
-                              ),
-                              padding: const WidgetStatePropertyAll(
-                                EdgeInsets.symmetric(horizontal: 9),
-                              ),
-                              foregroundColor: WidgetStatePropertyAll(accent),
-                              backgroundColor: WidgetStatePropertyAll(
-                                _c(VectorColor.accentSoft),
-                              ),
-                            ),
+                            style:
+                                vectorActionStyle(
+                                  appearance: context.appearance,
+                                ).copyWith(
+                                  minimumSize: const WidgetStatePropertyAll(
+                                    Size(0, 27),
+                                  ),
+                                  padding: const WidgetStatePropertyAll(
+                                    EdgeInsets.symmetric(horizontal: 9),
+                                  ),
+                                  foregroundColor: WidgetStatePropertyAll(
+                                    accent,
+                                  ),
+                                  backgroundColor: WidgetStatePropertyAll(
+                                    _c(VectorColor.accentSoft),
+                                  ),
+                                ),
                             icon: const Icon(Icons.schedule_outlined, size: 15),
                             label: const Text('Подобрать время'),
                             onPressed: writing ? null : () => _plan(task),
@@ -306,7 +311,7 @@ class _ProjectDial extends StatelessWidget {
   final int done, total;
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _DialTicks(done / total),
+    painter: _DialTicks(done / total, context.appearance),
     child: SizedBox.square(
       dimension: 102,
       child: Center(
@@ -317,7 +322,13 @@ class _ProjectDial extends StatelessWidget {
               '${(100 * done / total).round()}%',
               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
             ),
-            Text('проект', style: _muted),
+            Text(
+              'проект',
+              style: TextStyle(
+                fontSize: 12,
+                color: context.appearance.color(VectorColor.text3),
+              ),
+            ),
           ],
         ),
       ),
@@ -326,7 +337,9 @@ class _ProjectDial extends StatelessWidget {
 }
 
 class _DialTicks extends CustomPainter {
-  const _DialTicks(this.value);
+  const _DialTicks(this.value, this.appearance);
+  final VectorAppearance appearance;
+  Color _c(VectorColor role) => appearance.color(role);
   final double value;
   @override
   void paint(Canvas canvas, Size size) {
@@ -349,5 +362,6 @@ class _DialTicks extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DialTicks oldDelegate) => value != oldDelegate.value;
+  bool shouldRepaint(_DialTicks oldDelegate) =>
+      value != oldDelegate.value || appearance != oldDelegate.appearance;
 }

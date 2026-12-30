@@ -144,7 +144,7 @@ extension _ShellContent on _MyHomePageState {
             Text(
               warning,
               style: TextStyle(
-                color: VectorTheme.dark.color(VectorColor.accent),
+                color: context.appearance.color(VectorColor.accent),
               ),
             ),
           if (text != null)
@@ -153,7 +153,7 @@ extension _ShellContent on _MyHomePageState {
                 border: Border(
                   left: BorderSide(
                     width: 2,
-                    color: VectorTheme.dark.color(VectorColor.accent),
+                    color: context.appearance.color(VectorColor.accent),
                   ),
                 ),
               ),

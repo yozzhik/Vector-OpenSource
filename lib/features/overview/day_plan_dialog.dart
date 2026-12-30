@@ -15,10 +15,10 @@ import 'overview_tasks.dart';
 
 part 'day_schedule_dialog.dart';
 
-final _c = VectorTheme.dark.color;
-final _quiet = TextStyle(fontSize: 12.5, color: _c(VectorColor.text2));
-
 mixin _WindowControls<T extends StatefulWidget> on State<T> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _quiet =>
+      TextStyle(fontSize: 12.5, color: _c(VectorColor.text2));
   final begin = TextEditingController(), end = TextEditingController();
   final avoid = <String>{};
   DateTime date = DateTime.now();
@@ -72,7 +72,7 @@ mixin _WindowControls<T extends StatefulWidget> on State<T> {
       );
 
   Widget _preset(String label, bool active, VoidCallback action) => TextButton(
-    style: vectorActionStyle().copyWith(
+    style: vectorActionStyle(appearance: context.appearance).copyWith(
       minimumSize: const WidgetStatePropertyAll(Size(40, 34)),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: 10),
@@ -115,7 +115,7 @@ mixin _WindowControls<T extends StatefulWidget> on State<T> {
       children: [
         step(-1),
         TextButton.icon(
-          style: vectorActionStyle(),
+          style: vectorActionStyle(appearance: context.appearance),
           onPressed: day,
           icon: const Icon(Icons.calendar_today_outlined, size: 16),
           label: Text(dayLabel),

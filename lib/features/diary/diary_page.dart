@@ -511,7 +511,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     final draft = widget.draft;
     final date = DateTime.parse('${draft.day}T00:00:00Z');
     final current = today == draft.day;
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     if (!draft.available) {
       return const Center(
         child: Text('Запись недоступна. Проверьте данные пространства.'),
@@ -538,7 +538,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           icon: const VectorIcon(Icons.view_sidebar_outlined, size: 18),
         );
         final all = TextButton.icon(
-          style: vectorActionStyle(),
+          style: vectorActionStyle(appearance: context.appearance),
           onPressed: () => _view(root: true),
           icon: VectorIcon(
             Icons.menu_book_outlined,
@@ -692,7 +692,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                           compact &&
                                           box.maxWidth < 780)
                                         TextButton(
-                                          style: vectorActionStyle(),
+                                          style: vectorActionStyle(
+                                            appearance: context.appearance,
+                                          ),
                                           onPressed: widget.onToday,
                                           child: const Text('Сегодня'),
                                         )
@@ -713,7 +715,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                       ),
                                       TextButton.icon(
                                         key: const ValueKey('diary-history'),
-                                        style: vectorActionStyle(),
+                                        style: vectorActionStyle(
+                                          appearance: context.appearance,
+                                        ),
                                         onPressed: _history,
                                         icon: VectorIcon(
                                           Icons.history,

@@ -187,7 +187,7 @@ class _ProjectNotesState extends State<ProjectNotes>
   List<JsonObject> get files =>
       (widget.project['attachments'] as List? ?? const []).cast<JsonObject>();
   List get closed => (widget.project['labClosed'] ??= <dynamic>[]) as List;
-  Color Function(VectorColor) get _color => VectorTheme.dark.color;
+  Color Function(VectorColor) get _color => context.appearance.color;
 
   void _refresh([VoidCallback? change]) {
     if (!mounted) return;

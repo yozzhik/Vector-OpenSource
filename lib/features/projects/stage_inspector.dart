@@ -148,7 +148,7 @@ class _DependencyDialog extends StatefulWidget {
 
 class _DependencyDialogState extends State<_DependencyDialog> {
   StageDependencies get graph => widget.graph;
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   final _query = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();

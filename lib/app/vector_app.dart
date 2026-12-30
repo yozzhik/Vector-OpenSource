@@ -15,7 +15,7 @@ Future<WorkspaceStore> openVectorWorkspace(Directory directory) async {
   return store;
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({
     super.key,
     required this.store,
@@ -24,130 +24,165 @@ class MyApp extends StatelessWidget {
   final WorkspaceStore store;
   final bool enableAutomaticUpdates;
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late VectorAppearance _look = VectorAppearance.decode(
+    widget.store.appearanceData,
+  );
+
+  void _refreshAppearance() {
+    final next = VectorAppearance.decode(widget.store.appearanceData);
+    if (_look != next) setState(() => _look = next);
+  }
+
+  @override
+  void didUpdateWidget(MyApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _look = VectorAppearance.decode(widget.store.appearanceData);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final look = MediaQuery.highContrastOf(context)
+        ? _look.copyWith(contrast: true)
+        : _look;
+    final color = look.color;
+    final base = look.light ? ThemeData.light() : ThemeData.dark();
     final popupShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
       side: BorderSide(color: color(VectorColor.stroke3)),
     );
-    return MaterialApp(
-      title: 'Vector',
-      locale: const Locale('ru'),
-      supportedLocales: const [Locale('ru')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        textTheme: ThemeData.dark().textTheme.apply(
-          fontFamily: 'Segoe UI',
-          bodyColor: color(VectorColor.text1),
-          displayColor: color(VectorColor.text1),
-        ),
-        colorScheme: ColorScheme.dark(
-          primary: color(VectorColor.accent),
-          onPrimary: color(VectorColor.onAccent),
-          secondary: color(VectorColor.accent),
-          onSecondary: color(VectorColor.onAccent),
-          secondaryContainer: color(VectorColor.accentSoft),
-          onSecondaryContainer: color(VectorColor.accent),
-          surface: color(VectorColor.bg2),
-          surfaceContainer: color(VectorColor.bg2),
-          surfaceContainerHigh: color(VectorColor.bg3),
-          surfaceContainerLow: color(VectorColor.bg1),
-          surfaceContainerHighest: color(VectorColor.bg4),
-          onSurfaceVariant: color(VectorColor.text2),
-          outline: color(VectorColor.stroke4),
-          outlineVariant: color(VectorColor.stroke3),
-          error: color(VectorColor.danger),
-          onSurface: color(VectorColor.text1),
-        ),
-        canvasColor: color(VectorColor.bg2),
-        focusColor: color(VectorColor.accentSoft),
-        hoverColor: color(VectorColor.hover),
-        textSelectionTheme: TextSelectionThemeData(
-          cursorColor: color(VectorColor.accent),
-          selectionColor: color(VectorColor.accentLine),
-          selectionHandleColor: color(VectorColor.accent),
-        ),
-        progressIndicatorTheme: ProgressIndicatorThemeData(
-          color: color(VectorColor.accent),
-          linearTrackColor: color(VectorColor.stroke2),
-          stopIndicatorRadius: 0,
-        ),
-        snackBarTheme: SnackBarThemeData(
-          backgroundColor: color(VectorColor.bg3),
-          contentTextStyle: TextStyle(
-            color: color(VectorColor.text1),
+    return AppearanceScope(
+      value: look,
+      child: MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        title: 'Vector',
+        locale: const Locale('ru'),
+        supportedLocales: const [Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        debugShowCheckedModeBanner: false,
+        theme: base.copyWith(
+          textTheme: base.textTheme.apply(
             fontFamily: 'Segoe UI',
-            fontSize: 13.5,
+            bodyColor: color(VectorColor.text1),
+            displayColor: color(VectorColor.text1),
           ),
-          actionTextColor: color(VectorColor.accent),
-          behavior: SnackBarBehavior.floating,
-          shape: popupShape,
-          width: 460,
-          showCloseIcon: true,
-          closeIconColor: color(VectorColor.text2),
-          elevation: 0,
-        ),
-        popupMenuTheme: PopupMenuThemeData(
-          shape: popupShape,
-          color: color(VectorColor.bg2),
-          surfaceTintColor: Colors.transparent,
-          textStyle: TextStyle(
-            color: color(VectorColor.text1),
-            fontFamily: 'Segoe UI',
-            fontSize: 13.5,
+          colorScheme: base.colorScheme.copyWith(
+            primary: color(VectorColor.accent),
+            onPrimary: color(VectorColor.onAccent),
+            secondary: color(VectorColor.accent),
+            onSecondary: color(VectorColor.onAccent),
+            secondaryContainer: color(VectorColor.accentSoft),
+            onSecondaryContainer: color(VectorColor.accent),
+            surface: color(VectorColor.bg2),
+            surfaceContainer: color(VectorColor.bg2),
+            surfaceContainerHigh: color(VectorColor.bg3),
+            surfaceContainerLow: color(VectorColor.bg1),
+            surfaceContainerHighest: color(VectorColor.bg4),
+            onSurfaceVariant: color(VectorColor.text2),
+            outline: color(VectorColor.stroke4),
+            outlineVariant: color(VectorColor.stroke3),
+            error: color(VectorColor.danger),
+            onSurface: color(VectorColor.text1),
           ),
-        ),
-        datePickerTheme: DatePickerThemeData(
-          shape: popupShape,
-          backgroundColor: color(VectorColor.bg2),
-          surfaceTintColor: Colors.transparent,
-          headerBackgroundColor: color(VectorColor.bg1),
-          headerForegroundColor: color(VectorColor.text1),
-          dividerColor: color(VectorColor.stroke2),
-          headerHeadlineStyle: const TextStyle(
-            fontFamily: 'Segoe UI',
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
+          canvasColor: color(VectorColor.bg2),
+          focusColor: color(VectorColor.accentSoft),
+          hoverColor: color(VectorColor.hover),
+          textSelectionTheme: TextSelectionThemeData(
+            cursorColor: color(VectorColor.accent),
+            selectionColor: color(VectorColor.accentLine),
+            selectionHandleColor: color(VectorColor.accent),
           ),
-          cancelButtonStyle: vectorActionStyle(),
-          confirmButtonStyle: vectorActionStyle(primary: true),
-        ),
-        checkboxTheme: CheckboxThemeData(
-          shape: const CircleBorder(),
-          side: BorderSide(color: color(VectorColor.stroke4), width: 1),
-        ),
-        dividerTheme: DividerThemeData(
-          color: color(VectorColor.stroke2),
-          thickness: 1,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          hintStyle: TextStyle(color: color(VectorColor.text4), fontSize: 13.5),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: color(VectorColor.text1),
+          progressIndicatorTheme: ProgressIndicatorThemeData(
+            color: color(VectorColor.accent),
+            linearTrackColor: color(VectorColor.stroke2),
+            stopIndicatorRadius: 0,
+          ),
+          snackBarTheme: SnackBarThemeData(
             backgroundColor: color(VectorColor.bg3),
-            side: BorderSide(color: color(VectorColor.stroke3)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            textStyle: const TextStyle(
+            contentTextStyle: TextStyle(
+              color: color(VectorColor.text1),
               fontFamily: 'Segoe UI',
-              fontSize: 12.5,
+              fontSize: 13.5,
+            ),
+            actionTextColor: color(VectorColor.accent),
+            behavior: SnackBarBehavior.floating,
+            shape: popupShape,
+            width: 460,
+            showCloseIcon: true,
+            closeIconColor: color(VectorColor.text2),
+            elevation: 0,
+          ),
+          popupMenuTheme: PopupMenuThemeData(
+            shape: popupShape,
+            color: color(VectorColor.bg2),
+            surfaceTintColor: Colors.transparent,
+            textStyle: TextStyle(
+              color: color(VectorColor.text1),
+              fontFamily: 'Segoe UI',
+              fontSize: 13.5,
+            ),
+          ),
+          datePickerTheme: DatePickerThemeData(
+            shape: popupShape,
+            backgroundColor: color(VectorColor.bg2),
+            surfaceTintColor: Colors.transparent,
+            headerBackgroundColor: color(VectorColor.bg1),
+            headerForegroundColor: color(VectorColor.text1),
+            dividerColor: color(VectorColor.stroke2),
+            headerHeadlineStyle: const TextStyle(
+              fontFamily: 'Segoe UI',
+              fontSize: 20,
               fontWeight: FontWeight.w600,
             ),
-            minimumSize: const Size(0, 27),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            cancelButtonStyle: vectorActionStyle(appearance: look),
+            confirmButtonStyle: vectorActionStyle(
+              appearance: look,
+              primary: true,
+            ),
           ),
+          checkboxTheme: CheckboxThemeData(
+            shape: const CircleBorder(),
+            side: BorderSide(color: color(VectorColor.stroke4), width: 1),
+          ),
+          dividerTheme: DividerThemeData(
+            color: color(VectorColor.stroke2),
+            thickness: 1,
+          ),
+          inputDecorationTheme: InputDecorationTheme(
+            hintStyle: TextStyle(
+              color: color(VectorColor.text4),
+              fontSize: 13.5,
+            ),
+          ),
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: color(VectorColor.text1),
+              backgroundColor: color(VectorColor.bg3),
+              side: BorderSide(color: color(VectorColor.stroke3)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              textStyle: const TextStyle(
+                fontFamily: 'Segoe UI',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+              minimumSize: const Size(0, 27),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          scaffoldBackgroundColor: color(VectorColor.bg0),
+          visualDensity: VisualDensity.compact,
         ),
-        scaffoldBackgroundColor: color(VectorColor.bg0),
-        visualDensity: VisualDensity.compact,
-      ),
-      home: MyHomePage(
-        store: store,
-        enableAutomaticUpdates: enableAutomaticUpdates,
+        home: MyHomePage(
+          store: widget.store,
+          onAppearanceChanged: _refreshAppearance,
+          enableAutomaticUpdates: widget.enableAutomaticUpdates,
+        ),
       ),
     );
   }

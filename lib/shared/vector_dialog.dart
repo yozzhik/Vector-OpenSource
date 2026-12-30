@@ -4,14 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'vector_icon.dart';
 import 'vector_palette.dart';
 
-final _c = VectorTheme.dark.color;
-
 Future<T?> showVectorDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) => showDialog<T>(
   context: context,
-  barrierColor: _c(VectorColor.bg0).withValues(alpha: .62),
+  barrierColor: context.appearance.light
+      ? const Color(0x69302a1e)
+      : context.appearance.color(VectorColor.bg0).withValues(alpha: .62),
   animationStyle: MediaQuery.disableAnimationsOf(context)
       ? AnimationStyle.noAnimation
       : const AnimationStyle(
@@ -23,21 +23,23 @@ Future<T?> showVectorDialog<T>({
 );
 
 ButtonStyle vectorActionStyle({
+  VectorAppearance appearance = const VectorAppearance(),
   bool primary = false,
   bool destructive = false,
 }) {
-  final accent = _c(destructive ? VectorColor.danger : VectorColor.accent);
+  final c = appearance.color;
+  final accent = c(destructive ? VectorColor.danger : VectorColor.accent);
   return TextButton.styleFrom(
     backgroundColor: primary ? accent : Colors.transparent,
-    foregroundColor: _c(
+    foregroundColor: c(
       primary
           ? VectorColor.onAccent
           : destructive
           ? VectorColor.danger
           : VectorColor.text2,
     ),
-    disabledBackgroundColor: _c(VectorColor.bg4),
-    disabledForegroundColor: _c(VectorColor.text3),
+    disabledBackgroundColor: c(VectorColor.bg4),
+    disabledForegroundColor: c(VectorColor.text3),
     padding: const EdgeInsets.symmetric(horizontal: 14),
     minimumSize: const Size(64, 34),
     animationDuration: Duration.zero,
@@ -52,19 +54,16 @@ ButtonStyle vectorActionStyle({
   ).copyWith(
     side: WidgetStateProperty.resolveWith(
       (states) => states.contains(WidgetState.focused)
-          ? BorderSide(
-              color: primary ? _c(VectorColor.text1) : accent,
-              width: 2,
-            )
+          ? BorderSide(color: primary ? c(VectorColor.text1) : accent, width: 2)
           : BorderSide.none,
     ),
     overlayColor: WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.pressed)) return _c(VectorColor.active);
+      if (states.contains(WidgetState.pressed)) return c(VectorColor.active);
       if (states.contains(WidgetState.hovered) ||
           states.contains(WidgetState.focused)) {
         return primary && !destructive
-            ? _c(VectorColor.accentHover)
-            : _c(VectorColor.active);
+            ? c(VectorColor.accentHover)
+            : c(VectorColor.active);
       }
       return null;
     }),
@@ -96,15 +95,16 @@ class VectorDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.appearance.color;
     final theme = Theme.of(context);
     void cancel() => Navigator.of(context).pop();
     OutlineInputBorder border(VectorColor color) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(5),
-      borderSide: BorderSide(color: _c(color)),
+      borderSide: BorderSide(color: c(color)),
     );
     final body = TextStyle(
       fontFamily: 'Segoe UI',
-      color: _c(VectorColor.text1),
+      color: c(VectorColor.text1),
       fontSize: 13.5,
       height: 1.35,
     );
@@ -117,14 +117,14 @@ class VectorDialog extends StatelessWidget {
         ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith(
-            (states) => _c(
+            (states) => c(
               states.contains(WidgetState.selected)
                   ? VectorColor.onAccent
                   : VectorColor.text2,
             ),
           ),
           trackColor: WidgetStateProperty.resolveWith(
-            (states) => _c(
+            (states) => c(
               states.contains(WidgetState.selected)
                   ? VectorColor.accent
                   : VectorColor.bg4,
@@ -132,19 +132,19 @@ class VectorDialog extends StatelessWidget {
           ),
         ),
         chipTheme: theme.chipTheme.copyWith(
-          backgroundColor: _c(VectorColor.bg3),
-          selectedColor: _c(VectorColor.accentSoft),
-          checkmarkColor: _c(VectorColor.accent),
+          backgroundColor: c(VectorColor.bg3),
+          selectedColor: c(VectorColor.accentSoft),
+          checkmarkColor: c(VectorColor.accent),
         ),
         inputDecorationTheme: InputDecorationTheme(
           isDense: true,
           filled: true,
-          fillColor: _c(VectorColor.bg0),
-          hoverColor: _c(VectorColor.hover),
-          hintStyle: body.copyWith(color: _c(VectorColor.text3)),
-          labelStyle: body.copyWith(color: _c(VectorColor.text2)),
+          fillColor: c(VectorColor.bg0),
+          hoverColor: c(VectorColor.hover),
+          hintStyle: body.copyWith(color: c(VectorColor.text3)),
+          labelStyle: body.copyWith(color: c(VectorColor.text2)),
           floatingLabelStyle: TextStyle(
-            color: _c(VectorColor.text2),
+            color: c(VectorColor.text2),
             fontSize: 15,
           ),
           contentPadding: const EdgeInsets.symmetric(
@@ -158,11 +158,11 @@ class VectorDialog extends StatelessWidget {
         ),
       ),
       child: AlertDialog(
-        backgroundColor: _c(VectorColor.bg2),
+        backgroundColor: c(VectorColor.bg2),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: _c(VectorColor.stroke3)),
+          side: BorderSide(color: c(VectorColor.stroke3)),
           borderRadius: BorderRadius.circular(10),
         ),
         insetPadding: const EdgeInsets.all(16),
@@ -171,7 +171,7 @@ class VectorDialog extends StatelessWidget {
           fontFamily: 'Segoe UI',
           fontSize: 18,
           fontWeight: FontWeight.w600,
-          color: _c(VectorColor.text1),
+          color: c(VectorColor.text1),
         ),
         title: Row(
           children: [
@@ -180,8 +180,8 @@ class VectorDialog extends StatelessWidget {
               tooltip: 'Закрыть',
               onPressed: cancel,
               style: IconButton.styleFrom(
-                foregroundColor: _c(VectorColor.text2),
-                focusColor: _c(VectorColor.accentSoft),
+                foregroundColor: c(VectorColor.text2),
+                focusColor: c(VectorColor.accentSoft),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(5),
                 ),
@@ -202,18 +202,25 @@ class VectorDialog extends StatelessWidget {
           if (onDelete != null)
             TextButton(
               onPressed: onDelete,
-              style: vectorActionStyle(destructive: true),
+              style: vectorActionStyle(
+                appearance: context.appearance,
+                destructive: true,
+              ),
               child: const Text('Удалить'),
             ),
           TextButton(
             autofocus: destructive,
             onPressed: cancel,
-            style: vectorActionStyle(),
+            style: vectorActionStyle(appearance: context.appearance),
             child: Text(cancelLabel),
           ),
           TextButton(
             onPressed: onConfirm,
-            style: vectorActionStyle(primary: true, destructive: destructive),
+            style: vectorActionStyle(
+              appearance: context.appearance,
+              primary: true,
+              destructive: destructive,
+            ),
             child: Text(confirmLabel),
           ),
         ],

@@ -183,7 +183,18 @@ extension _LabNavigation on _ProjectNotesState {
               if (section == 0 && note != null) _locationBar(note),
               Expanded(
                 child: section == 0
-                    ? doc
+                    ? Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(
+                          key: const ValueKey('note-text-column'),
+                          height: double.infinity,
+                          // A split view needs the entire available width for its two panes.
+                          width: editing && split
+                              ? double.infinity
+                              : context.appearance.editorWidth,
+                          child: doc,
+                        ),
+                      )
                     : Padding(
                         padding: EdgeInsets.fromLTRB(inset, 12, inset, 0),
                         child: doc,

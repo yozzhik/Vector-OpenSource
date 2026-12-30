@@ -24,7 +24,7 @@ class _DayNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     final notes = DiaryDraft._children(draft._note);
     final open = [
       ...?notes?.where(DiaryDraft._visible),
@@ -57,7 +57,7 @@ class _DayNotes extends StatelessWidget {
               ),
               child: TextButton(
                 key: ValueKey('diary-tab-${n?['id'] ?? 'main'}'),
-                style: vectorActionStyle(),
+                style: vectorActionStyle(appearance: context.appearance),
                 onPressed: () => choose(n),
                 child: Text(
                   name,
@@ -156,11 +156,11 @@ class _AddNote extends StatelessWidget {
   final FocusNode focus;
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     return Tooltip(
       message: 'Добавить заметку · Ctrl+Shift+N',
       child: TextButton.icon(
-        style: vectorActionStyle(),
+        style: vectorActionStyle(appearance: context.appearance),
         onPressed: () {
           draft.addNote();
           focus.requestFocus();

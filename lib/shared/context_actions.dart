@@ -106,7 +106,7 @@ Future<String?> actionMenu(
   Map<String, IconData> icons = const {},
   String? deletionHint,
 }) {
-  final c = VectorTheme.dark.color;
+  final c = context.appearance.color;
   final screen = MediaQuery.sizeOf(context);
   return showMenu<String>(
     context: context,

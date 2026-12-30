@@ -234,7 +234,7 @@ class TaskTitleTrack extends StatelessWidget {
                         child: Container(
                           width: state.hover == id ? 2 : 1,
                           height: state.lit ? 32 : 16,
-                          color: VectorTheme.dark.color(
+                          color: context.appearance.color(
                             state.lit
                                 ? VectorColor.accent
                                 : VectorColor.stroke3,
@@ -277,7 +277,7 @@ class _TaskColumnSettingsState extends State<TaskColumnSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     final value = preview ?? taskTitleRatio(widget.store);
     final flex = (value * 1000).round();
     return Column(

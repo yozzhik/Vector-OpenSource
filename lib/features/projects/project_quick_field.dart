@@ -102,7 +102,7 @@ class _ProjectQuickFieldState extends State<ProjectQuickField> {
   final overlay = OverlayPortalController();
   final scroll = ScrollController();
   late final focus = FocusNode(onKeyEvent: _key)..addListener(_refresh);
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   QuickToken? active;
   int index = -1;
   TextEditingController get input => widget.controller;

@@ -120,7 +120,7 @@ class NotePreview extends StatelessWidget {
           children: [
             Expanded(child: content),
             TextButton(
-              style: vectorActionStyle().copyWith(
+              style: vectorActionStyle(appearance: context.appearance).copyWith(
                 minimumSize: const WidgetStatePropertyAll(Size(64, 26)),
               ),
               onPressed: () => onChecklist!(blocks[i].line),
@@ -236,7 +236,7 @@ class LabBlockView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     if (block.kind == BlockKind.rule) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 18),
@@ -505,13 +505,13 @@ class LabBlockView extends StatelessWidget {
             ),
             child: Text(
               span.text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Cascadia Mono',
-                fontFamilyFallback: ['Consolas', 'monospace'],
+                fontFamilyFallback: const ['Consolas', 'monospace'],
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
                 height: 1.4,
-                color: Color(0xfff3cba6),
+                color: color(VectorColor.accent),
               ),
             ),
           ),

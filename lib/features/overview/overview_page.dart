@@ -29,14 +29,12 @@ part 'idea_task_dialog.dart';
 part 'idea_task_rows.dart';
 part 'overview_today.dart';
 
-final _c = VectorTheme.dark.color;
 final _button = IconButton.styleFrom(
   minimumSize: const Size(30, 30),
   padding: EdgeInsets.zero,
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   visualDensity: VisualDensity.standard,
 );
-final _muted = TextStyle(color: _c(VectorColor.text3), fontSize: 12);
 
 /// Memory only, scoped to a live tab. A pending save can finish after the
 /// user has left the overview or has already returned to a new editor.
@@ -105,6 +103,8 @@ class OverviewPage extends StatefulWidget {
 }
 
 class OverviewPageState extends State<OverviewPage> {
+  Color _c(VectorColor role) => context.appearance.color(role);
+  TextStyle get _muted => TextStyle(fontSize: 12, color: _c(VectorColor.text3));
   late final TextEditingController input;
   final focus = FocusNode();
   late OverviewData data;

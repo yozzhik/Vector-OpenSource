@@ -53,8 +53,9 @@ extension _FileHistory on _LabFilesState {
       check();
       final name = review.name as String;
       final versions = await _inspect(file);
+      if (!mounted) return;
       final original = versions.current;
-      final c = VectorTheme.dark.color;
+      final c = context.appearance.color;
       Widget info(String label, FileVersion v, {bool active = false}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -103,7 +104,9 @@ extension _FileHistory on _LabFilesState {
                       children: [
                         Expanded(child: info(_stamp(v.at), v)),
                         TextButton(
-                          style: vectorActionStyle(),
+                          style: vectorActionStyle(
+                            appearance: context.appearance,
+                          ),
                           onPressed: () => Navigator.pop(ctx, i),
                           child: const Text('Посмотреть'),
                         ),

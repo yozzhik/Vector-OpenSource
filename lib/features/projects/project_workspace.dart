@@ -96,7 +96,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
   List<JsonObject> get people =>
       (widget.store.document.data['members'] as List).cast<JsonObject>();
   bool get staged => p['stagesOn'] == true;
-  final color = VectorTheme.dark.color;
+  Color color(VectorColor role) => context.appearance.color(role);
   Color tint(dynamic hex) => Color(
     int.tryParse('ff${hex?.toString().replaceFirst('#', '')}', radix: 16) ??
         0xfff2a66c,

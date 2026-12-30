@@ -15,7 +15,7 @@ Future<SearchEntry?> showSearchPalette(
   bool newTab = false,
   VoidCallback? onSeparate,
 }) async {
-  final color = VectorTheme.dark.color;
+  final color = context.appearance.color;
   var entries = read();
   var query = '', pending = '';
   Timer? timer;
@@ -290,7 +290,7 @@ class _ResultRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = VectorTheme.dark.color;
+    final color = context.appearance.color;
     final icon = switch (entry.kind) {
       SearchKind.openTab => entry.openRoute!.page.icon,
       SearchKind.project => Icons.layers_outlined,

@@ -64,13 +64,14 @@ extension _IdeaControls on OverviewPageState {
               message: 'Предложения из мыслей и чатов · $count',
               child: TextButton.icon(
                 key: const ValueKey('idea-proposals'),
-                style: vectorActionStyle().copyWith(
-                  foregroundColor: WidgetStatePropertyAll(tint),
-                  minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-                  padding: const WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                ),
+                style: vectorActionStyle(appearance: context.appearance)
+                    .copyWith(
+                      foregroundColor: WidgetStatePropertyAll(tint),
+                      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+                      padding: const WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                    ),
                 icon: VectorIcon(Icons.inbox_outlined, size: 18, color: tint),
                 label: Text(
                   box.maxWidth >= 550 ? 'Предложения · $count' : '$count',
@@ -406,17 +407,20 @@ extension _IdeaControls on OverviewPageState {
                 message: label,
                 child: TextButton.icon(
                   key: ValueKey('idea-task-$i'),
-                  style: vectorActionStyle().copyWith(
-                    minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
-                    padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 6),
-                    ),
-                    foregroundColor: WidgetStatePropertyAll(
-                      _c(
-                        linked || list ? VectorColor.text2 : VectorColor.accent,
+                  style: vectorActionStyle(appearance: context.appearance)
+                      .copyWith(
+                        minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
+                        padding: const WidgetStatePropertyAll(
+                          EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        foregroundColor: WidgetStatePropertyAll(
+                          _c(
+                            linked || list
+                                ? VectorColor.text2
+                                : VectorColor.accent,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
                   onPressed: action,
                   icon: VectorIcon(
                     list

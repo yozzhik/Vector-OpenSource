@@ -129,11 +129,12 @@ class _ReviewPanel extends StatefulWidget {
 }
 
 class _ReviewPanelState extends State<_ReviewPanel> {
+  Color _color(VectorColor role) => context.appearance.color(role);
   bool? _draft;
   bool _saving = false;
   ReviewState get _state => reviewState(widget.node, widget.review.basis);
-  final _accent = _color(VectorColor.accent),
-      _secondary = _color(VectorColor.text2);
+  Color get _accent => _color(VectorColor.accent);
+  Color get _secondary => _color(VectorColor.text2);
   void _back() {
     if (_saving) return;
     if (_draft != null) {

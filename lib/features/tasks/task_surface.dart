@@ -209,7 +209,7 @@ class TaskDeleteButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final surface = context.findAncestorWidgetOfExactType<TaskSurface>();
     if (surface == null) return const SizedBox.shrink();
-    final c = VectorTheme.dark.color;
+    final c = context.appearance.color;
     return RevealedAction(
       child: IconButton(
         key: ValueKey('remove-task-${surface.task['id']}'),

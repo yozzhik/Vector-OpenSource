@@ -49,7 +49,14 @@ $fixture=@{
   settings=@{hideDone=$true;showDesc=$false;hiddenSections=@();upgradeMarker='preserve'}
 }
 $fixture|ConvertTo-Json -Depth 10 -Compress|Set-Content -LiteralPath $workspace -Encoding utf8NoBOM -NoNewline
+# Use preferences already understood by the previous public installer.
+$tabs=Join-Path $profile 'data\local-tabs.json'
+@{'upgrade-ws'=@{taskAppearance=@{detailed=$true;lines=$false};taskColumnRatio=0.61}} |
+  ConvertTo-Json -Depth 6 -Compress | Set-Content -LiteralPath $tabs -Encoding utf8NoBOM -NoNewline
 function Assert-Data {
+  $view=(Get-Content -LiteralPath $tabs -Raw | ConvertFrom-Json).'upgrade-ws'
+  if ($view.taskAppearance.detailed -ne $true -or $view.taskAppearance.lines -ne $false -or
+      $view.taskColumnRatio -ne 0.61) { throw 'Existing local display preferences changed' }
   $d=Get-Content -LiteralPath $workspace -Raw | ConvertFrom-Json
   if ($d.activeWs -cne 'upgrade-ws' -or $d.tasks.Count -ne 1 -or $d.tasks[0].id -cne 'upgrade-task' -or
       $d.events.Count -ne 1 -or $d.events[0].id -cne 'upgrade-event' -or $d.events[0].note -cne 'synthetic event note' -or
@@ -99,7 +106,7 @@ try {
   $restarted=@(Get-Process -Name vector -ErrorAction SilentlyContinue|Where-Object Path -EQ $app)
   if ($restarted.Count -ne 1 -or $restarted[0].Id -eq $parent.Id) { throw 'Restarted actual app not found' }
   Assert-Data
-  Write-Host "PASS released build $($m.build) -> candidate $Build, authentic prior installer + helper + actual new installer/restart, synthetic tasks/events/diary/settings and legacy sentinel preserved."
+  Write-Host "PASS released build $($m.build) -> candidate $Build, authentic prior installer + helper + actual new installer/restart, synthetic tasks/events/diary/settings, local display preferences and legacy sentinel preserved."
 } finally {
   if ($native -and !$native.HasExited) { Stop-Process -Id $native.Id -ErrorAction SilentlyContinue }
   if ($parent -and !$parent.HasExited) { Stop-Process -Id $parent.Id -ErrorAction SilentlyContinue }

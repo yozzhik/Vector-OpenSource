@@ -21,7 +21,7 @@ class _DiaryHistoryState extends State<_DiaryHistory> {
       .indexWhere((r) => r['date'] == widget.draft.day)
       .clamp(0, rows.length);
   final scroll = ScrollController();
-  final c = VectorTheme.dark.color;
+  Color c(VectorColor role) => context.appearance.color(role);
   @override
   void initState() {
     super.initState();
