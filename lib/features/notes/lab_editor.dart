@@ -6,6 +6,11 @@ extension _LabEditor on _ProjectNotesState {
     bool focusTitle = false,
     bool focusBody = false,
   }) {
+    if (!_canEditNote(note)) {
+      _notify('Заметка недоступна для редактирования.');
+      return;
+    }
+    _matches = null;
     final anchor = focusBody ? _readerAnchor(note) : null;
     _refresh(() {
       _holdQuoteDraft = false;
@@ -44,17 +49,29 @@ extension _LabEditor on _ProjectNotesState {
     });
   }
 
-  Future<void> _createNote() async {
-    if (_creatingNote) return;
+  Future<void> _createNote({String? initialTitle}) async {
+    if (_creatingNote || !_canWriteProject) return;
     _refresh(() => _creatingNote = true);
     try {
-      await _createInFolder();
+      await _createInFolder(initialTitle);
     } finally {
       if (mounted) _refresh(() => _creatingNote = false);
     }
   }
 
-  Future<void> _createInFolder() async {
+  Future<void> _createInFolder(String? initialTitle) async {
+    final project = widget.project;
+    final document = widget.store?.document;
+    final space = document?.data['activeWs'];
+    final parent = _validFolder(folder);
+    bool available() =>
+        mounted &&
+        _visible &&
+        _canWriteProject &&
+        identical(project, widget.project) &&
+        identical(document, widget.store?.document) &&
+        space == document?.data['activeWs'] &&
+        _validFolder(folder) == parent;
     final request = ++_switchRequest;
     if (editing) {
       if (!await _flushDraft() ||
@@ -65,7 +82,13 @@ extension _LabEditor on _ProjectNotesState {
       }
       _cancelTimers();
     }
-    final parent = _validFolder(folder);
+    if (!available() ||
+        initialTitle != null &&
+            (!_canCreateTitle(initialTitle) ||
+                initialTitle != searchCtrl.text.trim() ||
+                NoteQuery(initialTitle).search(notes).isNotEmpty)) {
+      return;
+    }
     final siblings = _fallbackEntries(parent);
     final oldOrders = {
       for (final e in siblings)
@@ -78,7 +101,7 @@ extension _LabEditor on _ProjectNotesState {
     final now = DateTime.now().millisecondsSinceEpoch;
     final note = <String, dynamic>{
       'id': newEntityId('n'),
-      'title': 'Новая заметка',
+      'title': initialTitle ?? 'Новая заметка',
       'body': '',
       'updated': now,
       'created': now,
@@ -104,7 +127,12 @@ extension _LabEditor on _ProjectNotesState {
         }
       },
     );
-    if (!ok || !mounted || request != _switchRequest) return;
+    if (!ok ||
+        !available() ||
+        request != _switchRequest ||
+        !_canEditNote(note)) {
+      return;
+    }
     // The old editor stays interactive while the new file is being written.
     // Never replace a draft (or a later navigation) that arrived meanwhile.
     if (editing && !_draftMatches()) {
@@ -118,7 +146,11 @@ extension _LabEditor on _ProjectNotesState {
     searchCtrl.clear();
     section = 0;
     _drawer = false;
-    _beginEdit(note, focusTitle: true);
+    _beginEdit(
+      note,
+      focusTitle: initialTitle == null,
+      focusBody: initialTitle != null,
+    );
     widget.select(note['id'] as String);
     _scrollToNote(note);
   }
@@ -533,6 +565,10 @@ extension _LabEditor on _ProjectNotesState {
       }
       return true;
     }
+    if (!_canEditNote(note)) {
+      if (mounted) _refresh(() => status = 'Нет доступа для записи');
+      return false;
+    }
     late VoidCallback rollback;
     final ok = await widget.commit(() {
       rollback = _history.write(note, body, title: name);
@@ -554,6 +590,7 @@ extension _LabEditor on _ProjectNotesState {
     if (!await _flushDraft() || !mounted || !_draftMatches()) return;
     _cancelTimers();
     _refresh(() {
+      _matches = null;
       editing = false;
       editingNote = null;
       live = false;
@@ -576,7 +613,7 @@ extension _LabEditor on _ProjectNotesState {
 
   bool _persistDraftNow(JsonObject note) {
     if (!editing || !identical(editingNote, note)) return false;
-    if (!notes.contains(note)) return false;
+    if (!_canEditNote(note)) return false;
     final rawTitle = titleCtrl.text.trim();
     final name = rawTitle.isEmpty ? 'Без названия' : rawTitle;
     final body = bodyCtrl.text;
@@ -710,6 +747,7 @@ extension _LabEditor on _ProjectNotesState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _matches != null && !live ? _matchStrip() : const SizedBox.shrink(),
             Divider(height: 14, color: color(VectorColor.stroke2)),
             Expanded(child: live ? _livePane(title, color, links) : panes()),
             if (suggestions.isNotEmpty)

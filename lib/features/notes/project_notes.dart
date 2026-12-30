@@ -14,6 +14,8 @@ import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 import '../../data/vector_document.dart';
 import '../../domain/note_links.dart';
+import '../../domain/note_search.dart';
+import '../../domain/task_center.dart' show TaskActionTarget;
 import '../../domain/note_markdown.dart';
 import '../../domain/task_source.dart';
 import '../projects/projects.dart';
@@ -28,6 +30,8 @@ part 'lab_outline.dart';
 part 'lab_split_preview.dart';
 part 'lab_tree.dart';
 part 'lab_navigation.dart';
+part 'lab_search.dart';
+part 'lab_matches.dart';
 part 'lab_toolbar.dart';
 part 'lab_menu.dart';
 part 'lab_tasks.dart';
@@ -57,6 +61,8 @@ class ProjectNotes extends StatefulWidget {
     this.showNoteTask,
     this.openTask,
     this.reveal,
+    this.searchRequest,
+    this.openSearch,
     this.registerFlush,
     this.openEditors,
     this.projectHeader,
@@ -67,6 +73,8 @@ class ProjectNotes extends StatefulWidget {
   final ShowNoteTask? showNoteTask;
   final ValueChanged<JsonObject>? openTask;
   final RevealQuote? reveal;
+  final LabSearchRequest? searchRequest;
+  final ValueChanged<LabSearchRequest>? openSearch;
   final Widget? projectHeader;
   final JsonObject project;
   final List<JsonObject> projects;
@@ -109,6 +117,10 @@ class _ProjectNotesState extends State<ProjectNotes>
   final _hitScroll = ScrollController();
   final _hitIndex = ValueNotifier<int>(0);
   List<JsonObject> _hits = const [];
+  double _hitHeight = 72;
+  String? _emptyQuery;
+  NoteMatches? _matches;
+  bool _matchTitle = false;
   String _lastQuery = '';
   Duration get _motion => MediaQuery.disableAnimationsOf(context)
       ? Duration.zero
@@ -198,6 +210,7 @@ class _ProjectNotesState extends State<ProjectNotes>
   void initState() {
     super.initState();
     if (widget.reveal case final request?) _revealQuote(request);
+    if (widget.searchRequest case final request?) _receiveMatch(request);
     if (widget.current != null) _scrollToNote(widget.current!);
     folder = _validFolder(widget.current?['folderId']);
     WidgetsBinding.instance.addObserver(this);
@@ -215,10 +228,15 @@ class _ProjectNotesState extends State<ProjectNotes>
   @override
   void didUpdateWidget(ProjectNotes oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.searchRequest != oldWidget.searchRequest &&
+        widget.searchRequest != null) {
+      _receiveMatch(widget.searchRequest!);
+    }
     if (widget.reveal != oldWidget.reveal && widget.reveal != null) {
       _revealQuote(widget.reveal!);
     }
     if (widget.current?['id'] != oldWidget.current?['id']) {
+      _matches = null;
       _returnToTask = null;
       final target = widget.current;
       _switchRequest++;
@@ -430,7 +448,7 @@ class _ProjectNotesState extends State<ProjectNotes>
               'Создать заметку',
               primary: true,
               icon: Icons.add,
-              onPressed: _createNote,
+              onPressed: _canWriteProject ? _createNote : null,
               height: 28,
             ),
           ],
@@ -472,7 +490,9 @@ class _ProjectNotesState extends State<ProjectNotes>
             'Редактировать',
             pressed: true,
             icon: Icons.edit_outlined,
-            onPressed: () => _beginEdit(note, focusBody: true),
+            onPressed: _canEditNote(note)
+                ? () => _beginEdit(note, focusBody: true)
+                : null,
             height: 27,
           ),
         ),

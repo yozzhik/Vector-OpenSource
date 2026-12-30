@@ -101,7 +101,6 @@ extension _Outline on _ProjectNotesState {
   }
 
   void _locateHeading(NoteHeading heading) {
-    final note = editingNote;
     final source = bodyCtrl.text;
     if (heading.offset > source.length) return;
     bodyFocus.requestFocus();
@@ -109,6 +108,12 @@ extension _Outline on _ProjectNotesState {
         bodyCtrl.value.composing.isCollapsed) {
       bodyCtrl.selection = TextSelection.collapsed(offset: heading.offset);
     }
+    _scrollToOffset(heading.offset);
+  }
+
+  void _scrollToOffset(int offset) {
+    final note = editingNote;
+    final source = bodyCtrl.text;
     // Align after focus and layout, using the real wrapped source line.
     final selection = bodyCtrl.selection;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -128,9 +133,7 @@ extension _Outline on _ProjectNotesState {
       final position = _editScroll.position;
       final viewport = position.context.notificationContext?.findRenderObject();
       if (render == null || viewport is! RenderBox) return;
-      final caret = render.getLocalRectForCaret(
-        TextPosition(offset: heading.offset),
-      );
+      final caret = render.getLocalRectForCaret(TextPosition(offset: offset));
       final dy =
           render.localToGlobal(caret.topLeft).dy -
           viewport.localToGlobal(Offset.zero).dy;

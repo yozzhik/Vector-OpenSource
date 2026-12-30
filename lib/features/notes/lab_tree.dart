@@ -247,7 +247,9 @@ extension _LabTree on _ProjectNotesState {
                 child: Tooltip(
                   message: 'Новая заметка · Ctrl+N',
                   child: TextButton(
-                    onPressed: _creatingNote ? null : _createNote,
+                    onPressed: _creatingNote || !_canWriteProject
+                        ? null
+                        : _createNote,
                     style: TextButton.styleFrom(
                       foregroundColor: color(VectorColor.accent),
                       shape: RoundedRectangleBorder(
@@ -315,7 +317,11 @@ extension _LabTree on _ProjectNotesState {
             onAcceptWithDetails: (d) => _onRootAccept(d.data),
             builder: (_, _, _) => GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onSecondaryTapDown: (e) => _openLabMenu(e.globalPosition),
+              onSecondaryTapDown: (e) {
+                if (searchCtrl.text.trim().isEmpty) {
+                  _openLabMenu(e.globalPosition);
+                }
+              },
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -703,15 +709,17 @@ extension _LabTree on _ProjectNotesState {
     }
   }
 
-  Future<void> _openNote(String id) async {
+  Future<void> _openNote(String id, {LabSearchRequest? search}) async {
     final request = ++_switchRequest;
     if (id == widget.current?['id']) {
       _leaveTree();
+      if (search != null && search.navigate) _receiveMatch(search);
       return;
     }
     if (editing) {
       if (!await _flushDraft() || !mounted || request != _switchRequest) return;
       if (!_draftMatches()) return;
+      if (search != null && !_validHit(search)) return;
       _cancelTimers();
       _refresh(() {
         editing = false;
@@ -724,7 +732,16 @@ extension _LabTree on _ProjectNotesState {
       });
     }
     _leaveTree();
-    widget.select(id);
+    if (search != null && search.navigate) {
+      if (widget.openSearch != null) {
+        widget.openSearch!(search);
+        return;
+      }
+      widget.select(id);
+      _receiveMatch(search);
+    } else {
+      widget.select(id);
+    }
   }
 
   void _selectFolder(String id) {

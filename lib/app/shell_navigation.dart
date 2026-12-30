@@ -14,6 +14,7 @@ class _LivePage {
   final catalog = GlobalKey<ProjectsPageState>();
   final storage = PageStorageBucket();
   RevealQuote? reveal;
+  LabSearchRequest? searchRequest;
   ChatReveal? chatReveal;
   PlanningView? planView;
   JsonObject? task;
@@ -70,6 +71,7 @@ extension _ShellNavigation on _MyHomePageState {
       _pages.removeWhere((tab, _) => !_session.tabs.contains(tab));
       if (old == _session.active && previous != _route) {
         _live.reveal = null;
+        _live.searchRequest = null;
         _live.chatReveal = null;
       }
       if (old != _session.active || previous != _route) {

@@ -29,7 +29,9 @@ extension _LabToolbar on _ProjectNotesState {
                 size: 17,
                 color: color(VectorColor.accent),
               ),
-              onPressed: _creatingNote ? null : _createNote,
+              onPressed: _creatingNote || !_canWriteProject
+                  ? null
+                  : _createNote,
               size: 30,
             ),
             SizedBox(
@@ -268,6 +270,7 @@ extension _LabToolbar on _ProjectNotesState {
   Future<void> _revealNote(JsonObject note, List<JsonObject> path) async {
     final ids = path.map((f) => f['id']).toSet();
     if (closed.any(ids.contains)) {
+      if (!_canWriteProject) return;
       final before = closed.toList();
       final ok = await widget.commit(
         () => closed.removeWhere(ids.contains),

@@ -11,6 +11,25 @@ extension _LabNavigation on _ProjectNotesState {
       return false;
     }
     final kb = HardwareKeyboard.instance;
+    if (_matches != null &&
+        editing &&
+        !live &&
+        section == 0 &&
+        !searchFocus.hasFocus &&
+        !_drawer &&
+        !kb.isControlPressed &&
+        !kb.isMetaPressed &&
+        !kb.isAltPressed) {
+      if (event.logicalKey == LogicalKeyboardKey.f3) {
+        _advanceMatch(kb.isShiftPressed ? -1 : 1);
+        return true;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape &&
+          suggestions.isEmpty) {
+        _closeMatches();
+        return true;
+      }
+    }
     if (kb.isControlPressed &&
         kb.isShiftPressed &&
         !kb.isAltPressed &&
@@ -320,13 +339,30 @@ extension _LabNavigation on _ProjectNotesState {
       }
       return KeyEventResult.handled;
     }
-    if (_hits.isEmpty || searchCtrl.text.trim().isEmpty) {
+    if (searchCtrl.text.trim().isEmpty) return KeyEventResult.ignored;
+    final kb = HardwareKeyboard.instance;
+    if (_hits.isEmpty) {
+      if (kb.isControlPressed && key == LogicalKeyboardKey.enter) {
+        if (event is KeyDownEvent) _createFromSearch();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
+    }
+    final hit = _hits[_hitIndex.value.clamp(0, _hits.length - 1)];
+    if (key == LogicalKeyboardKey.contextMenu ||
+        key == LogicalKeyboardKey.f10 && kb.isShiftPressed) {
+      if (event is KeyDownEvent) {
+        final box = searchFocus.context?.findRenderObject();
+        if (box is RenderBox) {
+          _searchMenu(hit, box.localToGlobal(Offset(0, box.size.height)));
+        }
+      }
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       if (event is KeyDownEvent) {
-        _openNote(_hits[_hitIndex.value.clamp(0, _hits.length - 1)]['id']);
+        _chooseHit(hit, edit: kb.isControlPressed);
       }
       return KeyEventResult.handled;
     }
@@ -337,22 +373,27 @@ extension _LabNavigation on _ProjectNotesState {
     final next =
         (_hitIndex.value + (key == LogicalKeyboardKey.arrowDown ? 1 : -1))
             .clamp(0, _hits.length - 1);
+    _focusHit(next);
+    return KeyEventResult.handled;
+  }
+
+  void _focusHit(int next) {
     _hitIndex.value = next;
     if (_hitScroll.hasClients) {
       final pos = _hitScroll.position;
-      final y = 5 + next * 54.0;
+      final y = 5 + next * _hitHeight;
       final target = y < pos.pixels
           ? y
-          : math.max(pos.pixels, y + 54 - pos.viewportDimension);
+          : math.max(pos.pixels, y + _hitHeight - pos.viewportDimension);
       _hitScroll.jumpTo(target.clamp(0.0, pos.maxScrollExtent));
     }
-    return KeyEventResult.handled;
   }
 
   void _searchChanged() {
     if (_lastQuery == searchCtrl.text) return;
     _lastQuery = searchCtrl.text;
     _hits = const [];
+    _emptyQuery = null;
     if (_hitIndex.value != 0) _hitIndex.value = 0;
     if (_hitScroll.hasClients && _hitScroll.offset != 0) _hitScroll.jumpTo(0);
   }
@@ -421,109 +462,6 @@ extension _LabNavigation on _ProjectNotesState {
           hintStyle: TextStyle(fontSize: 13, color: color(VectorColor.text3)),
         ),
       ),
-    );
-  }
-
-  Widget _searchResults(String query) {
-    final q = labNorm(query.trim());
-    if (q.isEmpty) return _treeList();
-    final color = _color;
-    final hits = <JsonObject>[], textHits = <JsonObject>[];
-    for (final n in notes) {
-      if (labNorm(n['title']?.toString() ?? '').contains(q)) {
-        hits.add(n);
-      } else if (labNorm(n['body']?.toString() ?? '').contains(q)) {
-        textHits.add(n);
-      }
-    }
-    hits.addAll(textHits);
-    _hits = hits;
-    if (hits.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-        child: Text(
-          'Ничего не найдено',
-          style: TextStyle(fontSize: 13, color: color(VectorColor.text3)),
-        ),
-      );
-    }
-    return ValueListenableBuilder<int>(
-      valueListenable: _hitIndex,
-      builder: (_, active, _) => ListView.builder(
-        key: const ValueKey('lab-results'),
-        controller: _hitScroll,
-        padding: const EdgeInsets.fromLTRB(8, 5, 8, 16),
-        itemExtent: 54,
-        itemCount: hits.length,
-        itemBuilder: (_, i) {
-          final note = hits[i];
-          final selected = i == active.clamp(0, hits.length - 1);
-          final title = note['title']?.toString() ?? '';
-          final body = (note['body']?.toString() ?? '')
-              .replaceAllMapped(
-                RegExp(r'\[\[(?:[^\]|]+\|)?([^\]]+)\]\]'),
-                (m) => m[1]!,
-              )
-              .replaceAll(RegExp(r'[*#`]'), '');
-          return Material(
-            color: selected
-                ? color(VectorColor.accentSoft)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            child: InkWell(
-              onTap: () => _openNote(note['id']),
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _match(title, q, true),
-                    const SizedBox(height: 2),
-                    _match(body, q, false),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _match(String text, String q, bool title) {
-    final at = labNorm(text).indexOf(q);
-    final leading = at < 0 ? text : text.substring(0, at);
-    final length = math.min(text.length, at + q.length);
-    final prefix = !title && leading.length > 12 && at >= 0
-        ? '…${leading.substring(leading.length - 12)}'
-        : leading;
-    String clip(String value) =>
-        _trimChars(value, 120).replaceAll(RegExp(r'[\r\n]+'), ' ');
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: clip(prefix)),
-          if (at >= 0) ...[
-            TextSpan(
-              text: clip(text.substring(at, length)),
-              style: TextStyle(
-                color: _color(VectorColor.accent),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            TextSpan(text: clip(text.substring(length))),
-          ],
-        ],
-      ),
-      style: TextStyle(
-        fontSize: title ? 13.5 : 12.5,
-        fontWeight: title ? FontWeight.w600 : FontWeight.w400,
-        color: _color(title ? VectorColor.text1 : VectorColor.text3),
-      ),
-      overflow: TextOverflow.ellipsis,
-      maxLines: 1,
     );
   }
 }

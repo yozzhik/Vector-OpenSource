@@ -13,7 +13,10 @@
 | Дом и личные задачи, быстрый ввод, действия и отмена | `lib/features/tasks/task_list_page.dart`, `daily_controls.dart`, `daily_actions.dart`, `inline_task_fields.dart`, `task_surface.dart`, `test/daily_flow_test.dart` |
 | Настройки списков по вкладкам | `lib/app/working_tabs.dart`, `lib/features/tasks/daily_view_state.dart` |
 | Списки, строки и группы | `lib/features/tasks/mine_page.dart`, `task_row.dart`, `task_list_page.dart`, `lib/features/projects/project_roadmap.dart` |
-| Заметки и календарь | `lib/features/notes/lab_navigation.dart`, `lib/features/calendar/events_page.dart` |
+| Лаборатория, дерево и редактор | `lib/features/notes/project_notes.dart`, `lab_navigation.dart`, `lab_tree.dart`, `lab_editor.dart`, `lab_toolbar.dart`, `lab_outline.dart` |
+| Поиск в заметках и переход к совпадению | `lib/domain/note_search.dart`, `lib/features/notes/lab_search.dart`, `lib/features/notes/lab_matches.dart`, `lib/app/shell_content.dart`, `lib/app/shell_navigation.dart` |
+| Проверки поиска и сохранения заметок | `test/note_search_test.dart`, `test/lab_search_flow_test.dart` |
+| Календарь | `lib/features/calendar/events_page.dart` |
 | Проверки оформления | `test/interface_settings_test.dart`, `test/secondary_views_test.dart` |
 | Обновления | `lib/core/updates/`, `test/windows/test_update_handoff.py`, `tool/verify_previous_release_upgrade.ps1`, `tool/publish_update_manifest.ps1` |
 | Сборка и выпуск | `.github/workflows/ci.yml`, `.github/actions/windows-build/action.yml`, `docs/RELEASE_NOTES.md` |
