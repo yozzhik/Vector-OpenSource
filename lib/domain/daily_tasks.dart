@@ -55,8 +55,14 @@ class DailyTasks {
     }
     final buckets = <DailyGroup, List<JsonObject>>{};
     for (final task in tasks) {
-      if (member != null && task['assignee'] != member) continue;
       final done = task['status'] == 'done';
+      if (!done) {
+        openCount++;
+        if (task['assignee'] case final String id) {
+          openByPerson[id] = (openByPerson[id] ?? 0) + 1;
+        }
+      }
+      if (member != null && task['assignee'] != member) continue;
       final finished = _finishedToday(task);
       final due = task['due']?.toString();
       final dated = due != null && due.isNotEmpty;
@@ -124,6 +130,8 @@ class DailyTasks {
   /// Open deadlines by local calendar date, scoped to the same person as
   /// the filter counts. Include empty days, even across a month boundary.
   final upcoming = <String, int>{};
+  int openCount = 0;
+  final openByPerson = <String, int>{};
   final counts = {for (final filter in DailyFilter.values) filter: 0};
   final groups = <DailyGroup, List<JsonObject>>{};
   void _count(DailyFilter filter) => counts[filter] = counts[filter]! + 1;

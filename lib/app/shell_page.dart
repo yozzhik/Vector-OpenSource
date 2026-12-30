@@ -62,6 +62,7 @@ part 'shell_projects.dart';
 part 'shell_sidebar.dart';
 part 'shell_tabs.dart';
 part 'shell_bar.dart';
+part 'workspace_controls.dart';
 part 'shell_tab_strip.dart';
 part 'shell_navigation.dart';
 
@@ -84,6 +85,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   final _commentDrafts = Expando<TextEditingValue>();
   late WorkingTabs _session;
   Timer? _viewWrite;
+  bool _savingScale = false;
   void _rememberTaskView() {
     if (switchingSpace || !identical(_source, widget.store.document)) return;
     // Capture the workspace before any switch. The store also flushes the

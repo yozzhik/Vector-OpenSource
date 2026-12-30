@@ -60,6 +60,7 @@ extension _ShellSidebar on _MyHomePageState {
       ),
       child: Tooltip(
         message: page.title,
+        waitDuration: const Duration(milliseconds: 600),
         child: Semantics(
           selected: active,
           button: true,
@@ -77,6 +78,9 @@ extension _ShellSidebar on _MyHomePageState {
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => sidebarGo(page),
+                  hoverColor: active
+                      ? Colors.transparent
+                      : c(VectorColor.text1).withValues(alpha: .035),
                   child: SizedBox(
                     height: context.appearance.compact
                         ? (primary ? 32 : 29)

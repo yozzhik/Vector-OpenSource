@@ -7,6 +7,8 @@
 | Заголовки, поверхности, счётчики, пустые состояния, кнопки и диалоги | `lib/shared/workspace_ui.dart`, `lib/shared/vector_dialog.dart`, `lib/shared/vector_view_toggle.dart` |
 | Сводка сроков и адаптация рабочего окна | `lib/domain/daily_tasks.dart`, `lib/features/tasks/daily_controls.dart`, `lib/features/tasks/task_list_page.dart`, `test/workspace_design_test.dart` |
 | Панели и вкладки | `lib/app/shell_page.dart`, `lib/app/shell_sidebar.dart`, `lib/app/shell_bar.dart`, `lib/app/shell_tabs.dart` |
+| Управление открытыми вкладками, быстрый ввод мысли и масштаб | `lib/app/workspace_controls.dart`, `lib/app/shell_navigation.dart`, `lib/app/vector_app.dart`, `lib/app/window_caption.dart`, `test/shell_caption_test.dart` |
+| Панель исполнителей и групп «Дома» | `lib/features/tasks/home_panel.dart`, `lib/features/tasks/daily_view_state.dart`, `lib/domain/daily_tasks.dart` |
 | Строка вкладок, прокрутка и клавиатура | `lib/app/shell_tab_strip.dart`, `lib/app/shell_navigation.dart`, `test/shell_caption_test.dart` |
 | Рамка Windows и системные команды | `lib/app/window_caption.dart`, `windows/runner/native_caption.cpp`, `windows/runner/flutter_window.cpp`, `test/windows/native_caption_test.cpp`, `test/windows/CMakeLists.txt` |
 | Запись и восстановление локальных предпочтений | `lib/data/workspace_store.dart` |

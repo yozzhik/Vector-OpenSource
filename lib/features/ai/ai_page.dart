@@ -324,7 +324,9 @@ class _DraftState extends State<_Draft> {
     );
   }
 
-  Widget preview() => Column(
+  bool _request = false;
+
+  Widget preview({bool stacked = false}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(
@@ -348,20 +350,29 @@ class _DraftState extends State<_Draft> {
         tone: VectorColor.text3,
       ),
       const SizedBox(height: 12),
-      Expanded(
-        child: selected.isEmpty
-            ? const WorkspaceEmpty(
-                Icons.layers_outlined,
-                'Добавьте материалы слева',
-              )
-            : ListView(
-                primary: false,
-                children: [
-                  for (final e in selected.entries)
-                    row(e.key, e.value, preview: true),
-                ],
-              ),
-      ),
+      if (stacked) ...[
+        if (selected.isEmpty)
+          TextButton(
+            onPressed: () => setState(() => _request = false),
+            child: const Text('Выбрать источники'),
+          )
+        else
+          for (final e in selected.entries) row(e.key, e.value, preview: true),
+      ] else
+        Expanded(
+          child: selected.isEmpty
+              ? const WorkspaceEmpty(
+                  Icons.layers_outlined,
+                  'Добавьте материалы слева',
+                )
+              : ListView(
+                  primary: false,
+                  children: [
+                    for (final e in selected.entries)
+                      row(e.key, e.value, preview: true),
+                  ],
+                ),
+        ),
       if (notice != null)
         Semantics(
           liveRegion: true,
@@ -409,6 +420,52 @@ class _DraftState extends State<_Draft> {
       child: LayoutBuilder(
         builder: (_, box) {
           final pad = box.maxWidth < 860 ? 16.0 : 26.0;
+          if (box.maxWidth < 680 ||
+              box.maxHeight < 480 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18) {
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  line(
+                    'Демо / внешние запросы выключены',
+                    tone: VectorColor.accent,
+                    bold: true,
+                    size: 12,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final request in [false, true])
+                        TextButton(
+                          onPressed: () => setState(() => _request = request),
+                          style: vectorActionStyle(
+                            appearance: context.appearance,
+                            primary: request == _request,
+                          ),
+                          child: Text(
+                            request
+                                ? 'Запрос · ${selected.length}'
+                                : 'Источники',
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: _request
+                        ? SingleChildScrollView(
+                            primary: false,
+                            child: preview(stacked: true),
+                          )
+                        : sources(),
+                  ),
+                ],
+              ),
+            );
+          }
           return Padding(
             padding: EdgeInsets.all(pad),
             child: Column(

@@ -69,109 +69,150 @@ class _ProjectTreeState extends State<ProjectTree> {
       itemBuilder: (context, index) {
         final row = rows[index], id = row.p['id'] as String;
         final title = row.p['title']?.toString() ?? '';
+        final selected = id == widget.selected;
+        final expanded = !folded.contains(id);
         final tile = Padding(
           padding: EdgeInsets.only(
             left: 10 + row.depth.clamp(0, 5) * 16.0,
             right: 10,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Material(
-                  color: id == widget.selected
-                      ? context.surfaceTint(
-                          color(VectorColor.accent),
-                          amount: .18,
-                        )
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  child: InkWell(
-                    onTap: () => widget.open(id),
-                    child: SizedBox(
-                      height: context.appearance.compact ? 29 : 32,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 7),
-                          if (children.containsKey(id))
-                            SizedBox(
-                              width: 20,
-                              height: 26,
-                              child: IconButton(
-                                tooltip: folded.contains(id)
-                                    ? 'Развернуть подпроекты'
-                                    : 'Свернуть подпроекты',
-                                icon: VectorIcon(
-                                  folded.contains(id)
-                                      ? Icons.chevron_right
-                                      : Icons.expand_more,
-                                  size: 13,
-                                ),
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 20,
-                                  height: 26,
-                                ),
-                                padding: EdgeInsets.zero,
-                                onPressed: () => setState(() {
-                                  if (!folded.remove(id)) folded.add(id);
-                                }),
+          child: Material(
+            key: ValueKey('project-tree-$id'),
+            animationDuration: Duration.zero,
+            color: selected
+                ? context.surfaceTint(color(VectorColor.accent), amount: .18)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: context.appearance.compact ? 29 : 32,
+              child: Row(
+                children: [
+                  const SizedBox(width: 4),
+                  if (children.containsKey(id))
+                    Semantics(
+                      expanded: expanded,
+                      child: TooltipTheme(
+                        data: TooltipTheme.of(context)
+                            .copyWith(preferBelow: false),
+                        child: IconButton(
+                          key: ValueKey('project-fold-$id'),
+                          tooltip: expanded
+                              ? 'Свернуть подпроекты'
+                              : 'Развернуть подпроекты',
+                          style: ButtonStyle(
+                            overlayColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
+                            ),
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) => color(
+                                states.contains(WidgetState.hovered) ||
+                                        states.contains(WidgetState.focused)
+                                    ? VectorColor.accent
+                                    : VectorColor.text3,
                               ),
-                            )
-                          else
-                            const SizedBox(width: 20),
-                          const SizedBox(width: 5),
-                          VectorIcon(
-                            Icons.folder_outlined,
-                            size: 16,
-                            color: Color(
-                              int.tryParse(
-                                    'ff${row.p['color']?.toString().replaceFirst('#', '')}',
-                                    radix: 16,
-                                  ) ??
-                                  0xfff2a66c,
+                            ),
+                            side: WidgetStateProperty.resolveWith(
+                              (states) =>
+                                  states.contains(WidgetState.focused) &&
+                                      FocusManager.instance.highlightMode ==
+                                          FocusHighlightMode.traditional
+                                  ? BorderSide(color: color(VectorColor.text1))
+                                  : BorderSide.none,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: color(
-                                  id == widget.selected
-                                      ? VectorColor.text1
-                                      : VectorColor.text2,
-                                ),
-                                fontWeight: id == widget.selected
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
-                              ),
-                            ),
+                          icon: Icon(
+                            expanded ? Icons.expand_more : Icons.chevron_right,
+                            size: 17,
                           ),
-                          if ((widget.counts[id] ?? 0) > 0)
-                            Container(
-                              margin: const EdgeInsets.only(right: 6),
-                              constraints: const BoxConstraints(minWidth: 18),
-                              height: 18,
-                              alignment: Alignment.center,
-                              child: WorkCount(
-                                widget.counts[id]!,
-                                tone: widget.overdue.contains(id)
-                                    ? color(VectorColor.danger)
-                                    : null,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 26,
+                            height: 26,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: () => setState(() {
+                            if (!folded.remove(id)) folded.add(id);
+                          }),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 26),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: Semantics(
+                      selected: selected,
+                      button: true,
+                      child: InkWell(
+                        key: ValueKey('project-open-$id'),
+                        onTap: () => widget.open(id),
+                        hoverColor: selected
+                            ? Colors.transparent
+                            : color(VectorColor.text1).withValues(alpha: .035),
+                        focusColor: color(VectorColor.text1)
+                            .withValues(alpha: .15),
+                        borderRadius: BorderRadius.circular(6),
+                        child: SizedBox(
+                          height: double.infinity,
+                          child: Row(
+                            children: [
+                              VectorIcon(
+                                Icons.folder_outlined,
+                                size: 16,
+                                color: Color(
+                                  int.tryParse(
+                                        'ff${row.p['color']?.toString().replaceFirst('#', '')}',
+                                        radix: 16,
+                                      ) ??
+                                      0xfff2a66c,
+                                ),
                               ),
-                            ),
-                        ],
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: color(
+                                      id == widget.selected
+                                          ? VectorColor.text1
+                                          : VectorColor.text2,
+                                    ),
+                                    fontWeight: id == widget.selected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                              ),
+                              if ((widget.counts[id] ?? 0) > 0)
+                                Container(
+                                  margin: const EdgeInsets.only(right: 6),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 18,
+                                  ),
+                                  height: 18,
+                                  alignment: Alignment.center,
+                                  child: WorkCount(
+                                    widget.counts[id]!,
+                                    tone: widget.overdue.contains(id)
+                                        ? color(VectorColor.danger)
+                                        : null,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         );
         return Builder(
+          key: ValueKey(id),
           builder: (rowContext) => GestureDetector(
             onSecondaryTapDown: (e) => widget.onMenu(row.p, e.globalPosition),
             child: DragTarget<String>(

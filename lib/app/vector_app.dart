@@ -235,6 +235,30 @@ class _MyAppState extends State<MyApp> {
           scaffoldBackgroundColor: color(VectorColor.bg0),
           visualDensity: VisualDensity.compact,
         ),
+        // A single coordinate space for pages, the navigator and its overlays.
+        // Keep this subtree mounted even when returning to 100%.
+        builder: (context, navigator) {
+          final media = MediaQuery.of(context);
+          final scale = look.scale / 100;
+          final size = media.size / scale;
+          return FittedBox(
+            fit: BoxFit.fill,
+            alignment: Alignment.topLeft,
+            child: SizedBox.fromSize(
+              size: size,
+              child: MediaQuery(
+                data: media.copyWith(
+                  size: size,
+                  padding: media.padding / scale,
+                  viewPadding: media.viewPadding / scale,
+                  viewInsets: media.viewInsets / scale,
+                  systemGestureInsets: media.systemGestureInsets / scale,
+                ),
+                child: navigator!,
+              ),
+            ),
+          );
+        },
         home: MyHomePage(
           store: widget.store,
           onAppearanceChanged: _refreshAppearance,

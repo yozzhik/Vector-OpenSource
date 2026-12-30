@@ -11,6 +11,12 @@ class DailyViewState {
         DailyFilter.values.where((f) => f.name == data['filter']).firstOrNull ??
         DailyFilter.all;
     byPriority = data['byPriority'] == true;
+    if (home) {
+      panelHidden = data['panelHidden'] == true;
+      if (data['panelWidth'] case final num width when width.isFinite) {
+        panelWidth = width.toDouble().clamp(176.0, 310.0);
+      }
+    }
     if (data['member'] case final String id when home && id.isNotEmpty) {
       member = id;
     }
@@ -32,6 +38,9 @@ class DailyViewState {
 
   DailyFilter filter = DailyFilter.all;
   bool byPriority = false;
+  bool panelHidden = false;
+  double panelWidth = 212;
+  DailyGroup? group;
   String? member;
   final folded = <(DailyFilter, DailyGroup)>{
     (DailyFilter.all, DailyGroup.archive),
@@ -46,6 +55,8 @@ class DailyViewState {
     if (filter != DailyFilter.all) 'filter': filter.name,
     if (member != null) 'member': member,
     if (byPriority) 'byPriority': true,
+    if (panelHidden) 'panelHidden': true,
+    if (panelWidth != 212) 'panelWidth': panelWidth,
     if (folded.length != 1 ||
         !folded.contains((DailyFilter.all, DailyGroup.archive)))
       'folded': [

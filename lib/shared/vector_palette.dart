@@ -231,12 +231,15 @@ class VectorAppearance {
     this.warm = true,
     this.contrast = false,
     this.compact = false,
+    this.scale = 100,
     this.tintedGroups = false,
     this.width = ContentWidth.standard,
     this.noteWidth = ContentWidth.full,
   });
 
   final VectorTheme theme;
+  static const scales = [80, 90, 100, 110, 125, 140, 150];
+  final int scale;
   final bool warm, contrast, compact, tintedGroups;
   final ContentWidth width, noteWidth;
 
@@ -249,6 +252,7 @@ class VectorAppearance {
       warm: raw['warm'] != false,
       contrast: raw['contrast'] == true,
       compact: raw['compact'] == true,
+      scale: scales.where((n) => n == raw['scale']).firstOrNull ?? 100,
       tintedGroups: raw['groups'] == 'tinted',
       noteWidth:
           ContentWidth.values
@@ -268,6 +272,7 @@ class VectorAppearance {
     if (!warm) 'warm': false,
     if (contrast) 'contrast': true,
     if (compact) 'compact': true,
+    if (scale != 100) 'scale': scale,
     if (tintedGroups) 'groups': 'tinted',
     if (noteWidth != ContentWidth.full) 'noteWidth': noteWidth.name,
     if (width != ContentWidth.standard) 'width': width.name,
@@ -278,6 +283,7 @@ class VectorAppearance {
     bool? warm,
     bool? contrast,
     bool? compact,
+    int? scale,
     bool? tintedGroups,
     ContentWidth? width,
     ContentWidth? noteWidth,
@@ -286,6 +292,7 @@ class VectorAppearance {
     warm: warm ?? this.warm,
     contrast: contrast ?? this.contrast,
     compact: compact ?? this.compact,
+    scale: scale ?? this.scale,
     tintedGroups: tintedGroups ?? this.tintedGroups,
     width: width ?? this.width,
     noteWidth: noteWidth ?? this.noteWidth,
@@ -335,6 +342,7 @@ class VectorAppearance {
       warm == other.warm &&
       contrast == other.contrast &&
       compact == other.compact &&
+      scale == other.scale &&
       tintedGroups == other.tintedGroups &&
       width == other.width &&
       noteWidth == other.noteWidth;
@@ -345,6 +353,7 @@ class VectorAppearance {
     warm,
     contrast,
     compact,
+    scale,
     tintedGroups,
     width,
     noteWidth,

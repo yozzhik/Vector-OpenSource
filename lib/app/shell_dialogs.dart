@@ -8,6 +8,9 @@ Future<String?> showSidebarMenu(
   Offset where,
   Map<String, String> items,
 ) {
+  where =
+      (Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox)
+          .globalToLocal(where);
   final size = MediaQuery.sizeOf(context);
   return showMenu<String>(
     context: context,

@@ -191,15 +191,26 @@ extension _ShellTabs on _MyHomePageState {
                           }
                         },
                         child: Material(
-                          color:
-                              hover.isNotEmpty ||
-                                  _page == AppPage.tab && _route.id == t['id']
+                          animationDuration: Duration.zero,
+                          color: _page == AppPage.tab && _route.id == t['id']
                               ? context.appearance.chrome(
                                   VectorColor.accentSoft,
                                 )
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: hover.isEmpty
+                                ? BorderSide.none
+                                : BorderSide(
+                                    color: context.appearance.chrome(
+                                      VectorColor.accent,
+                                    ),
+                                  ),
+                          ),
                           child: InkWell(
+                            hoverColor: context.appearance
+                                .chrome(VectorColor.text1)
+                                .withValues(alpha: .035),
                             onTap: () => sidebarGo(AppPage.tab, t['id']),
                             child: middleOpen(
                               AppPage.tab,

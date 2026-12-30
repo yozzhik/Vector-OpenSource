@@ -7,142 +7,167 @@ extension _LabToolbar on _ProjectNotesState {
     final edit = editing && note != null && identical(editingNote, note);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: _gutter, vertical: 5),
-      child: Row(
-        children: [
-          if (materials && (!visible || _narrow)) ...[
-            _iconButton(
-              tooltip: 'Показать дерево',
-              icon: const VectorIcon(Icons.view_sidebar_outlined, size: 17),
-              onPressed: _showTree,
-              size: 30,
-            ),
-            _iconButton(
-              tooltip: 'Поиск в заметках',
-              icon: const VectorIcon(Icons.search, size: 16),
-              onPressed: _find,
-              size: 30,
-            ),
-            _iconButton(
-              tooltip: 'Новая заметка',
-              icon: VectorIcon(
-                Icons.note_add_outlined,
-                size: 17,
-                color: color(VectorColor.accent),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final navigation = <Widget>[
+            if (materials && (!visible || _narrow)) ...[
+              _iconButton(
+                tooltip: 'Показать дерево',
+                icon: const VectorIcon(Icons.view_sidebar_outlined, size: 17),
+                onPressed: _showTree,
+                size: 30,
               ),
-              onPressed: _creatingNote || !_canWriteProject
-                  ? null
-                  : _createNote,
-              size: 30,
-            ),
-            SizedBox(
-              height: 18,
-              child: VerticalDivider(
-                width: 18,
-                color: color(VectorColor.stroke2),
+              _iconButton(
+                tooltip: 'Поиск в заметках',
+                icon: const VectorIcon(Icons.search, size: 16),
+                onPressed: _find,
+                size: 30,
               ),
-            ),
-          ],
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final (i, label) in [
-                    'Материалы',
-                    'Файлы',
-                    'Карта связей',
-                  ].indexed)
-                    Semantics(
-                      selected: section == i,
-                      button: true,
-                      child: InkWell(
-                        onTap: () {
-                          if (section == i) return;
-                          if (editing) _flushDraft();
-                          _refresh(() {
-                            section = i;
-                            _drawer = false;
-                          });
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(7),
-                            color: section == i
-                                ? color(VectorColor.accentSoft)
-                                : null,
-                          ),
-                          padding: EdgeInsets.only(
-                            left: _narrow ? 5 : 10,
-                            right: _narrow ? 5 : 10,
-                            top: 7,
-                            bottom: 7,
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: section == i
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: color(
-                                section == i
-                                    ? VectorColor.accent
-                                    : VectorColor.text3,
+              _iconButton(
+                tooltip: 'Новая заметка',
+                icon: VectorIcon(
+                  Icons.note_add_outlined,
+                  size: 17,
+                  color: color(VectorColor.accent),
+                ),
+                onPressed: _creatingNote || !_canWriteProject
+                    ? null
+                    : _createNote,
+                size: 30,
+              ),
+              SizedBox(
+                height: 18,
+                child: VerticalDivider(
+                  width: 18,
+                  color: color(VectorColor.stroke2),
+                ),
+              ),
+            ],
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final (i, label) in [
+                      'Материалы',
+                      'Файлы',
+                      'Карта связей',
+                    ].indexed)
+                      Semantics(
+                        selected: section == i,
+                        button: true,
+                        child: InkWell(
+                          onTap: () {
+                            if (section == i) return;
+                            if (editing) _flushDraft();
+                            _refresh(() {
+                              section = i;
+                              _drawer = false;
+                            });
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(7),
+                              color: section == i
+                                  ? color(VectorColor.accentSoft)
+                                  : null,
+                            ),
+                            padding: EdgeInsets.only(
+                              left: _narrow ? 5 : 10,
+                              right: _narrow ? 5 : 10,
+                              top: 7,
+                              bottom: 7,
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: section == i
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: color(
+                                  section == i
+                                      ? VectorColor.accent
+                                      : VectorColor.text3,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (materials && !edit && widget.store != null)
-            Tooltip(
-              message: 'Импорт Markdown · Ctrl+Shift+I',
-              child: _labButton(
-                'Импорт .md',
-                icon: _narrow ? null : Icons.file_download_outlined,
-                onPressed: _importMarkdown,
-                height: 28,
-              ),
-            ),
-          if (materials && note != null && _returnToTask != null)
-            _labButton(
-              'К задаче',
-              icon: Icons.arrow_back,
-              onPressed: () {
-                final back = _returnToTask;
-                _refresh(() => _returnToTask = null);
-                back?.call();
-              },
-            ),
-          if (materials && note != null)
-            TextFieldTapRegion(
-              child: _iconButton(
-                tooltip: 'Оглавление · Ctrl+Shift+O',
-                icon: const VectorIcon(Icons.toc_rounded, size: 20),
-                onPressed: () => _openOutline(note),
-                size: 30,
-              ),
-            ),
-          if (materials && edit && widget.showNoteTask != null)
-            _selectionButton(),
-          if (materials && note != null)
-            if (edit)
-              Tooltip(
-                message: 'Сохранить и завершить · Ctrl+Enter',
-                child: _labButton(
-                  'Готово',
-                  primary: true,
-                  height: 28,
-                  onPressed: _saveAndClose,
+                  ],
                 ),
-              )
-            else
-              _readActions(note),
-        ],
+              ),
+            ),
+          ];
+          final actions = <Widget>[
+            if (materials && !edit && widget.store != null)
+              Tooltip(
+                message: 'Импорт Markdown · Ctrl+Shift+I',
+                child: _labButton(
+                  'Импорт .md',
+                  icon: _narrow ? null : Icons.file_download_outlined,
+                  onPressed: _importMarkdown,
+                  height: 28,
+                ),
+              ),
+            if (materials && note != null && _returnToTask != null)
+              _labButton(
+                'К задаче',
+                icon: Icons.arrow_back,
+                onPressed: () {
+                  final back = _returnToTask;
+                  _refresh(() => _returnToTask = null);
+                  back?.call();
+                },
+              ),
+            if (materials && note != null)
+              TextFieldTapRegion(
+                child: _iconButton(
+                  tooltip: 'Оглавление · Ctrl+Shift+O',
+                  icon: const VectorIcon(Icons.toc_rounded, size: 20),
+                  onPressed: () => _openOutline(note),
+                  size: 30,
+                ),
+              ),
+            if (materials && edit && widget.showNoteTask != null)
+              _selectionButton(),
+            if (materials && note != null)
+              if (edit)
+                Tooltip(
+                  message: 'Сохранить и завершить · Ctrl+Enter',
+                  child: _labButton(
+                    'Готово',
+                    primary: true,
+                    height: 28,
+                    onPressed: _saveAndClose,
+                  ),
+                )
+              else
+                _readActions(note),
+          ];
+          // Reserve a usable section switcher even when long action labels
+          // or large text would otherwise squeeze its viewport down to zero.
+          final narrow =
+              box.maxWidth <
+              MediaQuery.textScalerOf(context).scale(13) *
+                  (_returnToTask != null ? 62 : 51);
+          if (narrow && actions.isNotEmpty) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: navigation),
+                const SizedBox(height: 3),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                ),
+              ],
+            );
+          }
+          return Row(children: [...navigation, ...actions]);
+        },
       ),
     );
   }

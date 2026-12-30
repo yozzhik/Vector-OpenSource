@@ -159,6 +159,7 @@ extension _ShellNavigation on _MyHomePageState {
     final keys = HardwareKeyboard.instance;
     visit(
       (page: page, id: id),
+      reuse: !keys.isControlPressed,
       separate: keys.isControlPressed,
       background: keys.isControlPressed && !keys.isShiftPressed,
     );
@@ -200,6 +201,31 @@ extension _ShellNavigation on _MyHomePageState {
       LogicalKeyboardKey.digit9,
     ];
     return {
+      const SingleActivator(
+        LogicalKeyboardKey.keyM,
+        control: true,
+        shift: true,
+      ): _captureIdea,
+      if (_page != AppPage.planning && _page != AppPage.note) ...{
+        for (final key in [
+          LogicalKeyboardKey.equal,
+          LogicalKeyboardKey.numpadAdd,
+        ])
+          SingleActivator(key, control: true): () => _stepScale(1),
+        const SingleActivator(
+          LogicalKeyboardKey.equal,
+          control: true,
+          shift: true,
+        ): () =>
+            _stepScale(1),
+        for (final key in [
+          LogicalKeyboardKey.minus,
+          LogicalKeyboardKey.numpadSubtract,
+        ])
+          SingleActivator(key, control: true): () => _stepScale(-1),
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
+            _saveScale(100),
+      },
       if (_drawer && _useRail)
         const SingleActivator(LogicalKeyboardKey.escape): toggleSidebar,
       if ((_page == AppPage.personal || _page == AppPage.home) &&

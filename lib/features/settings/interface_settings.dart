@@ -212,6 +212,23 @@ class InterfaceSettings extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
+        options('Масштаб интерфейса', [
+          for (final n in VectorAppearance.scales)
+            choice(
+              'scale-$n',
+              '$n%',
+              value.scale == n,
+              () => onChanged(value.copyWith(scale: n)),
+            ),
+          IconButton(
+            tooltip: 'Сбросить масштаб (Ctrl+0)',
+            onPressed: value.scale == 100
+                ? null
+                : () => onChanged(value.copyWith(scale: 100)),
+            icon: const Icon(Icons.restore, size: 17),
+          ),
+        ]),
+        const SizedBox(height: 6),
         LayoutBuilder(
           builder: (_, box) {
             final count = box.maxWidth >= 635 * large

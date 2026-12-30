@@ -107,6 +107,9 @@ Future<String?> actionMenu(
   String? deletionHint,
 }) {
   final c = context.appearance.color;
+  position =
+      (Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox)
+          .globalToLocal(position);
   final screen = MediaQuery.sizeOf(context);
   return showMenu<String>(
     context: context,

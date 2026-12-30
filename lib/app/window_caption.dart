@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../shared/vector_palette.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,7 +95,8 @@ class _WindowCaptionState extends State<WindowCaption> {
       bounds[2] = (left * ratio).ceil();
       bounds[3] = (edge.dy * ratio).ceil();
       bounds[4] = (edge.dx * ratio).floor();
-      bounds[5] = ((edge.dy + end.size.height) * ratio).floor();
+      bounds[5] = (end.localToGlobal(Offset(0, end.size.height)).dy * ratio)
+          .floor();
     }
     if (listEquals(bounds, _last)) return;
     _last = bounds;
@@ -107,6 +110,7 @@ class _WindowCaptionState extends State<WindowCaption> {
         builder: (context, box) => widget.builder(context, box, 0, null, null),
       );
     }
+    final scale = context.appearance.scale / 100;
     ModalRoute.isCurrentOf(context);
     MediaQuery.sizeOf(context);
     MediaQuery.devicePixelRatioOf(context);
@@ -114,13 +118,21 @@ class _WindowCaptionState extends State<WindowCaption> {
     return LayoutBuilder(
       builder: (context, box) => Stack(
         children: [
-          widget.builder(context, box, _inset, _add, _end),
+          widget.builder(context, box, _inset / scale, _add, _end),
           Positioned(
             right: 0,
             top: 0,
             child: ValueListenableBuilder<int>(
               valueListenable: _state,
-              builder: (context, state, _) => _SystemActions(state),
+              // These 3 buttons must always match the runner's 138 × 42 DIP hit zones.
+              builder: (context, state, _) => SizedBox(
+                width: _inset / scale,
+                height: 42 / scale,
+                child: FittedBox(
+                  fit: BoxFit.fill,
+                  child: _SystemActions(state),
+                ),
+              ),
             ),
           ),
         ],

@@ -36,8 +36,12 @@ extension _ShellBar on _MyHomePageState {
           names.update(index.title(tab.route), (n) => n + 1, ifAbsent: () => 1);
         }
         final crowded = tabs.length >= 4;
-        final fullSearch = width >= 700;
-        final showSearch = fullSearch || (width >= 580 && !crowded);
+        // Preserve room for three primary destinations before expanding search.
+        final fullSearch = width >= (tabs.length >= 3 ? 880 : 700);
+        final showSearch =
+            fullSearch ||
+            (width >= 690 && !crowded) ||
+            (width >= 580 && tabs.length < 3);
         IconData icon(AppRoute route) => switch (route.page) {
           AppPage.project => Icons.list,
           AppPage.tab => tabIcons[index.custom[route.id]?['type']] ?? Icons.tab,
@@ -47,7 +51,9 @@ extension _ShellBar on _MyHomePageState {
         return Material(
           color: c(VectorColor.bg1),
           child: Container(
-            height: inset > 0 ? 42 : 46,
+            height: inset > 0
+                ? (4200 / context.appearance.scale).clamp(42.0, 52.5)
+                : 46,
             padding: const EdgeInsets.only(left: 7, right: 7),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: c(VectorColor.stroke1))),
@@ -62,7 +68,8 @@ extension _ShellBar on _MyHomePageState {
                       painter: _VectorMark(c(VectorColor.accent)),
                     ),
                   ),
-                  if (width >= 900 && (!crowded || width > 1190))
+                  if (width >= 900 &&
+                      (!crowded || (width > 1190 && tabs.length < 8)))
                     Padding(
                       padding: const EdgeInsets.only(right: 18),
                       child: Text(
@@ -103,51 +110,78 @@ extension _ShellBar on _MyHomePageState {
                 Expanded(
                   child: Row(
                     children: [
-                      Flexible(
-                        child: FocusTraversalGroup(
-                          policy: WidgetOrderTraversalPolicy(),
-                          child: LayoutBuilder(
-                            builder: (context, box) {
-                              final available = box.maxWidth / tabs.length - 2;
-                              // Allow all titles to fit when there is room for usable labels.
-                              // Otherwise keep them readable and scroll the strip.
-                              final tabWidth = crowded && available < 115
-                                  ? (width < 700 ? 139.0 : 166.0)
-                                  : available.clamp(90.0, 216.0);
-                              return _TabStrip(
-                                tabs: tabs,
-                                active: _session.active,
-                                item: (tab, position, node, focusAt) =>
-                                    _TabChip(
-                                      focusNode: node,
-                                      focusAt: focusAt,
-                                      key: ObjectKey(tab),
-                                      tab: tab,
-                                      active: tab == _session.active,
-                                      width: tabWidth,
-                                      position: position,
-                                      icon: icon(tab.route),
-                                      title: index.title(
-                                        tab.route,
-                                        full:
-                                            names[index.title(tab.route)]! > 1,
+                      if (width < 270)
+                        Expanded(
+                          child: Tooltip(
+                            message:
+                                'Вкладка · ${index.title(_route, full: true)}',
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: Size.zero,
+                                padding: EdgeInsets.zero,
+                              ),
+                              onPressed: () => _manageTabs(index),
+                              child: Text(
+                                index.title(_route),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: FocusTraversalGroup(
+                            policy: WidgetOrderTraversalPolicy(),
+                            child: LayoutBuilder(
+                              builder: (context, box) {
+                                final available =
+                                    box.maxWidth / tabs.length - 2;
+                                // Allow all titles to fit when there is room for usable labels.
+                                // Otherwise keep them readable and scroll the strip.
+                                final tabWidth = crowded && available < 115
+                                    ? (width < 700 ? 139.0 : 166.0)
+                                    : available.clamp(90.0, 216.0);
+                                return _TabStrip(
+                                  tabs: tabs,
+                                  active: _session.active,
+                                  item: (tab, position, node, focusAt) =>
+                                      _TabChip(
+                                        focusNode: node,
+                                        focusAt: focusAt,
+                                        key: ObjectKey(tab),
+                                        tab: tab,
+                                        active: tab == _session.active,
+                                        width: tabWidth,
+                                        position: position,
+                                        icon: icon(tab.route),
+                                        title: index.title(
+                                          tab.route,
+                                          full:
+                                              names[index.title(tab.route)]! >
+                                              1,
+                                        ),
+                                        hint: index.title(
+                                          tab.route,
+                                          full: true,
+                                        ),
+                                        open: () => activateTab(tab),
+                                        close: () => changeTabs(
+                                          () => _session.close(tab),
+                                        ),
+                                        unpin: () =>
+                                            changeTabs(() => _session.pin(tab)),
+                                        menu: (p) => tabMenu(tab, p),
+                                        move: (from, before) => changeTabs(
+                                          () =>
+                                              _session.move(from, tab, before),
+                                        ),
                                       ),
-                                      hint: index.title(tab.route, full: true),
-                                      open: () => activateTab(tab),
-                                      close: () =>
-                                          changeTabs(() => _session.close(tab)),
-                                      unpin: () =>
-                                          changeTabs(() => _session.pin(tab)),
-                                      menu: (p) => tabMenu(tab, p),
-                                      move: (from, before) => changeTabs(
-                                        () => _session.move(from, tab, before),
-                                      ),
-                                    ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
                         ),
-                      ),
                       _BarButton(
                         'Новая рабочая вкладка (Ctrl+T)',
                         Icons.add,
@@ -159,6 +193,12 @@ extension _ShellBar on _MyHomePageState {
                 ),
                 if (inset > 0)
                   SizedBox(key: gapEnd, width: gap, height: double.infinity),
+                if (width >= 445)
+                  _BarButton(
+                    'Записать мысль (Ctrl+Shift+M)',
+                    Icons.edit_note_outlined,
+                    _captureIdea,
+                  ),
                 if (width >= 380)
                   PopupMenuButton<String>(
                     tooltip: 'Быстрые ссылки',
@@ -328,75 +368,24 @@ extension _ShellBar on _MyHomePageState {
                   )
                 else
                   _BarButton('Поиск и переход (Ctrl+K)', Icons.search, search),
-                PopupMenuButton<String>(
-                  position: PopupMenuPosition.under,
-                  tooltip: 'Рабочие вкладки',
-                  onSelected: (s) {
-                    if (s == 'new') {
-                      search(separate: true);
-                    } else if (s == 'restore') {
-                      changeTabs(reopenTab);
-                    } else if (s == 'links') {
-                      changeTabs(_session.bookmark);
-                    } else {
-                      activateTab(tabs[int.parse(s)]);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    for (final (i, tab) in tabs.indexed)
-                      CheckedPopupMenuItem(
-                        value: '$i',
-                        checked: tab == _session.active,
-                        height: 36,
-                        child: Text(
-                          index.title(tab.route, full: true),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                      value: 'new',
-                      child: Row(
-                        children: [
-                          const Expanded(child: Text('Новая вкладка')),
-                          Text(
-                            'Ctrl+T',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: c(VectorColor.text3),
-                            ),
-                          ),
-                        ],
-                      ),
+                if (width >= 1100 && tabs.length < 8)
+                  TextButton.icon(
+                    key: const ValueKey('workspace-tabs'),
+                    onPressed: () => _manageTabs(index),
+                    icon: const Icon(Icons.layers_outlined, size: 16),
+                    label: Text(
+                      'Вкладки · ${tabs.length}',
+                      style: const TextStyle(fontSize: 12),
                     ),
-                    if (width < 380)
-                      PopupMenuItem(
-                        value: 'links',
-                        child: Text(
-                          saved
-                              ? 'Убрать из быстрых ссылок'
-                              : 'Добавить в быстрые ссылки',
-                        ),
-                      ),
-                    if (_session.closed.isNotEmpty) ...[
-                      const PopupMenuItem(
-                        value: 'restore',
-                        child: Text('Вернуть закрытую вкладку'),
-                      ),
-                    ],
-                  ],
-                  child: SizedBox.square(
-                    dimension: 30,
-                    child: Center(
-                      child: VectorIcon(
-                        Icons.layers_outlined,
-                        size: 16,
-                        color: c(VectorColor.text3),
-                      ),
-                    ),
+                  )
+                else
+                  _BarButton(
+                    'Рабочие вкладки',
+                    Icons.layers_outlined,
+                    () => _manageTabs(index),
+                    key: const ValueKey('workspace-tabs'),
                   ),
-                ),
+                if (width >= 360) _scaleControl(),
                 if (width >= 530)
                   Theme(
                     data: Theme.of(context).copyWith(
@@ -450,7 +439,8 @@ extension _ShellBar on _MyHomePageState {
     }
     final choice = await showSidebarMenu(
       context,
-      Offset(MediaQuery.sizeOf(context).width - 225, 46),
+      Offset(MediaQuery.sizeOf(context).width - 225, 46) *
+          (context.appearance.scale / 100),
       {
         'new': 'Открыть в новой вкладке',
         'name': 'Переименовать',
@@ -487,6 +477,12 @@ extension _ShellBar on _MyHomePageState {
     final tabs = _session.tabs;
     final result = await showSidebarMenu(context, where, {
       'pin': tab.pinned ? 'Открепить вкладку' : 'Закрепить вкладку',
+      if (tabs.indexOf(tab) > 0 &&
+          tabs[tabs.indexOf(tab) - 1].pinned == tab.pinned)
+        'leftStep': 'Переместить влево',
+      if (tabs.indexOf(tab) + 1 < tabs.length &&
+          tabs[tabs.indexOf(tab) + 1].pinned == tab.pinned)
+        'rightStep': 'Переместить вправо',
       'duplicate': 'Дублировать',
       if (!tab.pinned) 'close': 'Закрыть вкладку',
       if (tabs.any((t) => t != tab && !t.pinned)) 'others': 'Закрыть остальные',
@@ -501,6 +497,11 @@ extension _ShellBar on _MyHomePageState {
     }
     changeTabs(() {
       switch (result) {
+        case 'leftStep':
+        case 'rightStep':
+          final left = result == 'leftStep';
+          final at = tabs.indexOf(tab) + (left ? -1 : 1);
+          if (at >= 0 && at < tabs.length) _session.move(tab, tabs[at], left);
         case 'pin':
           _session.pin(tab);
         case 'close':
@@ -668,6 +669,7 @@ class _TabChipState extends State<_TabChip> {
               selected: widget.active,
               button: true,
               child: InkWell(
+                hoverColor: c(VectorColor.text1).withValues(alpha: .035),
                 focusNode: widget.focusNode,
                 onFocusChange: (value) {
                   if (!mounted) return;
@@ -754,6 +756,7 @@ class _TabChipState extends State<_TabChip> {
                                       ? 'Открепить вкладку'
                                       : 'Закрыть вкладку',
                                   child: InkWell(
+                                    hoverColor: Colors.transparent,
                                     onTap: tab.pinned
                                         ? widget.unpin
                                         : widget.close,

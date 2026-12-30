@@ -1,6 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:vector/features/projects/project_tree.dart';
+import 'package:vector/features/tasks/daily_view_state.dart';
+import 'package:vector/shared/vector_palette.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -303,5 +307,259 @@ void main() {
       await press(t, LogicalKeyboardKey.escape);
       expect(commands, isEmpty);
     }, fallback: true),
+  );
+  testWidgets(
+    'Zoom changes the whole shell, keeps draft and native caption zones',
+    (t) => shell(t, (store, bounds, commands) async {
+      final field = find.byType(TextField);
+      await t.enterText(field, 'Черновик масштаба');
+      final original = t.getRect(field).height;
+      final id = store.document.data['activeWs'];
+      for (final n in [125, 150, 80, 100]) {
+        await t.tap(find.byTooltip('Масштаб интерфейса'));
+        await t.pumpAndSettle();
+        await t.tap(
+          n == 100
+              ? find.text('Сбросить до 100%')
+              : find.byWidgetPredicate(
+                  (w) => w is CheckedPopupMenuItem<int> && w.value == n,
+                ),
+        );
+        await t.pumpAndSettle();
+        await t.runAsync(store.saveTabs);
+        await t.pumpAndSettle();
+        expect(store.localTabs[id]['appearance']['scale'] ?? 100, n);
+        if (n == 150) {
+          t.view.physicalSize = const Size(480, 600) * t.view.devicePixelRatio;
+          await t.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('workspace-tabs')).hitTestable(),
+            findsOneWidget,
+          );
+          expect(t.takeException(), isNull);
+          t.view.physicalSize = const Size(800, 650) * t.view.devicePixelRatio;
+          await t.pumpAndSettle();
+        }
+        expect(find.text('Черновик масштаба'), findsOneWidget);
+        expect(t.getRect(field).height, closeTo(original * n / 100, .2));
+        for (final ratio in [1.0, 1.25, 1.5]) {
+          t.view.devicePixelRatio = ratio;
+          t.view.physicalSize = const Size(800, 650) * ratio;
+          await t.pumpAndSettle();
+          expect(t.getRect(find.byTooltip('Свернуть')).left, closeTo(662, .1));
+          expect(
+            t.getRect(find.byTooltip('Закрыть окно')).right,
+            closeTo(800, .1),
+          );
+          expect(
+            t.getRect(find.byTooltip('Закрыть окно')).height,
+            closeTo(42, .1),
+          );
+          expect(bounds.last[1], (96 * ratio).round());
+          expect(
+            bounds.last[4],
+            lessThanOrEqualTo((t.getRect(search).left * ratio).ceil()),
+          );
+          expect(t.takeException(), isNull);
+        }
+      }
+      expect(commands, isEmpty);
+    }),
+  );
+
+  testWidgets(
+    'Home panel docks, resizes and filters without losing private input',
+    (t) => shell(t, (store, bounds, commands) async {
+      final id = store.document.data['activeWs'];
+      final sheet = find.byKey(const ValueKey('home-panel'));
+      final text = find.byType(TextField);
+      await t.enterText(text, 'Набросок');
+      await t.tap(find.byTooltip('Показать панель «Дома»'));
+      await t.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('home-person-me')));
+      await t.pumpAndSettle();
+      expect(sheet, findsNothing);
+      t.view.physicalSize = const Size(1440, 900);
+      await t.pumpAndSettle();
+      expect(t.getRect(sheet).right, lessThan(t.getRect(text).left));
+      final width = t.getSize(sheet).width;
+      await t.drag(
+        find.byKey(const ValueKey('home-resize')),
+        const Offset(64, 0),
+      );
+      await t.pumpAndSettle();
+      final resized = t.getSize(sheet).width;
+      expect(resized, greaterThan(width));
+      await t.tap(find.byTooltip('Скрыть панель «Дома»'));
+      await t.pumpAndSettle();
+      expect(sheet, findsNothing);
+      final prefs = store.localTabs[id]['tabs'][0]['home'];
+      expect(prefs['member'], 'me');
+      expect(prefs['panelWidth'], resized);
+      expect(prefs['panelHidden'], true);
+      expect(prefs.toString(), isNot(contains('Набросок')));
+      await t.tap(find.byTooltip('Показать панель «Дома»'));
+      await t.pumpAndSettle();
+      expect(t.getSize(sheet).width, resized);
+      expect(find.text('Набросок'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'Switch, pin, move, restore and capture ideas without duplicating destinations',
+    (t) => shell(t, (store, bounds, commands) async {
+      t.view.physicalSize = const Size(1440, 900);
+      await t.pumpAndSettle();
+      final space = store.document.data['activeWs'];
+      final manager = find.byKey(const ValueKey('workspace-tabs'));
+      Future<void> tap(Finder item) async {
+        await t.ensureVisible(item);
+        await t.pumpAndSettle();
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      await t.enterText(find.byType(TextField), 'Дело в работе');
+      await tap(manager);
+      await tap(find.byTooltip('Закрепить · Задачи'));
+      await tap(find.byTooltip('Вправо · Дом'));
+      await tap(find.byTooltip('Закрыть · События'));
+      await tap(find.text('Вернуть закрытую вкладку'));
+      await tap(find.byKey(const ValueKey('main-tab-home')));
+      expect(find.text('Дело в работе'), findsOneWidget);
+      await tap(find.byTooltip('Записать мысль (Ctrl+Shift+M)'));
+      final input = find.byKey(const ValueKey('idea-input'));
+      expect(t.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      await t.enterText(input, 'Запись на завтра');
+      await tap(find.byTooltip('Дом'));
+      expect(find.text('Дело в работе'), findsOneWidget);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await press(
+        t,
+        LogicalKeyboardKey.keyM,
+        withKey: LogicalKeyboardKey.shiftLeft,
+      );
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(find.text('Запись на завтра'), findsOneWidget);
+      final tabs = store.localTabs[space]['tabs'] as List;
+      expect(tabs, hasLength(8));
+      expect(tabs.first['pinned'], isTrue);
+      expect(tabs.first['history'].first['page'], 'mine');
+      expect(t.takeException(), isNull);
+    }),
+  );
+  testWidgets(
+    'Only the active child is selected while the parent is hovered, focused or collapsed',
+    (t) async {
+      final opened = <String>[];
+      final rows = <Map<String, dynamic>>[
+        {'id': 'root', 'title': 'https://github.com/yozzhik/Vector-OpenSource'},
+        {'id': 'selected', 'title': 'Типография', 'parentId': 'root'},
+        {'id': 'inactive', 'title': 'Библиотека'},
+      ];
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 244,
+              child: CustomScrollView(
+                slivers: [
+                  ProjectTree(
+                    projects: rows,
+                    counts: const {},
+                    overdue: const {},
+                    selected: 'selected',
+                    open: opened.add,
+                    onMove: (_, _, _) {},
+                    onMenu: (_, _) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      Finder key(String value) => find.byKey(ValueKey(value));
+      Color? fill(String id) =>
+          t.widget<Material>(key('project-tree-$id')).color;
+      final arrow = key('project-fold-root');
+      final pointer = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await pointer.addPointer(location: const Offset(450, 280));
+      await pointer.moveTo(t.getCenter(arrow));
+      await t.pumpAndSettle();
+      expect(fill('root'), Colors.transparent);
+      expect(fill('inactive'), Colors.transparent);
+      expect(fill('selected'), isNot(Colors.transparent));
+      final style = t.widget<IconButton>(arrow).style!;
+      expect(
+        style.overlayColor!.resolve({WidgetState.hovered}),
+        Colors.transparent,
+      );
+      expect(
+        find.ancestor(of: arrow, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(
+        style.side!.resolve({WidgetState.focused})!.style,
+        BorderStyle.solid,
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.text('Типография'), findsNothing);
+      expect(opened, isEmpty);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      expect(fill('selected'), isNot(Colors.transparent));
+      await t.tap(find.text('Библиотека'));
+      expect(opened, ['inactive']);
+      await pointer.removePointer();
+    },
+  );
+
+  test(
+    'Home preferences validate width and do not follow a non-household list',
+    () {
+      final state = DailyViewState.read({
+        'panelHidden': true,
+        'panelWidth': 980,
+      }, home: true);
+      expect(state.panelWidth, 310);
+      expect(state.panelHidden, true);
+      final other = DailyViewState.read(state.encode(), home: false);
+      expect(other.panelHidden, false);
+      expect(other.panelWidth, 212);
+      expect(VectorAppearance.decode({'scale': 999}).scale, 100);
+      expect(VectorAppearance.decode({'scale': '150'}).scale, 100);
+    },
+  );
+  testWidgets(
+    'Settings have one scale selector and reset without changing the route',
+    (t) => shell(t, (store, bounds, commands) async {
+      await press(
+        t,
+        LogicalKeyboardKey.digit6,
+        withKey: LogicalKeyboardKey.controlLeft,
+      );
+      Future<void> choose(Finder button) async {
+        expect(button, findsOneWidget);
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
+        await t.tap(button);
+        await t.pumpAndSettle();
+        await t.runAsync(store.saveTabs);
+        await t.pumpAndSettle();
+      }
+
+      await choose(find.byKey(const ValueKey('appearance-scale-125')));
+      expect(VectorAppearance.decode(store.appearanceData).scale, 125);
+      await choose(find.byTooltip('Сбросить масштаб (Ctrl+0)'));
+      expect(VectorAppearance.decode(store.appearanceData).scale, 100);
+      expect(find.text('Масштаб интерфейса'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }),
   );
 }

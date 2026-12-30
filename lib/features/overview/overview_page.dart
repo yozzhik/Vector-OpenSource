@@ -115,6 +115,21 @@ class OverviewPageState extends State<OverviewPage> {
   bool writing = false;
   Timer? clock;
   final _scroll = ScrollController();
+
+  void focusIdea() {
+    if (!IdeaInbox(widget.store.document.data).available) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    focus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && focus.hasFocus && focus.context != null) {
+        Scrollable.ensureVisible(
+          focus.context!,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
+  }
+
   final _proposalsIndex = ProposalInbox();
   ProposalKey? _returnTo;
   void openProposals() => _proposals(initial: _returnTo);
@@ -631,10 +646,7 @@ class OverviewPageState extends State<OverviewPage> {
                 ],
                 if (!inbox.available || inbox.entries.isNotEmpty)
                   SliverToBoxAdapter(
-                    child: _head('Мысли', () {
-                      _scroll.jumpTo(0);
-                      focus.requestFocus();
-                    }, icon: Icons.add),
+                    child: _head('Мысли', focusIdea, icon: Icons.add),
                   ),
                 if (!inbox.available)
                   SliverToBoxAdapter(

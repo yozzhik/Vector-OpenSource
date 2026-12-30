@@ -373,6 +373,10 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     Set<String> checked = const {},
     Set<String> headings = const {},
   }) {
+    pos =
+        (Navigator.of(context).overlay!.context.findRenderObject()!
+                as RenderBox)
+            .globalToLocal(pos);
     final size = MediaQuery.sizeOf(context);
     return showMenu<String>(
       context: context,

@@ -20,6 +20,7 @@ import 'task_surface.dart';
 import '../../domain/task_center.dart';
 
 part 'daily_controls.dart';
+part 'home_panel.dart';
 part 'daily_actions.dart';
 
 class TaskListPage extends StatefulWidget {
@@ -71,6 +72,8 @@ class TaskListPageState extends State<TaskListPage>
   Timer? _midnight;
   String? get _memberFilter => _view.member;
   bool get _byPriority => _view.byPriority;
+  DailyGroup? get _group => _view.group;
+  set _group(DailyGroup? group) => _view.group = group;
   bool get _canAdd =>
       TaskActionTarget.canWriteWorkspace(widget.store.document.data);
 
@@ -137,7 +140,9 @@ class TaskListPageState extends State<TaskListPage>
   void _changeView(VoidCallback change, {bool reset = true}) {
     if (reset && _scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
+      final scope = (_memberFilter, _view.filter, _byPriority);
       change();
+      if (scope != (_memberFilter, _view.filter, _byPriority)) _group = null;
       _refresh();
     });
     widget.onViewChange?.call();
@@ -162,12 +167,15 @@ class TaskListPageState extends State<TaskListPage>
       filter: _view.filter,
       member: _memberFilter,
     );
+    if (!_daily.groups.containsKey(_group) || added != null) _group = null;
     _next = null;
     for (final entry in _daily.groups.entries) {
       if (added != null && entry.value.contains(added)) {
         _view.folded.remove((_view.filter, entry.key));
       }
-      if (_view.isFolded(entry.key)) continue;
+      if (_group != null && entry.key != _group || _view.isFolded(entry.key)) {
+        continue;
+      }
       _next ??= entry.value
           .where(
             (task) =>
@@ -330,7 +338,7 @@ class TaskListPageState extends State<TaskListPage>
     await _edit(() => task['title'] = result.trim(), () => task['title'] = old);
   }
 
-  Widget _memberPicker() {
+  Widget _memberPicker({bool iconOnly = false}) {
     final members = (widget.store.document.data['members'] as List)
         .cast<JsonObject>();
     final value = _memberFilter;
@@ -366,25 +374,30 @@ class TaskListPageState extends State<TaskListPage>
             ),
           ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.people_outline, size: 15),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                name ?? empty,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
+      child: iconOnly
+          ? const SizedBox.square(
+              dimension: 28,
+              child: Icon(Icons.person_search_outlined, size: 17),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.people_outline, size: 15),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      name ?? empty,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  const Icon(Icons.expand_more, size: 14),
+                ],
               ),
             ),
-            const Icon(Icons.expand_more, size: 14),
-          ],
-        ),
-      ),
     );
   }
 
@@ -488,7 +501,10 @@ class TaskListPageState extends State<TaskListPage>
   Widget build(BuildContext context) {
     final color = context.appearance.color;
     final home = widget.list == 'home';
-    final groups = _daily.groups;
+    final groups = {
+      for (final e in _daily.groups.entries)
+        if (_group == null || e.key == _group) e.key: e.value,
+    };
     final filtered = _memberFilter != null || _view.filter != DailyFilter.all;
     final hint = TextStyle(color: color(VectorColor.text3), fontSize: 13);
     return Align(
@@ -503,15 +519,34 @@ class TaskListPageState extends State<TaskListPage>
               : const EdgeInsets.fromLTRB(24, 22, 24, 0),
           child: LayoutBuilder(
             builder: (context, bounds) {
+              final dockable =
+                  home && bounds.maxWidth >= 820 && bounds.maxHeight >= 385;
+              final docked = dockable && !_view.panelHidden;
+              final limit = (bounds.maxWidth - 620).clamp(176.0, 310.0);
+              final left = docked ? _view.panelWidth.clamp(176.0, limit) : 0.0;
               final wide =
-                  bounds.maxWidth >= 990 &&
+                  (!home ||
+                      _daily.counts[DailyFilter.all] != 0 ||
+                      _memberFilter != null) &&
+                  bounds.maxWidth >= (docked ? left + 808 : 990) &&
                   bounds.maxHeight >= 515 &&
                   MediaQuery.textScalerOf(context).scale(14) <= 17.5;
-              final panelWidth = (bounds.maxWidth * .245).clamp(264.0, 334.0);
+              final panelWidth = ((bounds.maxWidth - left) * .245).clamp(
+                238.0,
+                334.0,
+              );
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (docked) ...[
+                    SizedBox(
+                      width: left,
+                      child: _homePanel(() => _toggleHomePanel(true)),
+                    ),
+                    _panelDivider(limit),
+                  ],
                   Expanded(
+                    key: const ValueKey('daily-main'),
                     child: LayoutBuilder(
                       builder: (context, box) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -522,6 +557,20 @@ class TaskListPageState extends State<TaskListPage>
                             spacing: 10,
                             runSpacing: 6,
                             children: [
+                              if (home && !docked)
+                                IconButton(
+                                  tooltip: 'Показать панель «Дома»',
+                                  onPressed: () => _toggleHomePanel(dockable),
+                                  icon: const Icon(
+                                    Icons.view_sidebar_outlined,
+                                    size: 19,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 30,
+                                    height: 30,
+                                  ),
+                                ),
                               if (box.maxWidth < 700)
                                 Text(
                                   home ? 'Дом' : 'Личные задачи',
@@ -537,7 +586,7 @@ class TaskListPageState extends State<TaskListPage>
                                       ? Icons.home_outlined
                                       : Icons.check_circle_outline,
                                 ),
-                              if (home)
+                              if (home && !docked)
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     maxWidth: 195,
@@ -565,6 +614,16 @@ class TaskListPageState extends State<TaskListPage>
                             ],
                           ),
                           if (!wide) ...[const SizedBox(height: 9), _filters()],
+                          if (_group != null && !docked)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: () =>
+                                    _changeView(() => _group = null),
+                                icon: const Icon(Icons.close, size: 15),
+                                label: Text('Группа · ${_group!.label}'),
+                              ),
+                            ),
                           SizedBox(height: box.maxWidth < 700 ? 8 : 14),
                           _composer(),
                           Expanded(

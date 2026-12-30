@@ -32,6 +32,10 @@ class _LabMenuItem {
 extension _LabMenu on _ProjectNotesState {
   Future<String?> _showLabMenu(Offset pos, List<_LabMenuItem> items) {
     final color = _color;
+    pos =
+        (Navigator.of(context).overlay!.context.findRenderObject()!
+                as RenderBox)
+            .globalToLocal(pos);
     final size = MediaQuery.sizeOf(context);
     final dx = pos.dx.clamp(0.0, math.max(0.0, size.width - 8)).toDouble();
     final dy = pos.dy.clamp(0.0, math.max(0.0, size.height - 8)).toDouble();
