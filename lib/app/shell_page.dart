@@ -10,6 +10,7 @@ import 'package:vector/shared/vector_dialog.dart';
 
 import 'app_page.dart';
 import 'navigation_history.dart';
+import '../data/draft_book.dart';
 import 'working_tabs.dart';
 import 'window_caption.dart';
 import 'search/search_entries.dart';
@@ -112,6 +113,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   bool get _useRail => MediaQuery.sizeOf(context).width < _railWidth;
   bool _drawer = false;
   final _pages = <WorkingTab, _LivePage>{};
+  // Like daily drafts, follow undo-close without keeping a page mounted.
+  var _ideaInputs = Expando<OverviewDraft>();
+  OverviewDraft get _ideaDraft =>
+      _ideaInputs[_session.active] ??= OverviewDraft();
   final _shellFocus = FocusNode();
   final _taskDetails = FocusNode();
   _LivePage get _live => _pages.putIfAbsent(_session.active, _LivePage.new);
@@ -358,6 +363,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     await _flushDrafts();
     await widget.store.save();
     await widget.store.saveTabs();
+    await widget.store.recovery?.flush();
   }
 
   @override
@@ -411,6 +417,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         _clearDiary();
         _source = widget.store.document;
         _session.discardDailyDrafts();
+        _ideaInputs = Expando<OverviewDraft>();
         _pages.removeWhere((tab, _) => tab != _session.active);
       } else {
         restoreTabs();
@@ -668,7 +675,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       : _page == AppPage.overview
       ? OverviewPage(
           key: overviewKey,
-          draft: _live.ideaDraft,
+          draft: _ideaDraft,
           openMessage: _openProposalMessage,
           store: widget.store,
           revision: revision,

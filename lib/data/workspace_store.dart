@@ -4,10 +4,17 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'attachment_history.dart';
+import 'draft_book.dart';
 import 'note_history.dart';
 import 'project_package.dart';
 import 'profile_paths.dart';
 import 'vector_document.dart';
+
+final _books = Expando<DraftBook>();
+
+extension WorkspaceRecovery on WorkspaceStore {
+  DraftBook? get recovery => _books[this];
+}
 
 /// One writer per directory. The OS releases the lock on process exit.
 class WorkspaceStore {
@@ -120,6 +127,7 @@ class WorkspaceStore {
   String? _lastSaved;
   Future<void> _pending = Future.value();
   bool _closed = false;
+  bool _fromBackup = false;
   int _revision = 0;
   int _failedWrites = 0;
   final _changes = StreamController<void>.broadcast();
@@ -147,7 +155,17 @@ class WorkspaceStore {
     try {
       await lock.lock(FileLock.exclusive);
       final store = WorkspaceStore._(directory, lock);
+      final primary = await store._file('workspace.json').exists();
       await store._load();
+      if (Platform.isWindows) {
+        final book = DraftBook(store._file('drafts.dat'), () => store.document);
+        _books[store] = book;
+        if (primary && !store._fromBackup) {
+          await book.load();
+        } else {
+          await book.reset();
+        }
+      }
       await store._readTabs();
       return store;
     } catch (_) {
@@ -200,6 +218,7 @@ class WorkspaceStore {
       if (!await backup.exists()) continue;
       try {
         await _restore(backup, damaged: damaged);
+        _fromBackup = true;
         return true;
       } on UnsupportedVectorSchema {
         rethrow;
@@ -291,6 +310,7 @@ class WorkspaceStore {
       _failedWrites++;
     });
     await write;
+    recovery?.prune();
     if (!_closed) _changes.add(null);
   }
 
@@ -321,8 +341,7 @@ class WorkspaceStore {
       return;
     }
     await _commit(document.encode());
-    await _commit(snapshot);
-    document = imported;
+    await _replaceDocument(imported, snapshot);
     _changes.add(null);
   });
 
@@ -379,6 +398,7 @@ class WorkspaceStore {
       if (captured == _revision) await _commit(await runIsolated(next.encode));
     } while (captured != _revision);
     document = next;
+    recovery?.prune(switching: true);
     _changes.add(null);
   });
 
@@ -545,16 +565,26 @@ class WorkspaceStore {
     final backup = _file('previous.json');
     final raw = await backup.readAsString();
     final previous = await _decode(raw);
-    await _commit(previous.encode());
-    document = previous;
+    await _replaceDocument(previous, previous.encode());
     _changes.add(null);
   });
+  Future<void> _replaceDocument(VectorDocument next, String snapshot) async {
+    final book = recovery;
+    if (book == null) {
+      await _commit(snapshot);
+    } else {
+      await book.reset(() => _commit(snapshot));
+    }
+    document = next;
+  }
+
   Future<void> close() async {
     if (_closed) return;
     if (localTabs.isNotEmpty) saveTabs();
     _closed = true;
     await _pending;
     await _writingTabs;
+    await recovery?.close();
     await _lock.close();
     await _changes.close();
   }

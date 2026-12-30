@@ -205,7 +205,47 @@ extension _LabEditor on _ProjectNotesState {
     }
   }
 
+  DraftTarget _target(JsonObject note) => draftTarget(
+    DraftKind.note,
+    project: widget.project['id'],
+    id: note['id'],
+  );
+
+  Widget _resumeNote(JsonObject note) => RecoveryStrip(
+    book: widget.store?.recovery,
+    owner: note,
+    target: _target(note),
+    available: () =>
+        !editing && _canEditNote(note) && identical(note, widget.current),
+    restore: (item) {
+      _beginEdit(note);
+      titleCtrl.text = item.title ?? '';
+      bodyCtrl.value = resumedValue(item);
+      _refresh(() => status = 'Черновик');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(editingNote, note)) return;
+        bodyFocus.requestFocus();
+        _locateOffset(bodyCtrl.selection.extentOffset);
+      });
+    },
+  );
+
   void _markTyping() {
+    final note = editingNote;
+    final book = widget.store?.recovery;
+    if (book != null && note != null && _canEditNote(note)) {
+      if (_draftMatches()) {
+        book.finish(note);
+      } else {
+        book.stage(
+          note,
+          _target(note),
+          bodyCtrl.text,
+          title: titleCtrl.text,
+          offset: bodyCtrl.selection.extentOffset,
+        );
+      }
+    }
     _holdQuoteDraft = false;
     saveTimer?.cancel();
     if (mounted && status != 'Сохранение…') {
@@ -573,11 +613,17 @@ extension _LabEditor on _ProjectNotesState {
       return false;
     }
     late VoidCallback rollback;
+    final book = widget.store?.recovery;
+    if (book?.maySaveNote(note) == false) {
+      if (mounted) _refresh(() => status = 'Версия изменилась');
+      return false;
+    }
     final ok = await widget.commit(() {
       rollback = _history.write(note, body, title: name);
     }, () => rollback());
     if (mounted && identical(editingNote, note)) {
       final fresh = rawTitle == titleCtrl.text.trim() && body == bodyCtrl.text;
+      if (ok) book?.savedNote(note, fresh: fresh);
       _refresh(
         () => status = !ok
             ? 'Ошибка сохранения'
@@ -616,7 +662,10 @@ extension _LabEditor on _ProjectNotesState {
 
   bool _persistDraftNow(JsonObject note) {
     if (!editing || !identical(editingNote, note)) return false;
-    if (!_canEditNote(note)) return false;
+    if (!_canEditNote(note) ||
+        widget.store?.recovery?.maySaveNote(note) == false) {
+      return false;
+    }
     final rawTitle = titleCtrl.text.trim();
     final name = rawTitle.isEmpty ? 'Без названия' : rawTitle;
     final body = bodyCtrl.text;
@@ -649,7 +698,9 @@ extension _LabEditor on _ProjectNotesState {
   // ───────────── Editor UI ─────────────
 
   VectorColor get _saveTint => switch (status) {
-    'Ошибка сохранения' || 'Нет доступа для записи' => VectorColor.danger,
+    'Ошибка сохранения' ||
+    'Нет доступа для записи' ||
+    'Версия изменилась' => VectorColor.danger,
     'Сохранение…' || 'Черновик' => VectorColor.accent,
     _ => VectorColor.text2,
   };

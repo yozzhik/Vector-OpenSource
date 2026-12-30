@@ -120,6 +120,47 @@ class RouteIndex {
     return exists(route) ? route : null;
   }
 
+  /// Resolve paths only for the open chooser. Never persist search terms or titles.
+  String? trail(AppRoute route) {
+    final pid = projectOf(route);
+    if (pid == null) return '';
+    var p = projects[pid];
+    bool readable(JsonObject? row) =>
+        row != null &&
+        row['hidden'] != true &&
+        row['archived'] != true &&
+        row['members'] is List &&
+        (row['members'] as List).contains('me');
+    if (!readable(p)) return null;
+    final parts = <String>[];
+    if (route.page == AppPage.note) {
+      final n = note(route);
+      if (n?['hidden'] == true || n?['archived'] == true) return null;
+      final rows = p?['labFolders'];
+      final seen = <String>{};
+      Object? id = n?['folderId'];
+      while (rows is List && id is String && seen.add(id)) {
+        final row = rows
+            .whereType<JsonObject>()
+            .where((f) => f['id'] == id)
+            .singleOrNull;
+        if (row == null || row['hidden'] == true || row['archived'] == true) {
+          break;
+        }
+        parts.add(row['name']?.toString() ?? 'Папка');
+        id = row['parentId'];
+      }
+    }
+    final seen = <Object?>{};
+    while (p != null && readable(p) && seen.add(p['id'])) {
+      if (route.page != AppPage.project || p['id'] != pid) {
+        parts.add(p['title']?.toString() ?? 'Проект');
+      }
+      p = projects[p['parentId']];
+    }
+    return parts.reversed.join(' / ');
+  }
+
   String title(AppRoute route, {bool full = false}) {
     final project = projects[projectOf(route)]?['title']?.toString();
     final page = route.page;
@@ -263,6 +304,15 @@ class WorkingTabs {
       compact = saved['compact'] == true;
     }
     if (tabs.isEmpty) tabs.add(WorkingTab(overview));
+    if (saved is JsonObject && saved['recentTabs'] is List) {
+      for (final i in (saved['recentTabs'] as List).whereType<int>().take(
+        limit,
+      )) {
+        if (i >= 0 && i < tabs.length && !_recent.contains(tabs[i])) {
+          _recent.add(tabs[i]);
+        }
+      }
+    }
     active = selected ?? tabs.first;
   }
   static const limit = 80;
@@ -287,6 +337,15 @@ class WorkingTabs {
 
   final folded = <String>{};
   bool compact = false;
+  final _recent = <WorkingTab>[];
+  Iterable<WorkingTab> get recent => _recent.where(tabs.contains);
+
+  void _remember(WorkingTab tab) {
+    _recent.removeWhere((t) => t == tab || !tabs.contains(t));
+    _recent.insert(0, tab);
+    _active = tab;
+  }
+
   late WorkingTab _active;
   WorkingTab get active => _active;
 
@@ -295,7 +354,7 @@ class WorkingTabs {
     if (!tabs.contains(tab)) return;
     _back.clear();
     _forward.clear();
-    _active = tab;
+    _remember(tab);
   }
 
   final _back = <_Jump>[], _forward = <_Jump>[];
@@ -320,7 +379,7 @@ class WorkingTabs {
       target: active,
     ));
     if (returnPath.length > NavigationHistory.limit) returnPath.removeAt(0);
-    _active = destination;
+    _remember(destination);
   }
 
   void traverse(RouteIndex index, {required bool forward}) {
@@ -463,6 +522,7 @@ class WorkingTabs {
         {..._encode(l.route), if (l.name != null) 'name': l.name},
     ],
     'recentNotes': recentNotes.toList(),
+    'recentTabs': recent.map(tabs.indexOf).toList(),
     'folded': folded.toList(),
     'compact': compact,
   };

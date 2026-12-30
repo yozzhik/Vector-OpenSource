@@ -5,6 +5,7 @@ extension _DailyActions on TaskListPageState {
     if (text.trim().isEmpty || _busy || !_canAdd) return;
     final doc = widget.store.document;
     final view = _view;
+    final book = widget.store.recovery;
     final task = createListTask(doc, widget.list, text, DateTime.now());
     final target = TaskActionTarget(doc.data, task);
     if (!target.writable) return;
@@ -26,6 +27,8 @@ extension _DailyActions on TaskListPageState {
     }
     // A route may have been closed during the write. Never resurrect a
     // submitted draft on Back, or clear a newer one typed during the save.
+    book?.finish(view, matching: text);
+    if (book != null) unawaited(book.flush());
     if (view.draft == text) {
       view.draft = '';
       view.due = view.priority = null;

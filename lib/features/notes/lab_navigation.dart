@@ -249,6 +249,14 @@ extension _LabNavigation on _ProjectNotesState {
                     : _labToolbar(visible, note),
               ),
               if (!focused && section == 0 && note != null) _locationBar(note),
+              if (section == 0 &&
+                  note != null &&
+                  note['id'] is String &&
+                  widget.project['id'] is String)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  child: _resumeNote(note),
+                ),
               Expanded(
                 child: section == 0
                     ? note != null && !editing

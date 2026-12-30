@@ -5,7 +5,6 @@ part of 'shell_page.dart';
 /// leak into them when the toolbar or the task inspector rebuilds.
 class _LivePage {
   final overview = GlobalKey<OverviewPageState>();
-  final ideaDraft = OverviewDraft();
   final tasks = GlobalKey<MinePageState>();
   final home = GlobalKey<TaskListPageState>();
   final personal = GlobalKey<TaskListPageState>();
@@ -20,6 +19,7 @@ class _LivePage {
   ChatReveal? chatReveal;
   PlanningView? planView;
   JsonObject? task;
+  FocusNode? lastInput;
   Widget? child;
 }
 
@@ -65,13 +65,29 @@ extension _ShellNavigation on _MyHomePageState {
     );
   }
 
+  void _rememberInput() {
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (ctx == null ||
+        ModalRoute.of(ctx)?.isCurrent != true ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() == null) {
+      return;
+    }
+    if (ctx.findAncestorWidgetOfExactType<PageStorage>()?.bucket ==
+        _live.storage) {
+      _live.lastInput = node;
+    }
+  }
+
   void changeTabs(VoidCallback action) {
     if (switchingSpace) return;
+    _rememberInput();
     final old = _session.active, previous = _route;
     _refreshShell(() {
       action();
       _pages.removeWhere((tab, _) => !_session.tabs.contains(tab));
       if (old == _session.active && previous != _route) {
+        _live.lastInput = null;
         _live.reveal = null;
         _live.searchRequest = null;
         _live.capture = null;
@@ -150,6 +166,19 @@ extension _ShellNavigation on _MyHomePageState {
   void activateTab(WorkingTab tab) {
     if (!_session.tabs.contains(tab)) return;
     changeTabs(() => _session.active = tab);
+    final node = _live.lastInput;
+    if (node != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            _session.active != tab ||
+            node.context?.mounted != true ||
+            !node.canRequestFocus ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        node.requestFocus();
+      });
+    }
   }
 
   void cycle(int step) {
@@ -239,6 +268,12 @@ extension _ShellNavigation on _MyHomePageState {
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
             _live.tasks.currentState?.focusSearch(),
       const SingleActivator(LogicalKeyboardKey.keyK, control: true): search,
+      const SingleActivator(
+        LogicalKeyboardKey.keyA,
+        control: true,
+        shift: true,
+      ): () =>
+          _manageTabs(RouteIndex(widget.store.document.data)),
       const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
           search(separate: true),
       const SingleActivator(

@@ -268,6 +268,7 @@ extension _DailyControls on TaskListPageState {
                       _view.priority = next;
                     }
                   });
+                  _checkpoint();
                   _focus.requestFocus();
                 },
           child: Row(
@@ -305,6 +306,7 @@ extension _DailyControls on TaskListPageState {
             _view.priority = _priority;
           }
           _view.draft = text;
+          _checkpoint();
         },
         onSubmitted: _add,
         style: const TextStyle(fontSize: 14),

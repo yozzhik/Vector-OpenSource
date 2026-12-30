@@ -7,9 +7,9 @@ extension _WorkspaceControls on _MyHomePageState {
     final project = projectOf(_route);
     final folder = _page == AppPage.note ? activeNote?.note['folderId'] : null;
     if (!visit(overview, separate: true, reuse: true)) return;
-    if (project != null) {
-      _live.ideaDraft.sourceProject = project;
-      _live.ideaDraft.sourceFolder = folder is String ? folder : null;
+    if (_ideaDraft.empty) {
+      _ideaDraft.sourceProject = project;
+      _ideaDraft.sourceFolder = folder is String ? folder : null;
     }
     final page = _live.overview;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -104,9 +104,94 @@ extension _WorkspaceControls on _MyHomePageState {
     if (n != null && mounted) await _saveScale(n);
   }
 
+  /// A draft may outlive its tab or the day it was written. Resolve only
+  /// destinations with current access. The window never sees draft text.
+  Widget _draftRoutes(RouteIndex index, ValueChanged<VoidCallback> finish) {
+    final book = widget.store.recovery;
+    if (book == null) return const SizedBox.shrink();
+    final source = widget.store.document;
+    return StreamBuilder<void>(
+      stream: book.changes,
+      builder: (ctx, _) {
+        if (!mounted || source != widget.store.document) {
+          return const SizedBox.shrink();
+        }
+        final routes = <AppRoute>{};
+        for (final target in book.pending) {
+          final route = switch (target.kind) {
+            DraftKind.idea => overview,
+            DraftKind.home => (page: AppPage.home, id: null),
+            DraftKind.personal => (page: AppPage.personal, id: null),
+            DraftKind.diary => (page: AppPage.diary, id: target.id),
+            DraftKind.note => (
+              page: AppPage.note,
+              id: Uri(pathSegments: [target.project!, target.id!]).toString(),
+            ),
+          };
+          if (index.exists(route) && index.trail(route) != null) {
+            routes.add(route);
+          }
+        }
+        if (routes.isEmpty) return const SizedBox.shrink();
+        return PopupMenuButton<AppRoute>(
+          key: const ValueKey('draft-routes'),
+          tooltip: 'К черновикам',
+          position: PopupMenuPosition.under,
+          onSelected: (route) => finish(() {
+            if (!routes.contains(route) ||
+                source != widget.store.document ||
+                !RouteIndex(source.data).exists(route) ||
+                RouteIndex(source.data).trail(route) == null) {
+              unavailable();
+              return;
+            }
+            visit(route, separate: true, reuse: true, validate: true);
+          }),
+          itemBuilder: (_) => [
+            for (final route in routes)
+              PopupMenuItem(
+                value: route,
+                child: Text(
+                  index.title(route, full: true),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.restore_rounded,
+                  size: 18,
+                  color: ctx.appearance.color(VectorColor.accent),
+                ),
+                if (MediaQuery.sizeOf(ctx).width >= 500)
+                  Text(
+                    ' Черновики · ${routes.length}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: ctx.appearance.color(VectorColor.accent),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _manageTabs(RouteIndex index) async {
+    _rememberInput();
     final session = _session;
     final list = session.tabs;
+    final rowKeys = <WorkingTab, GlobalKey>{};
+    var query = '', cursor = -1;
+    var recent = list.length > 10;
+    var sections = list.length <= 10;
     final result = await showDialog<VoidCallback>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -119,16 +204,90 @@ extension _WorkspaceControls on _MyHomePageState {
           }
 
           void finish(VoidCallback action) => Navigator.pop(ctx, action);
+
+          final terms = query.trim().toLowerCase().split(RegExp(r'\s+'));
+          final paths = {for (final tab in list) tab: index.trail(tab.route)};
+          final order = recent
+              ? <WorkingTab>{...session.recent, ...list}
+              : list;
+          final exact = <WorkingTab>[],
+              prefix = <WorkingTab>[],
+              partial = <WorkingTab>[];
+          for (final tab in order) {
+            final path = paths[tab];
+            if (path == null || !index.exists(tab.route)) {
+              if (query.isEmpty) partial.add(tab);
+              continue;
+            }
+            final label = '$path ${index.title(tab.route, full: true)}'
+                .toLowerCase();
+            if (!terms.every(label.contains)) continue;
+            final words = label.split(RegExp(r'\s+'));
+            if (query.trim().isEmpty || terms.every(words.contains)) {
+              exact.add(tab);
+            } else if (terms.every(
+              (term) => words.any((w) => w.startsWith(term)),
+            )) {
+              prefix.add(tab);
+            } else {
+              partial.add(tab);
+            }
+          }
+          final hits = [...exact, ...prefix, ...partial];
+          final selected = cursor >= 0 && cursor < hits.length
+              ? hits[cursor]
+              : null;
+          void select(WorkingTab tab) => finish(() {
+            final live = RouteIndex(widget.store.document.data);
+            if (!live.exists(tab.route) || live.trail(tab.route) == null) {
+              unavailable();
+              return;
+            }
+            activateTab(tab);
+          });
+
+          KeyEventResult navigate(FocusNode _, KeyEvent event) {
+            if (event is KeyUpEvent || hits.isEmpty) {
+              return KeyEventResult.ignored;
+            }
+            final step = event.logicalKey == LogicalKeyboardKey.arrowDown
+                ? 1
+                : event.logicalKey == LogicalKeyboardKey.arrowUp
+                ? -1
+                : 0;
+            if (step == 0) return KeyEventResult.ignored;
+            rebuild(
+              () => cursor = cursor < 0
+                  ? (step > 0 ? 0 : hits.length - 1)
+                  : (cursor + step) % hits.length,
+            );
+            final key = rowKeys[hits[cursor]];
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final row = key?.currentContext;
+              if (row != null && row.mounted) {
+                Scrollable.ensureVisible(row, alignment: .4);
+              }
+            });
+            return KeyEventResult.handled;
+          }
+
           Widget row(int i) {
             final tab = list[i];
-            final title = index.title(tab.route, full: true);
+            final path = paths[tab];
+            final allowed = path != null && index.exists(tab.route);
+            final title = allowed
+                ? index.title(tab.route, full: true)
+                : 'Недоступно';
+            final label = allowed ? index.title(tab.route) : title;
             final active = tab == session.active;
             final left = i > 0 && list[i - 1].pinned == tab.pinned;
             final right =
                 i + 1 < list.length && list[i + 1].pinned == tab.pinned;
             return Material(
-              key: ObjectKey(tab),
-              color: active ? c(VectorColor.accentSoft) : Colors.transparent,
+              key: rowKeys.putIfAbsent(tab, GlobalKey.new),
+              color: (selected == null ? active : tab == selected)
+                  ? c(VectorColor.accentSoft)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(7),
               child: Row(
                 children: [
@@ -137,11 +296,11 @@ extension _WorkspaceControls on _MyHomePageState {
                       selected: active,
                       button: true,
                       child: InkWell(
-                        onTap: () => finish(() => activateTab(tab)),
+                        onTap: allowed ? () => select(tab) : null,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 10,
+                            vertical: 8,
                           ),
                           child: Row(
                             children: [
@@ -157,12 +316,37 @@ extension _WorkspaceControls on _MyHomePageState {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Tooltip(
-                                  message: title,
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 14),
+                                  message: allowed && path.isNotEmpty
+                                      ? '$path / $label'
+                                      : title,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        allowed && path.isNotEmpty
+                                            ? label
+                                            : title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: active
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                      if (allowed && path.isNotEmpty)
+                                        Text(
+                                          path,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: c(VectorColor.text2),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -214,7 +398,7 @@ extension _WorkspaceControls on _MyHomePageState {
           return Dialog(
             insetPadding: const EdgeInsets.all(14),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 630, maxHeight: 580),
+              constraints: const BoxConstraints(maxWidth: 690, maxHeight: 650),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -231,6 +415,7 @@ extension _WorkspaceControls on _MyHomePageState {
                             ),
                           ),
                         ),
+                        _draftRoutes(index, finish),
                         _BarButton(
                           'Закрыть окно вкладок',
                           Icons.close,
@@ -239,67 +424,141 @@ extension _WorkspaceControls on _MyHomePageState {
                       ],
                     ),
                     const SizedBox(height: 8),
+                    Focus(
+                      onKeyEvent: navigate,
+                      child: TextField(
+                        key: const ValueKey('tab-search'),
+                        autofocus: true,
+                        onChanged: (value) => rebuild(() {
+                          query = value;
+                          cursor = value.trim().isEmpty ? -1 : 0;
+                        }),
+                        onSubmitted: (_) {
+                          if (hits.isNotEmpty) select(selected ?? hits.first);
+                        },
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.search, size: 19),
+                          hintText: 'Вкладка, проект или папка',
+                          suffixIcon: MediaQuery.sizeOf(ctx).width < 620
+                              ? null
+                              : const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: Text(
+                                    'Ctrl+Shift+A  ·  ↑ ↓  Enter',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: () => rebuild(() {
+                            recent = false;
+                            cursor = -1;
+                          }),
+                          child: Text(
+                            query.isEmpty
+                                ? 'Открыто · ${list.length}'
+                                : 'Найдено · ${hits.length}',
+                            style: TextStyle(
+                              color: c(
+                                !recent
+                                    ? VectorColor.accent
+                                    : VectorColor.text2,
+                              ),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => rebuild(() {
+                            recent = true;
+                            cursor = -1;
+                          }),
+                          child: Text(
+                            'Недавние',
+                            style: TextStyle(
+                              color: c(
+                                recent ? VectorColor.accent : VectorColor.text2,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (query.isEmpty)
+                          _BarButton(
+                            'Основные разделы',
+                            sections
+                                ? Icons.expand_less
+                                : Icons.grid_view_rounded,
+                            () => rebuild(() => sections = !sections),
+                          ),
+                      ],
+                    ),
                     Flexible(
                       child: ListView(
                         shrinkWrap: true,
                         children: [
-                          Text(
-                            'Основные разделы',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: c(VectorColor.text3),
+                          if (sections && query.isEmpty) ...[
+                            Text(
+                              'Основные разделы',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: c(VectorColor.text3),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 5),
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 5,
-                            children: [
-                              for (final page in [
-                                AppPage.overview,
-                                AppPage.home,
-                                AppPage.personal,
-                                AppPage.mine,
-                                AppPage.projects,
-                                AppPage.events,
-                                AppPage.diary,
-                                AppPage.focus,
-                                AppPage.planning,
-                                AppPage.chat,
-                                AppPage.ai,
-                                AppPage.settings,
-                              ])
-                                OutlinedButton.icon(
-                                  key: ValueKey('main-tab-${page.name}'),
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(0, 36),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
+                            const SizedBox(height: 5),
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 5,
+                              children: [
+                                for (final page in [
+                                  AppPage.overview,
+                                  AppPage.home,
+                                  AppPage.personal,
+                                  AppPage.mine,
+                                  AppPage.projects,
+                                  AppPage.events,
+                                  AppPage.diary,
+                                  AppPage.focus,
+                                  AppPage.planning,
+                                  AppPage.chat,
+                                  AppPage.ai,
+                                  AppPage.settings,
+                                ])
+                                  OutlinedButton.icon(
+                                    key: ValueKey('main-tab-${page.name}'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 36),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                    ),
+                                    icon: Icon(page.icon, size: 14),
+                                    label: Text(page.title),
+                                    onPressed: () => finish(
+                                      () => visit(
+                                        (page: page, id: null),
+                                        separate: true,
+                                        reuse: true,
+                                      ),
                                     ),
                                   ),
-                                  icon: Icon(page.icon, size: 14),
-                                  label: Text(page.title),
-                                  onPressed: () => finish(
-                                    () => visit(
-                                      (page: page, id: null),
-                                      separate: true,
-                                      reuse: true,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Открыто · ${list.length}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: c(VectorColor.text3),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          for (var i = 0; i < list.length; i++) row(i),
+                            const SizedBox(height: 12),
+                          ],
+                          if (hits.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Text(
+                                'Открытых вкладок по этому запросу нет',
+                              ),
+                            ),
+                          for (final tab in hits) row(list.indexOf(tab)),
                         ],
                       ),
                     ),

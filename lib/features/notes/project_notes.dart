@@ -8,6 +8,8 @@ import 'package:vector/shared/workspace_ui.dart';
 
 import '../../data/note_history.dart';
 import '../../data/workspace_store.dart';
+import '../../data/draft_book.dart';
+import '../../shared/recovery_strip.dart';
 import '../../domain/markdown_import.dart';
 import '../../domain/markdown_tokens.dart';
 import '../../shared/vector_dialog.dart';

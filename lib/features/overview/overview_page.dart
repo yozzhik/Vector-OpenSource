@@ -9,6 +9,8 @@ import 'package:vector/shared/vector_dialog.dart';
 import '../../core/save_change.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
+import '../../data/draft_book.dart';
+import '../../shared/recovery_strip.dart';
 import '../../domain/ideas.dart';
 import '../../domain/proposal_inbox.dart';
 import '../../domain/task_source.dart';
@@ -38,13 +40,14 @@ final _button = IconButton.styleFrom(
   visualDensity: VisualDensity.standard,
 );
 
-/// Memory only, scoped to a live tab. A pending save can finish after the
+/// Live input is scoped to the tab. A pending save can finish after the
 /// user has left the overview or has already returned to a new editor.
 class OverviewDraft {
   TextEditingValue _saved = TextEditingValue.empty;
   JsonObject? destination;
   String? sourceProject, sourceFolder;
   TextEditingController? _active;
+  bool get empty => (_active?.text ?? _saved.text).isEmpty;
 
   TextEditingController _attach() =>
       _active = TextEditingController.fromValue(_saved);
@@ -156,6 +159,49 @@ class OverviewPageState extends State<OverviewPage> {
     );
     if (!writableProjects.contains(destination)) destination = null;
   }
+
+  void _checkpoint() {
+    final book = widget.store.recovery;
+    if (book == null) return;
+    if (input.text.isEmpty) {
+      book.finish(widget.draft);
+      return;
+    }
+    final id = destination?['id'] ?? widget.draft.sourceProject;
+    book.stage(
+      widget.draft,
+      draftTarget(
+        DraftKind.idea,
+        project: id,
+        id: destination == null ? widget.draft.sourceFolder : null,
+      ),
+      input.text,
+      toProject: destination != null,
+      offset: input.selection.extentOffset,
+    );
+  }
+
+  Widget _resumeIdea(IdeaInbox inbox) => RecoveryStrip(
+    book: widget.store.recovery,
+    owner: widget.draft,
+    showStatus: true,
+    target: draftTarget(DraftKind.idea),
+    available: () => inbox.available && input.text.isEmpty && !writing,
+    restore: (draft) {
+      final target = draft.target;
+      _edit(() {
+        destination = draft.toProject
+            ? writableProjects
+                  .where((p) => p['id'] == target.project)
+                  .singleOrNull
+            : null;
+        widget.draft.sourceProject = target.project;
+        widget.draft.sourceFolder = draft.toProject ? null : target.id;
+        input.value = resumedValue(draft);
+      });
+      focus.requestFocus();
+    },
+  );
 
   void scheduleClock() {
     final n = DateTime.now();
@@ -657,6 +703,7 @@ class OverviewPageState extends State<OverviewPage> {
                     ),
                   ),
                 SliverToBoxAdapter(child: _captureRow(inbox)),
+                SliverToBoxAdapter(child: _resumeIdea(inbox)),
                 if (!inbox.available || inbox.entries.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _head(

@@ -98,6 +98,7 @@ extension _IdeaControls on OverviewPageState {
   }) async {
     if (writing || text != null && text.trim().isEmpty) return;
     final draft = widget.draft;
+    final book = widget.store.recovery;
     _edit(() => writing = true);
     try {
       final note = await widget.ideas.commit(
@@ -108,7 +109,11 @@ extension _IdeaControls on OverviewPageState {
         destination: choice?.place,
         noteTitle: choice?.title,
       );
-      if (index == null && !keepInput) draft._committed(text);
+      if (index == null && !keepInput) {
+        draft._committed(text);
+        book?.finish(draft, matching: text);
+        if (book != null) unawaited(book.flush());
+      }
       if (!mounted) return;
       if (choice != null &&
           note != null &&
@@ -261,6 +266,7 @@ extension _IdeaControls on OverviewPageState {
           _commit(inbox, index: index, project: projects[i]);
         } else {
           _edit(() => destination = i < 0 ? null : projects[i]);
+          _checkpoint();
         }
       },
       itemBuilder: (_) => [
@@ -351,6 +357,7 @@ extension _IdeaControls on OverviewPageState {
                 minLines: 1,
                 maxLines: 4,
                 textInputAction: TextInputAction.done,
+                onChanged: (_) => _checkpoint(),
                 onSubmitted: (_) => send(),
                 decoration: InputDecoration(
                   isDense: true,

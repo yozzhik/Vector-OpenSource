@@ -103,7 +103,7 @@ class _DataSettingsState extends State<DataSettings> {
       builder: (context) => VectorDialog(
         title: const Text('Загрузить резервную копию?'),
         content: Text(
-          'Файл «${selected.name}» заменит текущие данные. Предыдущую версию можно будет восстановить.',
+          'Файл «${selected.name}» заменит текущие данные. Предыдущую версию можно будет восстановить. Локальные черновики при замене удаляются без возврата.',
         ),
         destructive: true,
         confirmLabel: 'Загрузить',
@@ -468,7 +468,7 @@ class _DataSettingsState extends State<DataSettings> {
                   if (_projectOperation) feedback(),
                   heading('Резервная копия для себя'),
                   Text(
-                    'Все пространства, настройки и личный дневник с файлами, включая архив. JSON не зашифрован. Импорт заменит текущие данные.',
+                    'Все пространства, настройки и личный дневник с файлами, включая архив. JSON не зашифрован. Импорт заменит текущие данные. Локальные черновики защищены учётной записью Windows, доступны до 7 дней и не входят в экспорт.',
                     style: muted,
                   ),
                   const SizedBox(height: 14),

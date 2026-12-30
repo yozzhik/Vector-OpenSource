@@ -11,6 +11,8 @@ import '../../data/attachment_history.dart' show FileVersion;
 import '../../data/diary_file.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
+import '../../data/draft_book.dart';
+import '../../shared/recovery_strip.dart';
 import '../../shared/vector_palette.dart';
 import '../../shared/calendar_date.dart';
 import '../../shared/vector_dialog.dart';
@@ -253,6 +255,14 @@ class DiaryDraft extends ChangeNotifier {
         _note!['ownerId'] != 'me') {
       return;
     }
+    if (_selected == null && field == 'body') {
+      store.recovery?.stage(
+        this,
+        draftTarget(DraftKind.diary, id: day),
+        text,
+        offset: controller.selection.extentOffset,
+      );
+    }
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final rows = (_document.data['diaryNotes'] ??= <dynamic>[]) as List;
     if (_note == null) {
@@ -316,6 +326,7 @@ class DiaryDraft extends ChangeNotifier {
       }
       await store.save();
       if (rev == _revision) {
+        store.recovery?.finish(this);
         _modified.clear();
         dirty = false;
         failed = false;
@@ -530,6 +541,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     return LayoutBuilder(
       builder: (_, box) {
         final fits = box.maxWidth >= 680;
+        final short = box.maxHeight < 460;
         final rail = _rail && fits;
         final railWidth = box.maxWidth >= 960 ? 246.0 : 210.0;
         final compact = box.maxWidth - (rail ? railWidth : 0) < 610;
@@ -673,16 +685,30 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Text(
-                                              '$label  ·  ${weekdays[date.weekday - 1]}',
-                                              style: TextStyle(
-                                                color: c(VectorColor.accent),
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
+                                            if (!short) ...[
+                                              Text(
+                                                '$label  ·  ${weekdays[date.weekday - 1]}',
+                                                style: TextStyle(
+                                                  color: c(VectorColor.accent),
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(height: 6),
-                                            if (compact)
+                                              const SizedBox(height: 6),
+                                            ],
+                                            if (short)
+                                              FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  '${date.day} ${months[date.month - 1]} ${date.year}',
+                                                  style: TextStyle(
+                                                    fontSize: 18,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: c(VectorColor.text1),
+                                                  ),
+                                                ),
+                                              )
+                                            else if (compact)
                                               Text(
                                                 '${date.day} ${months[date.month - 1]} ${date.year}',
                                                 style: TextStyle(
@@ -777,6 +803,26 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                               color: c(VectorColor.stroke2),
                                             ),
                                             const SizedBox(height: 12),
+                                            if (draft._selected == null)
+                                              RecoveryStrip(
+                                                book: draft.store.recovery,
+                                                owner: draft,
+                                                target: draftTarget(
+                                                  DraftKind.diary,
+                                                  id: draft.day,
+                                                ),
+                                                available: () =>
+                                                    draft.available &&
+                                                    !draft.readOnly &&
+                                                    !draft.dirty &&
+                                                    draft._selected == null,
+                                                restore: (item) {
+                                                  draft.controller.value =
+                                                      resumedValue(item);
+                                                  draft.edit(item.text);
+                                                  _focus.requestFocus();
+                                                },
+                                              ),
                                             if (draft._selected != null)
                                               TextField(
                                                 key: ObjectKey(draft.title),
@@ -845,10 +891,11 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                                 ),
                                               ),
                                             ),
-                                            _DiaryFileBar(
-                                              key: _files,
-                                              draft: draft,
-                                            ),
+                                            if (!short || !draft.empty)
+                                              _DiaryFileBar(
+                                                key: _files,
+                                                draft: draft,
+                                              ),
                                           ],
                                         );
                                       },

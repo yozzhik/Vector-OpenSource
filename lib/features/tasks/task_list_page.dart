@@ -10,6 +10,8 @@ import '../../domain/task_status.dart';
 import '../../data/vector_document.dart';
 import '../../core/save_change.dart';
 import '../../data/workspace_store.dart';
+import '../../data/draft_book.dart';
+import '../../shared/recovery_strip.dart';
 import 'list_tasks.dart';
 import '../../domain/daily_tasks.dart';
 import '../../shared/calendar_date.dart';
@@ -90,6 +92,43 @@ class TaskListPageState extends State<TaskListPage>
     _input.text = _view.draft;
     _refresh();
   }
+
+  DraftTarget get _target =>
+      draftTarget(widget.list == 'home' ? DraftKind.home : DraftKind.personal);
+
+  void _checkpoint() {
+    final book = widget.store.recovery;
+    if (book == null) return;
+    if (_input.text.isEmpty) {
+      book.finish(_view);
+      return;
+    }
+    book.stage(
+      _view,
+      _target,
+      _input.text,
+      priority: _priority,
+      due: _due,
+      offset: _input.selection.extentOffset,
+    );
+  }
+
+  Widget _resumeTask() => RecoveryStrip(
+    book: widget.store.recovery,
+    owner: _view,
+    target: _target,
+    showStatus: true,
+    available: () => _canAdd && !_busy && _input.text.isEmpty,
+    restore: (draft) {
+      _draftChanged(() {
+        _view.due = draft.due;
+        _view.priority = draft.priority;
+        _view.draft = draft.text;
+        _input.value = resumedValue(draft);
+      });
+      _focus.requestFocus();
+    },
+  );
 
   void _schedule() {
     _midnight?.cancel();
@@ -630,6 +669,7 @@ class TaskListPageState extends State<TaskListPage>
                             child: CustomScrollView(
                               controller: _scroll,
                               slivers: [
+                                SliverToBoxAdapter(child: _resumeTask()),
                                 for (final entry in groups.entries) ...[
                                   SliverToBoxAdapter(
                                     child: _heading(
