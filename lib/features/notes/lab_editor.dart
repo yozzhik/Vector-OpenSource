@@ -655,7 +655,7 @@ extension _LabEditor on _ProjectNotesState {
         hintText: 'Название',
         hintStyle: TextStyle(
           fontFamily: 'Segoe UI',
-          fontSize: _narrow ? 22 : 23.5,
+          fontSize: _narrow ? 22 : 26,
           height: 1.24,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.3,
@@ -664,7 +664,7 @@ extension _LabEditor on _ProjectNotesState {
       ),
       style: TextStyle(
         fontFamily: 'Segoe UI',
-        fontSize: _narrow ? 22 : 23.5,
+        fontSize: _narrow ? 22 : 26,
         height: 1.24,
         fontWeight: FontWeight.w600,
         letterSpacing: -0.3,

@@ -45,7 +45,7 @@ ButtonStyle vectorActionStyle({
     animationDuration: Duration.zero,
     visualDensity: VisualDensity.standard,
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     textStyle: const TextStyle(
       fontFamily: 'Segoe UI',
       fontSize: 13,
@@ -99,7 +99,7 @@ class VectorDialog extends StatelessWidget {
     final theme = Theme.of(context);
     void cancel() => Navigator.of(context).pop();
     OutlineInputBorder border(VectorColor color) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: BorderRadius.circular(8),
       borderSide: BorderSide(color: c(color)),
     );
     final body = TextStyle(
@@ -160,35 +160,43 @@ class VectorDialog extends StatelessWidget {
       child: AlertDialog(
         backgroundColor: c(VectorColor.bg2),
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        elevation: 7,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: c(VectorColor.stroke3)),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
         ),
         insetPadding: const EdgeInsets.all(16),
-        titlePadding: const EdgeInsets.fromLTRB(20, 14, 14, 0),
+        titlePadding: EdgeInsets.zero,
         titleTextStyle: TextStyle(
           fontFamily: 'Segoe UI',
           fontSize: 18,
           fontWeight: FontWeight.w600,
           color: c(VectorColor.text1),
         ),
-        title: Row(
-          children: [
-            Expanded(child: title),
-            IconButton(
-              tooltip: 'Закрыть',
-              onPressed: cancel,
-              style: IconButton.styleFrom(
-                foregroundColor: c(VectorColor.text2),
-                focusColor: c(VectorColor.accentSoft),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
+        title: Container(
+          padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: c(VectorColor.headBg),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+            border: Border(bottom: BorderSide(color: c(VectorColor.stroke2))),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: title),
+              IconButton(
+                tooltip: 'Закрыть',
+                onPressed: cancel,
+                style: IconButton.styleFrom(
+                  foregroundColor: c(VectorColor.text2),
+                  focusColor: c(VectorColor.accentSoft),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
+                icon: const VectorIcon(Icons.close, size: 16),
               ),
-              icon: const VectorIcon(Icons.close, size: 16),
-            ),
-          ],
+            ],
+          ),
         ),
         contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
         contentTextStyle: body,

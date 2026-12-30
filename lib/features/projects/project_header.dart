@@ -56,10 +56,20 @@ extension _ProjectHeader on _WorkspaceState {
                           child: VectorIcon(Icons.circle, color: tint(hex)),
                         ),
                     ],
-                    child: VectorIcon(
-                      Icons.square_rounded,
-                      size: 14,
-                      color: tint(p['color']),
+                    child: Container(
+                      padding: EdgeInsets.all(compact || lab ? 5 : 8),
+                      decoration: BoxDecoration(
+                        color: context.surfaceTint(
+                          tint(p['color']),
+                          amount: .15,
+                        ),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: VectorIcon(
+                        Icons.layers_outlined,
+                        size: compact || lab ? 16 : 20,
+                        color: tint(p['color']),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -75,8 +85,9 @@ extension _ProjectHeader on _WorkspaceState {
                               ? 17
                               : compact
                               ? 19
-                              : 24,
-                          fontWeight: FontWeight.w600,
+                              : 25,
+                          letterSpacing: -.4,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -103,9 +114,12 @@ extension _ProjectHeader on _WorkspaceState {
                             width: 78,
                             child: LinearProgressIndicator(
                               value: done / tree.length,
-                              minHeight: 4,
+                              minHeight: 6,
+                              borderRadius: BorderRadius.circular(4),
                               backgroundColor: color(VectorColor.stroke2),
-                              color: color(VectorColor.accent),
+                              color: done == tree.length
+                                  ? color(VectorColor.success)
+                                  : tint(p['color']),
                             ),
                           ),
                           const SizedBox(width: 9),
@@ -211,6 +225,12 @@ extension _ProjectHeader on _WorkspaceState {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
+                        color: active
+                            ? color(VectorColor.accentSoft)
+                            : Colors.transparent,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(8),
+                        ),
                         border: Border(
                           bottom: BorderSide(
                             width: 2,

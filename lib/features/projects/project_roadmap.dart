@@ -289,20 +289,16 @@ extension _Roadmap on _WorkspaceState {
                         top: 4,
                         bottom: 5,
                       ),
-                      decoration: BoxDecoration(
-                        color: color(
-                          selected ? VectorColor.accentSoft : VectorColor.bg1,
-                        ),
-                        border: Border(
-                          bottom: BorderSide(
-                            width: 2,
-                            color: color(
-                              selected
-                                  ? VectorColor.accent
-                                  : VectorColor.stroke2,
-                            ),
-                          ),
-                        ),
+                      margin: const EdgeInsets.only(right: 5),
+                      decoration: context.workPanel(
+                        selected: selected,
+                        radius: 10,
+                        base: VectorColor.bg1,
+                        tone: complete
+                            ? color(VectorColor.success)
+                            : blocked != null
+                            ? color(VectorColor.warn)
+                            : null,
                       ),
                       child: item == null
                           ? Row(
@@ -318,6 +314,24 @@ extension _Roadmap on _WorkspaceState {
                               children: [
                                 Row(
                                   children: [
+                                    if (c != null && c.total > 0) ...[
+                                      SizedBox.square(
+                                        dimension: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          value: c.done / c.total,
+                                          color: color(
+                                            complete
+                                                ? VectorColor.success
+                                                : VectorColor.accent,
+                                          ),
+                                          backgroundColor: color(
+                                            VectorColor.stroke3,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                    ],
                                     Expanded(child: label),
                                     Builder(
                                       builder: (ctx) => IconButton(
@@ -782,9 +796,15 @@ extension _Roadmap on _WorkspaceState {
         taskSurface(
           t,
           Material(
-            color: color(
-              widget.selected == t['id'] ? VectorColor.active : VectorColor.bg1,
-            ),
+            color: widget.selected == t['id']
+                ? color(VectorColor.active)
+                : recommended
+                ? context.surfaceTint(
+                    color(VectorColor.accent),
+                    base: VectorColor.bg1,
+                    amount: .075,
+                  )
+                : color(VectorColor.bg1),
             child: InkWell(
               onTap: () => widget.open(t),
               child: Container(
@@ -882,7 +902,7 @@ extension _Roadmap on _WorkspaceState {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: recommended ? 15 : 13.5,
+                                    fontSize: recommended ? 15.5 : 14,
                                     height: 1.3,
                                     fontWeight: recommended
                                         ? FontWeight.w600
@@ -950,6 +970,12 @@ extension _Roadmap on _WorkspaceState {
                                                 Icons.lock_outline,
                                                 size: 14,
                                                 color: color(VectorColor.warn),
+                                              )
+                                            : detail.isNotEmpty
+                                            ? VectorIcon(
+                                                Icons.flag_outlined,
+                                                size: 14,
+                                                color: color(VectorColor.text3),
                                               )
                                             : null,
                                       ),
@@ -1132,7 +1158,10 @@ extension _Roadmap on _WorkspaceState {
                         ),
                         style: TextButton.styleFrom(
                           foregroundColor: color(VectorColor.text3),
-                          textStyle: const TextStyle(fontSize: 12),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Segoe UI',
+                            fontSize: 12,
+                          ),
                         ),
                         label: Text('Выполнено  ${done.length}'),
                       ),

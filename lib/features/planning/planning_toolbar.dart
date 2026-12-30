@@ -154,14 +154,9 @@ extension _PlanningToolbar on _PlanningPageState {
           primary: true,
           icon: Icons.add,
         );
-        const title = Text(
+        const title = WorkspaceTitle(
           'Глобальное планирование',
-          style: TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -.35,
-          ),
-          overflow: TextOverflow.ellipsis,
+          Icons.track_changes,
         );
         if (nodes.isEmpty) return title;
         if (compact) {
@@ -343,39 +338,15 @@ extension _PlanningToolbar on _PlanningPageState {
     );
   }
 
-  Widget _empty() => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          VectorIcon(
-            Icons.track_changes,
-            size: 30,
-            color: _color(VectorColor.accent),
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'С чего начнём?',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 270),
-            child: Text(
-              'Начните с цели. Свяжите с ней проекты и добавьте первые действия.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.45,
-                color: _color(VectorColor.text3),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _button('Создать цель', () => _add(), primary: true, icon: Icons.add),
-        ],
-      ),
+  Widget _empty() => WorkspaceEmpty(
+    Icons.track_changes,
+    'С чего начнём?',
+    hint: 'Начните с цели. Свяжите с ней проекты и добавьте первые действия.',
+    action: _button(
+      'Создать цель',
+      () => _add(),
+      primary: true,
+      icon: Icons.add,
     ),
   );
 }

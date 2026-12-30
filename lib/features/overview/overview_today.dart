@@ -13,15 +13,10 @@ extension _Today on OverviewPageState {
               child: Row(
                 children: [
                   Flexible(
-                    child: Text(
+                    child: WorkspaceTitle(
                       date.last.split(' ').take(2).join(' '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: width < 500 ? 19 : 23,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -.45,
-                      ),
+                      Icons.dashboard_outlined,
+                      small: width < 500,
                     ),
                   ),
                   if (width >= 560) ...[
@@ -128,19 +123,7 @@ extension _Today on OverviewPageState {
     final accent = _c(VectorColor.accent);
     final compact = width < 620;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Color.alphaBlend(
-              _c(VectorColor.accentSoft).withValues(alpha: .09),
-              _c(VectorColor.bg2),
-            ),
-            _c(VectorColor.bg2),
-          ],
-          stops: const [0, .68],
-        ),
-        border: Border(left: BorderSide(color: accent, width: 3)),
-      ),
+      decoration: context.workPanel(tone: accent, selected: true, radius: 14),
       child: Material(
         color: Colors.transparent,
         child: Padding(

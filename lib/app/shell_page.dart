@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart'
     show PointerScrollEvent, kMiddleMouseButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import 'app_page.dart';
@@ -449,6 +450,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         focusNode: _shellFocus,
         autofocus: true,
         child: Scaffold(
+          backgroundColor: context.appearance.sidebar,
           body: Stack(
             key: ValueKey(widget.store.document.data['activeWs']),
             children: [
@@ -464,8 +466,18 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                             Expanded(
                               child: ValueListenableBuilder<int>(
                                 valueListenable: _listChanges,
-                                builder: (_, revision, _) =>
-                                    RepaintBoundary(child: livePages(revision)),
+                                builder: (_, revision, _) => RepaintBoundary(
+                                  child: Material(
+                                    color: context.appearance.color(
+                                      VectorColor.bg0,
+                                    ),
+                                    borderRadius: const BorderRadius.only(
+                                      topLeft: Radius.circular(16),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: livePages(revision),
+                                  ),
+                                ),
                               ),
                             ),
                             if (!overlay && _selected != null)

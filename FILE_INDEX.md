@@ -4,6 +4,8 @@
 | --- | --- |
 | Запуск и тема окна | `lib/main.dart`, `lib/app/vector_app.dart` |
 | Палитры, контраст, размеры и настройки отображения | `lib/shared/vector_palette.dart` |
+| Заголовки, поверхности, счётчики, пустые состояния, кнопки и диалоги | `lib/shared/workspace_ui.dart`, `lib/shared/vector_dialog.dart`, `lib/shared/vector_view_toggle.dart` |
+| Сводка сроков и адаптация рабочего окна | `lib/domain/daily_tasks.dart`, `lib/features/tasks/daily_controls.dart`, `lib/features/tasks/task_list_page.dart`, `test/workspace_design_test.dart` |
 | Панели и вкладки | `lib/app/shell_page.dart`, `lib/app/shell_sidebar.dart`, `lib/app/shell_bar.dart`, `lib/app/shell_tabs.dart` |
 | Строка вкладок, прокрутка и клавиатура | `lib/app/shell_tab_strip.dart`, `lib/app/shell_navigation.dart`, `test/shell_caption_test.dart` |
 | Рамка Windows и системные команды | `lib/app/window_caption.dart`, `windows/runner/native_caption.cpp`, `windows/runner/flutter_window.cpp`, `test/windows/native_caption_test.cpp`, `test/windows/CMakeLists.txt` |

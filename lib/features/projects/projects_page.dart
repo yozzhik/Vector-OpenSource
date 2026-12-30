@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../shared/vector_palette.dart';
+import '../../shared/calendar_date.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import 'projects.dart';
@@ -187,12 +189,26 @@ class ProjectsPageState extends State<ProjectsPage> {
 
   Widget card(JsonObject p) {
     final c = count(p), color = context.appearance.color;
+    final tint = _color(p['color']?.toString() ?? '');
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final due = c.due;
+    final late = due != null && due.isNotEmpty && due.compareTo(today) < 0;
+    final complete = c.total > 0 && c.done == c.total;
+    final tone = color(
+      late
+          ? VectorColor.danger
+          : complete
+          ? VectorColor.success
+          : due == today
+          ? VectorColor.accent
+          : VectorColor.text3,
+    );
     return GestureDetector(
       onSecondaryTapDown: (e) => widget.onContext?.call(p, e.globalPosition),
       child: Material(
-        color: color(VectorColor.bg2),
+        color: context.surfaceTint(tint, amount: .055),
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: color(VectorColor.stroke1)),
+          side: BorderSide(color: context.surfaceTint(tint, amount: .25)),
           borderRadius: BorderRadius.circular(16),
         ),
         child: InkWell(
@@ -206,10 +222,13 @@ class ProjectsPageState extends State<ProjectsPage> {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.layers_outlined,
-                      size: 16,
-                      color: _color(p['color']?.toString() ?? ''),
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: context.surfaceTint(tint, amount: .16),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(Icons.layers_outlined, size: 18, color: tint),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -217,7 +236,10 @@ class ProjectsPageState extends State<ProjectsPage> {
                         p['title']?.toString() ?? '',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                     PopupMenuButton<String>(
@@ -267,24 +289,71 @@ class ProjectsPageState extends State<ProjectsPage> {
                     ),
                   ],
                 ),
-                Text(
-                  '${pct(c)}% выполнено',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
+                if (c.total > 0) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '${pct(c)}%',
+                        style: TextStyle(
+                          fontSize: context.appearance.compact ? 23 : 28,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -.8,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${c.done} из ${c.total} ${_taskUnit(c.total)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: color(VectorColor.text2),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                LinearProgressIndicator(
-                  value: c.total == 0 ? 0 : c.done / c.total,
-                  minHeight: 4,
-                  color: _color(p['color']?.toString() ?? ''),
-                ),
-                Text(
-                  '${c.done} из ${c.total} ${_taskUnit(c.total)}',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: color(VectorColor.text3),
+                  LinearProgressIndicator(
+                    value: c.done / c.total,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(5),
+                    color: complete ? color(VectorColor.success) : tint,
                   ),
+                ],
+                Row(
+                  children: [
+                    Icon(
+                      complete
+                          ? Icons.check_circle_outline
+                          : late
+                          ? Icons.schedule_outlined
+                          : Icons.calendar_today_outlined,
+                      size: 14,
+                      color: tone,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        complete
+                            ? 'Все задачи выполнены'
+                            : c.total == 0
+                            ? 'Пока нет задач'
+                            : due == null || due.isEmpty
+                            ? 'Без срока'
+                            : '${late ? "Просрочено" : "Ближайший срок"} · ${due == today ? "сегодня" : shortCalendarDate(due, today)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tone,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -308,7 +377,7 @@ class ProjectsPageState extends State<ProjectsPage> {
     };
     return LayoutBuilder(
       builder: (context, bounds) {
-        final cols = ((bounds.maxWidth - 48 + 12) / 284).floor().clamp(1, 20);
+        final cols = ((bounds.maxWidth - 48 + 12) / 310).floor().clamp(1, 20);
         return CustomScrollView(
           slivers: [
             SliverPadding(
@@ -318,14 +387,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                   alignment: WrapAlignment.spaceBetween,
                   runSpacing: 8,
                   children: [
-                    const Text(
-                      'Проекты',
-                      style: TextStyle(
-                        fontSize: 24,
-                        height: 1.2,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    const WorkspaceTitle('Проекты', Icons.layers_outlined),
                     Wrap(
                       spacing: 8,
                       children: [
@@ -412,7 +474,11 @@ class ProjectsPageState extends State<ProjectsPage> {
                   sliver: SliverGrid.builder(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: cols,
-                      mainAxisExtent: 134,
+                      mainAxisExtent:
+                          (context.appearance.compact ? 144.0 : 164.0) +
+                          (MediaQuery.textScalerOf(context).scale(14) - 14)
+                                  .clamp(0, double.infinity) *
+                              6,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
                     ),

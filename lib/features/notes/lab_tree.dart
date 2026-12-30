@@ -252,6 +252,7 @@ extension _LabTree on _ProjectNotesState {
                         : _createNote,
                     style: TextButton.styleFrom(
                       foregroundColor: color(VectorColor.accent),
+                      backgroundColor: color(VectorColor.accentSoft),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(4),
                       ),
@@ -473,11 +474,11 @@ extension _LabTree on _ProjectNotesState {
         padding: const EdgeInsets.only(left: 2, right: 2),
         decoration: BoxDecoration(
           color: active || dropMode == 'into'
-              ? color(VectorColor.accentSoft)
+              ? context.surfaceTint(color(VectorColor.accent), amount: .18)
               : isHover
               ? color(VectorColor.bg3)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(7),
           border: dropMode == 'into'
               ? Border.all(color: color(VectorColor.accentLine))
               : null,

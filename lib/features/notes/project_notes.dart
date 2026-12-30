@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:file_selector/file_selector.dart' show XTypeGroup, openFiles;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../data/note_history.dart';
 import '../../data/workspace_store.dart';
@@ -542,8 +543,8 @@ class _ProjectNotesState extends State<ProjectNotes>
         child: Text(
           note['title']?.toString() ?? '',
           style: TextStyle(
-            fontSize: _narrow ? 22 : 23.5,
-            fontWeight: FontWeight.w600,
+            fontSize: _narrow ? 22 : 26,
+            fontWeight: FontWeight.w700,
             color: color(VectorColor.text1),
             height: 1.24,
             letterSpacing: -.35,
@@ -567,13 +568,9 @@ class _ProjectNotesState extends State<ProjectNotes>
       footer: back.isEmpty
           ? null
           : Container(
-              margin: const EdgeInsets.only(top: 36),
-              padding: const EdgeInsets.only(top: 12),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: color(VectorColor.stroke2)),
-                ),
-              ),
+              margin: const EdgeInsets.only(top: 28),
+              padding: const EdgeInsets.all(12),
+              decoration: context.workPanel(base: VectorColor.bg1),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

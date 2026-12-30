@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../app/app_page.dart';
@@ -297,7 +298,7 @@ class _DataSettingsState extends State<DataSettings> {
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 820),
+          constraints: const BoxConstraints(maxWidth: 1050),
           child: LayoutBuilder(
             builder: (_, bounds) {
               final paired = bounds.maxWidth >= 550;
@@ -336,20 +337,24 @@ class _DataSettingsState extends State<DataSettings> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Настройки',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-                  ),
+                  const WorkspaceTitle('Настройки', Icons.settings_outlined),
                   const SizedBox(height: 14),
-                  InterfaceSettings(
-                    value: VectorAppearance.decode(widget.store.appearanceData),
-                    error: _interfaceError,
-                    onChanged: (value) => _savePreference(
-                      () => widget.store.saveAppearance(value.encode()),
-                      (message) => _interfaceError = message,
-                      'Не удалось сохранить оформление. Повторите попытку.',
+                  Container(
+                    decoration: context.workPanel(base: VectorColor.bg1),
+                    padding: EdgeInsets.all(bounds.maxWidth < 650 ? 10 : 18),
+                    child: InterfaceSettings(
+                      value: VectorAppearance.decode(
+                        widget.store.appearanceData,
+                      ),
+                      error: _interfaceError,
+                      onChanged: (value) => _savePreference(
+                        () => widget.store.saveAppearance(value.encode()),
+                        (message) => _interfaceError = message,
+                        'Не удалось сохранить оформление. Повторите попытку.',
+                      ),
                     ),
                   ),
+                  const SizedBox(height: 18),
                   TaskAppearanceSettings(
                     value: TaskAppearance.read(widget.store),
                     onChanged: _applyAppearance,
@@ -375,12 +380,10 @@ class _DataSettingsState extends State<DataSettings> {
                   Row(
                     children: [
                       const Expanded(
-                        child: Text(
+                        child: WorkspaceTitle(
                           'Боковая панель',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          Icons.vertical_split,
+                          small: true,
                         ),
                       ),
                       if (bounds.maxWidth >= 320) reset,

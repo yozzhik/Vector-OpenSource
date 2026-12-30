@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../data/attachment_history.dart' show FileVersion;
 import '../../data/diary_file.dart';
@@ -596,7 +597,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                 draft.save,
           },
           child: ColoredBox(
-            color: c(VectorColor.bg1),
+            color: c(VectorColor.bg0),
             child: _root
                 ? browser(true)
                 : Row(
@@ -650,8 +651,12 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                           alignment: rail
                               ? const Alignment(-0.45, -1)
                               : Alignment.topCenter,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 850),
+                          child: Container(
+                            margin: EdgeInsets.all(compact ? 0 : 16),
+                            decoration: compact
+                                ? null
+                                : context.workPanel(base: VectorColor.bg1),
+                            constraints: const BoxConstraints(maxWidth: 900),
                             child: Padding(
                               padding: compact
                                   ? const EdgeInsets.fromLTRB(16, 16, 16, 8)
@@ -677,14 +682,20 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                               ),
                                             ),
                                             const SizedBox(height: 6),
-                                            Text(
-                                              '${date.day} ${months[date.month - 1]} ${date.year}',
-                                              style: TextStyle(
-                                                fontSize: compact ? 21 : 26,
-                                                fontWeight: FontWeight.w600,
-                                                color: c(VectorColor.text1),
+                                            if (compact)
+                                              Text(
+                                                '${date.day} ${months[date.month - 1]} ${date.year}',
+                                                style: TextStyle(
+                                                  fontSize: 21,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: c(VectorColor.text1),
+                                                ),
+                                              )
+                                            else
+                                              WorkspaceTitle(
+                                                '${date.day} ${months[date.month - 1]} ${date.year}',
+                                                Icons.book_outlined,
                                               ),
-                                            ),
                                           ],
                                         ),
                                       ),

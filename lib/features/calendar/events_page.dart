@@ -10,6 +10,7 @@ import '../../domain/event_time.dart';
 import 'ics_dialog.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../shared/calendar_date.dart';
@@ -482,24 +483,19 @@ class EventsPageState extends State<EventsPage> {
       key: key,
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color(VectorColor.bg2),
-        border: Border.all(color: color(VectorColor.stroke2)),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: context.workPanel(base: VectorColor.bg1),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
+                child: WorkspaceTitle(
                   title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: color(VectorColor.text1),
-                    fontWeight: FontWeight.w600,
-                  ),
+                  title == 'Дела на неделю'
+                      ? Icons.check_circle_outline
+                      : Icons.calendar_month_outlined,
+                  small: true,
                 ),
               ),
               ?action,
@@ -733,7 +729,9 @@ class EventsPageState extends State<EventsPage> {
       final outside = day.month != month.month;
       final ts = byDay[iso] ?? <JsonObject>[];
       final tile = Material(
-        color: iso == today
+        color: iso == selected
+            ? context.surfaceTint(color(VectorColor.accent), amount: .18)
+            : iso == today
             ? Color.alphaBlend(
                 color(VectorColor.accentSoft),
                 color(VectorColor.bg2),
@@ -742,11 +740,11 @@ class EventsPageState extends State<EventsPage> {
             ? color(VectorColor.bg0)
             : i % 7 >= 5
             ? color(VectorColor.bg3)
-            : color(VectorColor.bg2),
+            : color(VectorColor.bg1),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(9),
           side: BorderSide(
-            width: iso == selected ? 1.8 : 1,
+            width: iso == selected || iso == today ? 2 : 1,
             color: iso == today || iso == selected
                 ? color(VectorColor.accent)
                 : color(VectorColor.stroke2),
@@ -754,7 +752,7 @@ class EventsPageState extends State<EventsPage> {
         ),
         child: InkWell(
           onTap: () => _pickDay(selected == iso ? null : iso),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(9),
           child: Padding(
             padding: EdgeInsets.all(widget.projectMode ? 9 : 5),
             child: Column(
@@ -844,7 +842,19 @@ class EventsPageState extends State<EventsPage> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Text(name, style: const TextStyle(fontSize: 11)),
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: .5,
+                      color: color(
+                        name == 'СБ' || name == 'ВС'
+                            ? VectorColor.accent
+                            : VectorColor.text2,
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -1166,12 +1176,9 @@ class EventsPageState extends State<EventsPage> {
               Row(
                 children: [
                   const Expanded(
-                    child: Text(
+                    child: WorkspaceTitle(
                       'События',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      Icons.calendar_month_outlined,
                     ),
                   ),
                   Tooltip(

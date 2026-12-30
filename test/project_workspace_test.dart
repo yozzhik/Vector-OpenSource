@@ -583,7 +583,14 @@ void main() {
       await tap(t, find.text('Сцена / Дубль  2'));
       expect(find.text('0/2'), findsOneWidget);
       await tap(t, find.byTooltip('Сортировка задач'));
-      await tap(t, find.text('По алфавиту'));
+      await tap(
+        t,
+        find.ancestor(
+          of: find.text('По алфавиту'),
+          matching: find.byType(CheckedPopupMenuItem<String>),
+        ),
+      );
+      expect(data['projects'].first['taskSort']['mode'], 'alpha');
       expect(
         t.getTopLeft(find.text('Апрель')).dy,
         lessThan(t.getTopLeft(find.text('Январь')).dy),

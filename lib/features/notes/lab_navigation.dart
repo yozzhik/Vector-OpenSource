@@ -208,7 +208,15 @@ extension _LabNavigation on _ProjectNotesState {
                   padding: EdgeInsets.fromLTRB(inset, 4, inset, 3),
                   child: widget.projectHeader,
                 ),
-              _labToolbar(visible, note),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color(VectorColor.bg1),
+                  border: Border(
+                    bottom: BorderSide(color: color(VectorColor.stroke2)),
+                  ),
+                ),
+                child: _labToolbar(visible, note),
+              ),
               if (section == 0 && note != null) _locationBar(note),
               Expanded(
                 child: section == 0

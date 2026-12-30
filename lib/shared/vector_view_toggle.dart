@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import 'vector_dialog.dart';
 import 'vector_palette.dart';
@@ -28,9 +29,7 @@ class VectorViewToggle extends StatelessWidget {
       padding: WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: icons == null ? 10 : 6),
       ),
-      animationDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : null,
+      animationDuration: context.feedbackDuration,
     );
     Widget option(bool index) {
       final selected = showSecond == index;
@@ -44,7 +43,7 @@ class VectorViewToggle extends StatelessWidget {
                     c(VectorColor.accent),
                   ),
                   backgroundColor: WidgetStatePropertyAll(
-                    c(VectorColor.accentSoft),
+                    context.surfaceTint(c(VectorColor.accent), amount: .18),
                   ),
                 )
               : style,
@@ -60,10 +59,7 @@ class VectorViewToggle extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c(VectorColor.bg2),
-        borderRadius: BorderRadius.circular(6),
-      ),
+      decoration: context.workPanel(radius: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [option(false), option(true)],

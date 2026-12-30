@@ -65,12 +65,14 @@ extension _LabToolbar on _ProjectNotesState {
                           });
                         },
                         child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(7),
+                            color: section == i
+                                ? color(VectorColor.accentSoft)
+                                : null,
+                          ),
                           padding: EdgeInsets.only(
-                            left: i == 0
-                                ? 0
-                                : _narrow
-                                ? 5
-                                : 10,
+                            left: _narrow ? 5 : 10,
                             right: _narrow ? 5 : 10,
                             top: 7,
                             bottom: 7,
@@ -84,7 +86,7 @@ extension _LabToolbar on _ProjectNotesState {
                                   : FontWeight.w400,
                               color: color(
                                 section == i
-                                    ? VectorColor.text1
+                                    ? VectorColor.accent
                                     : VectorColor.text3,
                               ),
                             ),

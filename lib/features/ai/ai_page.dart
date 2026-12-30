@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
@@ -349,11 +350,9 @@ class _DraftState extends State<_Draft> {
       const SizedBox(height: 12),
       Expanded(
         child: selected.isEmpty
-            ? Center(
-                child: line(
-                  'Добавьте материалы слева',
-                  tone: VectorColor.text3,
-                ),
+            ? const WorkspaceEmpty(
+                Icons.layers_outlined,
+                'Добавьте материалы слева',
               )
             : ListView(
                 primary: false,
@@ -416,18 +415,11 @@ class _DraftState extends State<_Draft> {
               children: [
                 Row(
                   children: [
-                    VectorIcon(
-                      Icons.auto_awesome_outlined,
-                      size: 22,
-                      color: _c(VectorColor.accent),
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
-                      child: line(
+                      child: WorkspaceTitle(
                         'Контекст для ИИ',
-                        size: 21,
-                        bold: true,
-                        lines: 1,
+                        Icons.auto_awesome_outlined,
+                        small: box.maxWidth < 700,
                       ),
                     ),
                     line(
@@ -438,21 +430,22 @@ class _DraftState extends State<_Draft> {
                   ],
                 ),
                 SizedBox(height: pad),
-                Divider(height: 1, color: _c(VectorColor.stroke2)),
                 Expanded(
                   child: Row(
                     children: [
                       SizedBox(
                         width: (box.maxWidth * .38).clamp(220, 430),
-                        child: Padding(
-                          padding: EdgeInsets.only(top: pad, right: pad),
+                        child: Container(
+                          decoration: context.workPanel(base: VectorColor.bg1),
+                          padding: EdgeInsets.all(pad * .6),
                           child: sources(),
                         ),
                       ),
-                      VerticalDivider(width: 1, color: _c(VectorColor.stroke2)),
+                      SizedBox(width: pad * .7),
                       Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(top: pad - 5, left: pad),
+                        child: Container(
+                          decoration: context.workPanel(base: VectorColor.bg1),
+                          padding: EdgeInsets.all(pad * .6),
                           child: preview(),
                         ),
                       ),

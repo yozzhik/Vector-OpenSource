@@ -156,13 +156,10 @@ extension _StageRail on _WorkspaceState {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(
+                        child: const WorkspaceTitle(
                           'Этапы',
-                          style: TextStyle(
-                            color: color(VectorColor.text1),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
+                          Icons.flag_outlined,
+                          small: true,
                         ),
                       ),
                       _orientation(vertical: true),
@@ -236,15 +233,15 @@ extension _StageRail on _WorkspaceState {
                 onSecondaryTapUp: edit ? (d) => menu(d.globalPosition) : null,
                 child: Material(
                   color: selected
-                      ? color(VectorColor.accentSoft)
+                      ? context.surfaceTint(accent, amount: .18)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(6),
                   animationDuration: Duration.zero,
                   child: Row(
                     children: [
                       Container(
-                        width: 2,
-                        height: 20,
+                        width: 3,
+                        height: 28,
                         color: selected ? accent : Colors.transparent,
                       ),
                       Expanded(

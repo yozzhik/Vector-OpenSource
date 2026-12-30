@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/core/updates/updates.dart';
 import 'package:vector/data/workspace_store.dart';
 import 'package:vector/shared/vector_palette.dart';
@@ -51,7 +52,7 @@ class _MyAppState extends State<MyApp> {
     final color = look.color;
     final base = look.light ? ThemeData.light() : ThemeData.dark();
     final popupShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(12),
       side: BorderSide(color: color(VectorColor.stroke3)),
     );
     return AppearanceScope(
@@ -87,6 +88,60 @@ class _MyAppState extends State<MyApp> {
             error: color(VectorColor.danger),
             onSurface: color(VectorColor.text1),
           ),
+          splashFactory: NoSplash.splashFactory,
+          iconButtonTheme: IconButtonThemeData(
+            style:
+                IconButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  hoverColor: color(VectorColor.active),
+                  focusColor: color(VectorColor.accentSoft),
+                ).copyWith(
+                  animationDuration: context.feedbackDuration,
+                  side: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.focused)
+                        ? BorderSide(
+                            color: color(VectorColor.accent),
+                            width: 1.5,
+                          )
+                        : BorderSide.none,
+                  ),
+                ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              animationDuration: context.feedbackDuration,
+              textStyle: const TextStyle(
+                fontFamily: 'Segoe UI',
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+          tooltipTheme: TooltipThemeData(
+            decoration: BoxDecoration(
+              color: color(VectorColor.bg3),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: color(VectorColor.stroke3)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black26,
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            textStyle: TextStyle(
+              fontFamily: 'Segoe UI',
+              fontSize: 12.5,
+              color: color(VectorColor.text1),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          ),
           canvasColor: color(VectorColor.bg2),
           focusColor: color(VectorColor.accentSoft),
           hoverColor: color(VectorColor.hover),
@@ -117,6 +172,8 @@ class _MyAppState extends State<MyApp> {
           ),
           popupMenuTheme: PopupMenuThemeData(
             shape: popupShape,
+            elevation: 5,
+            shadowColor: Colors.black38,
             color: color(VectorColor.bg2),
             surfaceTintColor: Colors.transparent,
             textStyle: TextStyle(

@@ -6,6 +6,7 @@ import '../../shared/context_actions.dart';
 
 import 'package:flutter/gestures.dart' show GestureBinding, PointerScrollEvent;
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../shared/vector_icon.dart';

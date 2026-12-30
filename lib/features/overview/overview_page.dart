@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../core/save_change.dart';
@@ -326,14 +327,14 @@ class OverviewPageState extends State<OverviewPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 17,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: WorkspaceTitle(label, switch (label) {
+                        'Проекты' => Icons.layers_outlined,
+                        'Последние заметки' => Icons.description_outlined,
+                        'События' => Icons.calendar_month_outlined,
+                        'Приоритеты' => Icons.track_changes,
+                        'Дом' => Icons.home_outlined,
+                        _ => Icons.book_outlined,
+                      }, small: true),
                     ),
                     if (go != null) ...[
                       const SizedBox(width: 8),
@@ -596,11 +597,11 @@ class OverviewPageState extends State<OverviewPage> {
     final showProjects =
         widget.store.document.data['settings']['showProjects'] != false;
     return Material(
-      color: _c(VectorColor.bg1),
+      color: _c(VectorColor.bg0),
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1324),
+          constraints: const BoxConstraints(maxWidth: 1480),
           child: LayoutBuilder(
             builder: (ctx, box) {
               final wide = box.maxWidth >= 740, roomy = box.maxWidth >= 940;
@@ -721,24 +722,15 @@ class OverviewPageState extends State<OverviewPage> {
                             ),
                           ),
                           if (wide) ...[
-                            SizedBox(
-                              width: box.maxWidth * (roomy ? 0.037 : .02),
-                            ),
+                            SizedBox(width: roomy ? 24 : 16),
                             Expanded(
                               flex: 100,
                               child: SingleChildScrollView(
                                 primary: false,
                                 child: Container(
-                                  padding: EdgeInsets.only(
-                                    left: box.maxWidth * (roomy ? 0.032 : .019),
-                                    bottom: 32,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      left: BorderSide(
-                                        color: _c(VectorColor.stroke2),
-                                      ),
-                                    ),
+                                  padding: EdgeInsets.all(roomy ? 20 : 12),
+                                  decoration: context.workPanel(
+                                    base: VectorColor.bg1,
                                   ),
                                   child: _side(),
                                 ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
@@ -183,9 +184,10 @@ class TaskAppearanceSettings extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text(
+            const WorkspaceTitle(
               'Вид задач',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              Icons.check_circle_outline,
+              small: true,
             ),
             TextButton.icon(
               key: const ValueKey('task-appearance-reset'),

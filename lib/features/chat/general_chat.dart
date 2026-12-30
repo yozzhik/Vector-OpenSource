@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/save_change.dart';
@@ -389,11 +390,7 @@ class _GeneralChatState extends State<GeneralChat> {
           : EdgeInsets.zero,
       child: Container(
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: project ? color(VectorColor.bg1) : null,
-          border: Border.all(color: color(VectorColor.stroke1)),
-          borderRadius: BorderRadius.circular(14),
-        ),
+        decoration: context.workPanel(base: VectorColor.bg1, radius: 14),
         child: Column(
           children: [
             if (project)
@@ -403,20 +400,11 @@ class _GeneralChatState extends State<GeneralChat> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    VectorIcon(
-                      Icons.chat_bubble_outline,
-                      size: 15,
-                      color: color(VectorColor.text3),
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
+                      child: WorkspaceTitle(
                         widget.title,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        Icons.chat_bubble_outline,
+                        small: true,
                       ),
                     ),
                     if (queue != null && queue.enabled)
@@ -455,42 +443,34 @@ class _GeneralChatState extends State<GeneralChat> {
                 ),
               )
             else
-              ListTile(
-                dense: true,
-                leading: const VectorIcon(Icons.chat_bubble_outline, size: 16),
-                title: Text(widget.title),
+              Container(
+                alignment: Alignment.centerLeft,
+                color: color(VectorColor.headBg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                child: WorkspaceTitle(
+                  widget.title,
+                  Icons.chat_bubble_outline,
+                  small: true,
+                ),
               ),
             Divider(height: 1, color: color(VectorColor.stroke1)),
             Expanded(
               child: messages.isEmpty
-                  ? Center(
-                      child: project
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                VectorIcon(
-                                  Icons.chat_bubble_outline,
-                                  size: 18,
-                                  color: color(VectorColor.text4),
-                                ),
-                                const SizedBox(height: 24),
-                                Text(
-                                  'Сообщений пока нет.',
-                                  style: TextStyle(
-                                    color: color(VectorColor.text4),
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : const Text('Начните обсуждение в общем чате.'),
+                  ? WorkspaceEmpty(
+                      Icons.chat_bubble_outline,
+                      project
+                          ? 'Сообщений пока нет.'
+                          : 'Начните обсуждение в общем чате.',
+                      hint: 'Enter — отправить · Shift+Enter — новая строка',
                     )
                   : _messages(messages, queue),
             ),
             Divider(height: 1, color: color(VectorColor.stroke1)),
             Container(
-              color: project ? color(VectorColor.bg2) : null,
+              color: color(VectorColor.bg2),
               padding: project
                   ? const EdgeInsets.fromLTRB(12, 10, 12, 8)
                   : const EdgeInsets.all(8),
@@ -515,28 +495,25 @@ class _GeneralChatState extends State<GeneralChat> {
                         minLines: 1,
                         maxLines: 4,
                         decoration: InputDecoration(
-                          filled: widget.participants != null,
-                          fillColor: color(VectorColor.bg3),
-                          isDense: project,
-                          contentPadding: project
-                              ? const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                )
-                              : null,
-                          enabledBorder: project
-                              ? OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: BorderSide(
-                                    color: color(VectorColor.stroke3),
-                                  ),
-                                )
-                              : null,
-                          border: widget.participants == null
-                              ? null
-                              : OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                          filled: true,
+                          fillColor: color(VectorColor.bg1),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(
+                              color: color(VectorColor.stroke3),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(
+                              color: color(VectorColor.accent),
+                            ),
+                          ),
                           hintText: 'Написать сообщение…',
                         ),
                       ),

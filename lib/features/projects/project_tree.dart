@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show kMiddleMouseButton;
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
@@ -78,13 +79,16 @@ class _ProjectTreeState extends State<ProjectTree> {
               Expanded(
                 child: Material(
                   color: id == widget.selected
-                      ? color(VectorColor.accentSoft)
+                      ? context.surfaceTint(
+                          color(VectorColor.accent),
+                          amount: .18,
+                        )
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                   child: InkWell(
                     onTap: () => widget.open(id),
                     child: SizedBox(
-                      height: 30,
+                      height: context.appearance.compact ? 29 : 32,
                       child: Row(
                         children: [
                           const SizedBox(width: 7),
@@ -116,8 +120,8 @@ class _ProjectTreeState extends State<ProjectTree> {
                             const SizedBox(width: 20),
                           const SizedBox(width: 5),
                           VectorIcon(
-                            Icons.circle,
-                            size: 9,
+                            Icons.folder_outlined,
+                            size: 16,
                             color: Color(
                               int.tryParse(
                                     'ff${row.p['color']?.toString().replaceFirst('#', '')}',
@@ -151,16 +155,11 @@ class _ProjectTreeState extends State<ProjectTree> {
                               constraints: const BoxConstraints(minWidth: 18),
                               height: 18,
                               alignment: Alignment.center,
-                              child: Text(
-                                '${widget.counts[id]}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: color(
-                                    widget.overdue.contains(id)
-                                        ? VectorColor.danger
-                                        : VectorColor.text3,
-                                  ),
-                                ),
+                              child: WorkCount(
+                                widget.counts[id]!,
+                                tone: widget.overdue.contains(id)
+                                    ? color(VectorColor.danger)
+                                    : null,
                               ),
                             ),
                         ],

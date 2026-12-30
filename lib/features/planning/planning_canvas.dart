@@ -979,7 +979,16 @@ class _PlanCardState extends State<_PlanCard> {
                           : VectorColor.stroke3,
                     ),
                   ),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: selected || hover
+                      ? const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 10,
+                            offset: Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 11,

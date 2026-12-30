@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../shared/vector_palette.dart';
 import '../../data/vector_document.dart';
@@ -47,10 +48,8 @@ class _FocusPageState extends State<FocusPage> {
         key: ValueKey(item['id']),
         width: width,
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: color(VectorColor.bg2),
-          border: Border.all(color: color(VectorColor.stroke1)),
-          borderRadius: BorderRadius.circular(14),
+        decoration: context.workPanel(
+          tone: total > 0 && done == total ? color(VectorColor.success) : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,11 +58,15 @@ class _FocusPageState extends State<FocusPage> {
               children: [
                 Text(
                   (index + 1).toString().padLeft(2, '0'),
-                  style: TextStyle(color: color(VectorColor.accent)),
+                  style: TextStyle(
+                    color: color(VectorColor.accent),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const Spacer(),
                 SizedBox(
-                  width: 44,
+                  width: 72,
                   child: LinearProgressIndicator(
                     value: total == 0 ? 0 : done / total,
                   ),
@@ -141,7 +144,7 @@ class _FocusPageState extends State<FocusPage> {
                               Row(
                                 children: [
                                   SizedBox(
-                                    width: 44,
+                                    width: 72,
                                     child: LinearProgressIndicator(
                                       value: targets[key]!.total == 0
                                           ? 0
@@ -231,10 +234,13 @@ class _FocusPageState extends State<FocusPage> {
         child: ListView(
           padding: const EdgeInsets.all(32),
           children: [
-            const Text(
-              'Приоритеты',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-            ),
+            const WorkspaceTitle('Приоритеты', Icons.track_changes),
+            if (priorities.isEmpty)
+              const WorkspaceEmpty(
+                Icons.flag_outlined,
+                'Что сейчас важно?',
+                hint: 'Добавьте приоритет и свяжите его с проектом или списком, чтобы видеть общий прогресс.',
+              ),
             const SizedBox(height: 18),
             LayoutBuilder(
               builder: (_, c) {
@@ -254,7 +260,9 @@ class _FocusPageState extends State<FocusPage> {
             ),
             const SizedBox(height: 14),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: priorities.isEmpty
+                  ? Alignment.center
+                  : Alignment.centerLeft,
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.add, size: 15),
                 label: const Text('Добавить приоритет'),

@@ -510,12 +510,9 @@ extension _ShellContent on _MyHomePageState {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        WorkspaceTitle(
                           tab['title'],
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          tabIcons[tab['type']] ?? Icons.tab,
                         ),
                         const Text('Пользовательская вкладка'),
                       ],

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../core/save_change.dart';
@@ -757,14 +758,11 @@ class _PlanningPageState extends State<PlanningPage> {
 
           Expanded(
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: _color(VectorColor.stroke2)),
-                borderRadius: BorderRadius.circular(6),
-              ),
+              decoration: context.workPanel(base: VectorColor.bg1),
               child: Padding(
                 padding: const EdgeInsets.all(1),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(11),
                   child: LayoutBuilder(
                     builder: (context, box) {
                       final overlay = box.maxWidth < 500;

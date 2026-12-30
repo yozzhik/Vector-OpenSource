@@ -62,7 +62,7 @@ extension _ShellBar on _MyHomePageState {
                       painter: _VectorMark(c(VectorColor.accent)),
                     ),
                   ),
-                  if (width >= 900 && (!crowded || width > 1500))
+                  if (width >= 900 && (!crowded || width > 1190))
                     Padding(
                       padding: const EdgeInsets.only(right: 18),
                       child: Text(
@@ -658,11 +658,9 @@ class _TabChipState extends State<_TabChip> {
         child: GestureDetector(
           onSecondaryTapDown: (e) => widget.menu(e.globalPosition),
           child: Material(
-            animationDuration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 135),
+            animationDuration: context.feedbackDuration,
             color: widget.active
-                ? c(VectorColor.accentSoft)
+                ? context.surfaceTint(c(VectorColor.accent), amount: .18)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
             clipBehavior: Clip.antiAlias,
@@ -686,7 +684,7 @@ class _TabChipState extends State<_TabChip> {
                   if (keyboard) widget.focusNode.requestFocus();
                 },
                 child: Container(
-                  height: 30,
+                  height: 32,
                   constraints: BoxConstraints(
                     minWidth: 76,
                     maxWidth: widget.width,
@@ -730,7 +728,7 @@ class _TabChipState extends State<_TabChip> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 13,
                                     fontWeight: widget.active
                                         ? FontWeight.w600
                                         : FontWeight.w500,

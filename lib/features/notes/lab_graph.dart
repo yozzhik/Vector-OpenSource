@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
-import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 import '../../data/vector_document.dart';
 import '../../domain/note_links.dart';
@@ -25,28 +25,10 @@ class LabGraph extends StatelessWidget {
     final color = context.appearance.color;
     final data = links.graph(project);
     if (data.nodes.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            VectorIcon(
-              Icons.description_outlined,
-              size: 28,
-              color: color(VectorColor.text4),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Нет документов',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Создайте документ и добавьте ссылки [[Название]].',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: color(VectorColor.text3)),
-            ),
-          ],
-        ),
+      return const WorkspaceEmpty(
+        Icons.description_outlined,
+        'Нет документов',
+        hint: 'Создайте документ и добавьте ссылки [[Название]].',
       );
     }
     const w = 760.0;
@@ -60,26 +42,16 @@ class LabGraph extends StatelessWidget {
       );
     }
     return Container(
-      decoration: BoxDecoration(
-        color: color(VectorColor.bg1),
-        border: Border.all(color: color(VectorColor.stroke1)),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: context.workPanel(base: VectorColor.bg1),
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Text(
-                'Связи проекта',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: color(VectorColor.text2),
-                ),
+              const Expanded(
+                child: WorkspaceTitle('Связи проекта', Icons.link, small: true),
               ),
-              const Spacer(),
               Text(
                 '${data.nodes.length} записей · ${data.edges.length} связей',
                 style: TextStyle(fontSize: 13, color: color(VectorColor.text3)),

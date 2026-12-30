@@ -69,11 +69,11 @@ extension _ShellSidebar on _MyHomePageState {
             GestureDetector(
               onSecondaryTapDown: (e) => sectionMenu(page, e.globalPosition),
               child: Material(
-                animationDuration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 135),
-                color: active ? c(VectorColor.accentSoft) : Colors.transparent,
-                borderRadius: BorderRadius.circular(5),
+                animationDuration: context.feedbackDuration,
+                color: active
+                    ? context.surfaceTint(c(VectorColor.accent), amount: .18)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => sidebarGo(page),
@@ -86,12 +86,10 @@ extension _ShellSidebar on _MyHomePageState {
                     child: Row(
                       children: [
                         AnimatedContainer(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 135),
+                          duration: context.feedbackDuration,
                           curve: Curves.easeOutCubic,
                           width: 3,
-                          height: active ? 19 : 0,
+                          height: active ? 22 : 0,
                           decoration: BoxDecoration(
                             color: c(VectorColor.accent),
                             borderRadius: BorderRadius.circular(2),
@@ -100,7 +98,7 @@ extension _ShellSidebar on _MyHomePageState {
                         SizedBox(width: compact ? 8 : 7),
                         VectorIcon(
                           page.icon,
-                          size: primary ? 18 : 16,
+                          size: primary ? 19 : 17,
                           color: c(
                             active ? VectorColor.accent : VectorColor.text3,
                           ),
@@ -113,10 +111,10 @@ extension _ShellSidebar on _MyHomePageState {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 13.5,
                                 color: c(
                                   active
-                                      ? VectorColor.text1
+                                      ? VectorColor.accent
                                       : VectorColor.text2,
                                 ),
                                 fontWeight: active
@@ -128,16 +126,9 @@ extension _ShellSidebar on _MyHomePageState {
                           if (count > 0)
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
-                              child: Text(
-                                '$count',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: c(
-                                    overdue
-                                        ? VectorColor.danger
-                                        : VectorColor.text3,
-                                  ),
-                                ),
+                              child: WorkCount(
+                                count,
+                                tone: overdue ? c(VectorColor.danger) : null,
                               ),
                             ),
                         ],
@@ -186,7 +177,25 @@ extension _ShellSidebar on _MyHomePageState {
                     SliverToBoxAdapter(
                       child: Column(
                         children: [
-                          const SizedBox(height: 11),
+                          if (!compact &&
+                              MediaQuery.sizeOf(context).height >= 720)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(18, 18, 18, 9),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  'Рабочее пространство',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                    letterSpacing: .45,
+                                    color: c(VectorColor.text3),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox(height: 11),
                           for (final page in [
                             AppPage.overview,
                             AppPage.mine,
@@ -205,7 +214,7 @@ extension _ShellSidebar on _MyHomePageState {
                                 overdue: counts.overdue.contains(page.name),
                               ),
                           Divider(
-                            height: 20,
+                            height: 10,
                             indent: 16,
                             endIndent: 16,
                             color: c(VectorColor.stroke2),
@@ -411,7 +420,7 @@ class _SidebarGroup extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       maxLines: 1,
       style: TextStyle(
-        fontSize: 12,
+        fontSize: 12.5,
         letterSpacing: .45,
         fontWeight: FontWeight.w600,
         color: c(active ? VectorColor.accent : VectorColor.text3),
@@ -423,8 +432,10 @@ class _SidebarGroup extends StatelessWidget {
         child: GestureDetector(
           onSecondaryTapDown: (e) => onMenu?.call(e.globalPosition),
           child: Material(
-            color: active ? c(VectorColor.accentSoft) : Colors.transparent,
-            borderRadius: BorderRadius.circular(5),
+            color: active
+                ? context.surfaceTint(c(VectorColor.accent), amount: .18)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
             animationDuration: Duration.zero,
             child: SizedBox(
               height: 30,
@@ -449,7 +460,7 @@ class _SidebarGroup extends StatelessWidget {
                               child: InkWell(
                                 onTap: open ?? (empty ? create : toggle),
                                 focusColor: c(VectorColor.active),
-                                borderRadius: BorderRadius.circular(5),
+                                borderRadius: BorderRadius.circular(8),
                                 child: Padding(
                                   padding: const EdgeInsets.only(left: 8),
                                   child: Row(

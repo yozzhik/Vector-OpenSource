@@ -173,10 +173,12 @@ extension _TaskToolbar on MinePageState {
             : null,
         child: Container(
           padding: EdgeInsets.symmetric(
-            vertical: 10,
-            horizontal: compact ? 10 : 13,
+            vertical: 8,
+            horizontal: compact ? 9 : 12,
           ),
           decoration: BoxDecoration(
+            color: active ? _c(VectorColor.accentSoft) : null,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
             border: Border(
               bottom: BorderSide(
                 width: 2,
@@ -456,14 +458,13 @@ extension _TaskToolbar on MinePageState {
         const SizedBox(height: 14),
         Row(
           children: [
-            const Text(
-              'Задачи',
-              style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -.6,
+            if (width >= 560)
+              const WorkspaceTitle('Задачи', Icons.check_circle_outline)
+            else
+              const Text(
+                'Задачи',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
-            ),
             SizedBox(width: wide ? 24 : 12),
             // Keep space for the heading, gaps and an editable search field.
             owners(wide && width >= inlineToolsWidth + 400),

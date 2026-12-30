@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/workspace_ui.dart';
 
 import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
@@ -194,9 +195,10 @@ class InterfaceSettings extends StatelessWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text(
+            const WorkspaceTitle(
               'Оформление',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              Icons.dashboard_outlined,
+              small: true,
             ),
             TextButton.icon(
               key: const ValueKey('appearance-reset'),
@@ -301,7 +303,7 @@ class InterfaceSettings extends StatelessWidget {
               style: muted.copyWith(color: c(VectorColor.danger)),
             ),
           ),
-        const Divider(height: 28),
+        const SizedBox(height: 2),
       ],
     );
   }
@@ -314,8 +316,8 @@ class _Sample extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = look.color;
     return Container(
-      width: 42,
-      height: 31,
+      width: 56,
+      height: 41,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: c(VectorColor.stroke4)),
@@ -325,7 +327,7 @@ class _Sample extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 11,
+            width: 15,
             color: look.sidebar,
             alignment: Alignment.topCenter,
             padding: const EdgeInsets.only(top: 6),
@@ -352,7 +354,7 @@ class _Sample extends StatelessWidget {
                   ])
                     Container(
                       height: 2,
-                      width: line == VectorColor.text4 ? 12 : 19,
+                      width: line == VectorColor.text4 ? 16 : 27,
                       color: c(line),
                     ),
                 ],

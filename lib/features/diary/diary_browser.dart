@@ -328,14 +328,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
         ),
       ),
     );
-    final count = Text(
-      '${entries.length}',
-      style: TextStyle(
-        fontSize: 13,
-        color: c(VectorColor.text3),
-        fontWeight: FontWeight.w500,
-      ),
-    );
+    final count = WorkCount(entries.length);
     if (!root) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(9, 0, 9, 10),
@@ -396,13 +389,8 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text(
-                    'Все записи',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w600,
-                      color: c(VectorColor.text1),
-                    ),
+                  const Flexible(
+                    child: WorkspaceTitle('Все записи', Icons.book_outlined),
                   ),
                   const SizedBox(width: 12),
                   count,

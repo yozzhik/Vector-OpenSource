@@ -128,19 +128,26 @@ extension _Board on _WorkspaceState {
         (staged
             ? stages.where((s) => s['id'] == t['stageId']).firstOrNull
             : null);
-    final subs = t['subs'] as List, comments = t['comments'] as List;
+    final subs = t['subs'] as List? ?? const [],
+        comments = t['comments'] as List? ?? const [];
     final done = t['status'] == 'done';
     return taskSurface(
       t,
       Material(
-        color: color(VectorColor.cardBg),
+        color: t['status'] == 'doing'
+            ? context.surfaceTint(
+                color(VectorColor.accent),
+                base: VectorColor.cardBg,
+                amount: .05,
+              )
+            : color(VectorColor.cardBg),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(
             color: color(
               widget.selected == t['id']
                   ? VectorColor.accentLine
-                  : VectorColor.cardStroke,
+                  : VectorColor.stroke2,
             ),
           ),
         ),
@@ -149,7 +156,10 @@ extension _Board on _WorkspaceState {
           onTap: () => widget.open(t),
           borderRadius: BorderRadius.circular(10),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: context.appearance.compact ? 7 : 11,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -161,7 +171,8 @@ extension _Board on _WorkspaceState {
                       Text(
                         t['title'],
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
+                          fontWeight: done ? FontWeight.w400 : FontWeight.w600,
                           height: 1.4,
                           color: color(
                             done ? VectorColor.text4 : VectorColor.text1,
@@ -175,13 +186,21 @@ extension _Board on _WorkspaceState {
                           comments.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: DefaultTextStyle(
+                          child: DefaultTextStyle.merge(
                             style: TextStyle(
                               fontSize: 12,
                               color: color(VectorColor.text3),
                             ),
                             child: Row(
                               children: [
+                                if (tag != null) ...[
+                                  VectorIcon(
+                                    Icons.flag_outlined,
+                                    size: 13,
+                                    color: color(VectorColor.text3),
+                                  ),
+                                  const SizedBox(width: 5),
+                                ],
                                 Expanded(
                                   child: Text(
                                     tag?['title'] ?? '',
@@ -273,8 +292,10 @@ extension _Board on _WorkspaceState {
         Expanded(
           child: LayoutBuilder(
             builder: (_, c) {
-              final width = ((c.maxWidth - 40) / 3).clamp(
-                268.0,
+              // Keep 232 px for the date, status, owner, priority and
+              // delete action even with the card and column insets.
+              final width = ((c.maxWidth - 24) / 3).clamp(
+                280.0,
                 double.infinity,
               );
               return SingleChildScrollView(
@@ -283,7 +304,7 @@ extension _Board on _WorkspaceState {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final key in projectStatuses.keys) ...[
-                      if (key != 'todo') const SizedBox(width: 20),
+                      if (key != 'todo') const SizedBox(width: 12),
                       SizedBox(
                         width: width,
                         child: boardColumn(
@@ -304,12 +325,27 @@ extension _Board on _WorkspaceState {
 
   Widget boardColumn(String key, List<JsonObject> rows) {
     final collapsed = folded.contains(key);
+    final tone = color(switch (key) {
+      'doing' => VectorColor.accent,
+      'done' => VectorColor.success,
+      _ => VectorColor.text2,
+    });
+    final icon = switch (key) {
+      'doing' => Icons.schedule_outlined,
+      'done' => Icons.check_circle_outline,
+      _ => Icons.radio_button_unchecked,
+    };
     return DragTarget<JsonObject>(
       key: ValueKey('column-$key'),
       onAcceptWithDetails: (d) => moveCard(d.data, key, rows),
       builder: (_, c, _) => Container(
         padding: const EdgeInsets.all(10),
-        color: c.isEmpty ? null : color(VectorColor.active),
+        decoration: context.workPanel(
+          base: VectorColor.bg1,
+          tone: key == 'todo' ? null : tone,
+          selected: c.isNotEmpty,
+        ),
+
         child: Column(
           children: [
             InkWell(
@@ -321,31 +357,25 @@ extension _Board on _WorkspaceState {
                 child: Row(
                   children: [
                     const SizedBox(width: 4),
-                    VectorIcon(
-                      Icons.circle,
-                      size: 8,
-                      color: {
-                        'todo': color(VectorColor.text3),
-                        'doing': color(VectorColor.accent),
-                        'done': color(VectorColor.success),
-                      }[key],
-                    ),
-                    const SizedBox(width: 12),
+                    VectorIcon(icon, size: 17, color: tone),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(
                         projectStatuses[key]!,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13.5,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tone,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
                         ),
                       ),
                     ),
-                    Text(
-                      '${rows.length}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: color(VectorColor.text3),
-                      ),
+                    WorkCount(rows.length, tone: tone),
+                    VectorIcon(
+                      collapsed ? Icons.chevron_right : Icons.expand_more,
+                      size: 17,
+                      color: tone,
                     ),
                     const SizedBox(width: 4),
                   ],
@@ -355,8 +385,8 @@ extension _Board on _WorkspaceState {
             if (!collapsed) ...[
               Divider(
                 height: 18,
-                thickness: 1,
-                color: color(VectorColor.stroke2),
+                thickness: 2,
+                color: tone.withValues(alpha: .28),
               ),
               Expanded(
                 child: ListView.builder(
