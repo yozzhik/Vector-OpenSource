@@ -1,0 +1,422 @@
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/vector_document.dart';
+import '../../data/workspace_store.dart';
+import '../../domain/task_center.dart';
+import '../../domain/task_status.dart';
+import '../../shared/vector_palette.dart';
+import '../../shared/calendar_date.dart';
+import 'task_appearance.dart';
+import 'task_surface.dart';
+import '../../shared/context_actions.dart';
+import 'task_due_picker.dart';
+
+final _c = VectorTheme.dark.color;
+const inlineStatuses = {
+  'todo': 'К выполнению',
+  'doing': 'В работе',
+  'done': 'Готово',
+};
+const inlinePriorities = {
+  'high': 'Высокая',
+  'med': 'Средняя',
+  'low': 'Низкая',
+  '': 'Без приоритета',
+};
+
+Widget statusGlyph(String? status) => Icon(
+  switch (status) {
+    'doing' => Icons.timelapse_outlined,
+    'done' => Icons.task_alt,
+    _ => Icons.pending_actions_outlined,
+  },
+  size: 17,
+  color: _c(
+    status == 'doing'
+        ? VectorColor.accent
+        : status == 'done'
+        ? VectorColor.success
+        : VectorColor.text2,
+  ),
+);
+
+enum TaskField {
+  due('Срок'),
+  status('Статус'),
+  priority('Приоритет'),
+  owner('Исполнитель');
+
+  const TaskField(this.label);
+  final String label;
+}
+
+/// Shared by the inspector and the compact list. The owner supplies its
+/// transaction and refresh callbacks. No mutation before the final ACL check.
+class TaskFieldMenu {
+  const TaskFieldMenu(this.store, this.commit);
+  final WorkspaceStore store;
+  final Future<bool> Function(VoidCallback, VoidCallback) commit;
+  Future<void> pick(
+    BuildContext context,
+    TaskActionTarget target,
+    TaskField field,
+    String current,
+    Map<String, String> options,
+  ) async {
+    void stale() => ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Задача или доступ изменились. Проверьте список.'),
+      ),
+    );
+    if (!identical(store.document.data, target.data) ||
+        !target.current ||
+        field == TaskField.owner && !mapEquals(target.people, options)) {
+      stale();
+      return;
+    }
+    final isDue = field == TaskField.due;
+    final now = DateTime.now();
+    if (isDue && target.task['due'] != target.due) {
+      stale();
+      return;
+    }
+    final selected = !isDue
+        ? current
+        : current == taskDay(now)
+        ? 'today'
+        : current == taskDay(now, offset: 1)
+        ? 'tomorrow'
+        : current.isEmpty
+        ? null
+        : 'calendar';
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final start = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final anchor = Rect.fromLTWH(
+      start.dx,
+      start.dy + box.size.height,
+      box.size.width,
+      0,
+    );
+    final command = await showMenu<String>(
+      context: context,
+      semanticLabel: field.label,
+      requestFocus: true,
+      position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
+      color: _c(VectorColor.bg3),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(7),
+        side: BorderSide(color: _c(VectorColor.stroke3)),
+      ),
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      items: [
+        for (final e in options.entries)
+          PopupMenuItem<String>(
+            key: ValueKey('pick-${field.name}-${e.key}'),
+            value: e.key,
+            enabled: !isDue || e.key != 'none' || current.isNotEmpty,
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Semantics(
+              selected: selected == e.key,
+              child: Row(
+                children: [
+                  if (isDue)
+                    Icon(
+                      switch (e.key) {
+                        'today' => Icons.today_outlined,
+                        'tomorrow' => Icons.arrow_forward,
+                        'none' => Icons.event_busy_outlined,
+                        _ => Icons.calendar_month_outlined,
+                      },
+                      size: 16,
+                      color: _c(VectorColor.text2),
+                    )
+                  else if (field == TaskField.priority)
+                    priorityGlyph(e.key)
+                  else if (field == TaskField.status)
+                    statusGlyph(e.key),
+                  if (field != TaskField.owner) const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isDue && e.key == 'calendar' && selected == 'calendar'
+                          ? 'Выбрать дату · ${shortCalendarDate(current, '')}'
+                          : e.value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: _c(
+                          isDue && e.key == 'none' && current.isEmpty
+                              ? VectorColor.text3
+                              : selected == e.key
+                              ? VectorColor.accent
+                              : VectorColor.text1,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (selected == e.key)
+                    Icon(Icons.check, size: 16, color: _c(VectorColor.accent)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+    if (!context.mounted || command == null) return;
+    final value = isDue
+        ? await pickTaskDue(context, command, current, now)
+        : command;
+    if (!context.mounted || value == null || value == current) return;
+    final data = store.document.data;
+    if (!identical(target.data, data) ||
+        !target.current ||
+        isDue && target.task['due'] != target.due ||
+        field == TaskField.owner && target.people[value] != options[value]) {
+      stale();
+      return;
+    }
+    late VoidCallback undo;
+    await commit(() {
+      switch (field) {
+        case TaskField.due:
+          undo = target.rescheduleDue(data, value);
+        case TaskField.priority:
+          undo = target.prioritize(data, value);
+        case TaskField.owner:
+          undo = target.assign(data, value);
+        case TaskField.status:
+          final change = target.applyStatus(data, value);
+          undo = () => undoTaskStatus(data, change);
+      }
+    }, () => undo());
+  }
+
+  static Color tone(String rank) => _c(switch (rank) {
+    'high' => VectorColor.accent,
+    'med' => VectorColor.text1,
+    'low' => VectorColor.text2,
+    _ => VectorColor.text3,
+  });
+  static Widget priorityGlyph(String rank) => CustomPaint(
+    size: const Size(15, 12),
+    painter: _PriorityBars(
+      switch (rank) {
+        'high' => 3,
+        'med' => 2,
+        'low' => 1,
+        _ => 0,
+      },
+      tone(rank),
+      _c(VectorColor.stroke4),
+    ),
+  );
+}
+
+/// The list owns the write lock, invalidation and error feedback. Validate the
+/// displayed snapshot twice, never a row index across the async gap.
+class InlineTaskFields extends StatelessWidget {
+  const InlineTaskFields({
+    super.key,
+    required this.store,
+    required this.task,
+    required this.commit,
+    this.busy = false,
+    this.dueLabel,
+    this.dueWidth = 96,
+    this.showStatus = true,
+    this.label = false,
+    this.ownerLabel = false,
+    this.reserveOwner = false,
+  });
+  final WorkspaceStore store;
+  final JsonObject task;
+  final Future<bool> Function(VoidCallback, VoidCallback) commit;
+  final TaskDueLabel? dueLabel;
+  final double dueWidth;
+  final bool busy, showStatus, label, ownerLabel, reserveOwner;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = TaskActionTarget(store.document.data, task);
+    final writable = target.writable;
+    final people = writable ? target.people : const <String, String>{};
+    final rank = inlinePriorities.containsKey(target.priority)
+        ? target.priority as String
+        : '';
+    final owner = target.assignee ?? '';
+    final name = people[owner] ?? 'Недоступен';
+    Widget button(
+      TaskField field,
+      String value,
+      Map<String, String> values,
+      Widget glyph, {
+      String? text,
+    }) {
+      final tip = field == TaskField.due
+          ? "${writable ? 'Изменить срок' : 'Только чтение'} · ${value.isEmpty ? 'Без срока' : value}"
+          : '${field.label} · ${values[value] ?? 'Недоступен'}${writable ? '' : ' · Только чтение'}';
+      final empty =
+          value.isEmpty || field == TaskField.status && value == 'todo';
+      final control = Builder(
+        builder: (ctx) => Tooltip(
+          message: tip,
+          waitDuration: const Duration(milliseconds: 450),
+          child: TextButton(
+            key: ValueKey('inline-${field.name}-${target.id}'),
+            onPressed: busy || !writable
+                ? null
+                : () => TaskFieldMenu(
+                    store,
+                    commit,
+                  ).pick(ctx, target, field, value, values),
+            style:
+                TextButton.styleFrom(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: field == TaskField.due ? 3 : 6,
+                  ),
+                  minimumSize: const Size(34, 34),
+                  foregroundColor: _c(VectorColor.accent),
+                  animationDuration: Duration.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ).copyWith(
+                  side: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.focused)
+                        ? BorderSide(color: _c(VectorColor.accent))
+                        : BorderSide.none,
+                  ),
+                ),
+            child: field == TaskField.due
+                ? glyph
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      glyph,
+                      if (text != null) ...[
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 68,
+                          child: Text(
+                            text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: field == TaskField.priority
+                                  ? TaskFieldMenu.tone(rank)
+                                  : _c(VectorColor.text2),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ),
+      );
+      return empty ? RevealedAction(child: control) : control;
+    }
+
+    final due = target.due?.toString() ?? '';
+    final now = dueLabel == null ? DateTime.now() : null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: dueWidth,
+          child: button(
+            TaskField.due,
+            due,
+            taskDueChoices,
+            dueLabel ??
+                TaskDueLabel(
+                  due: due,
+                  today: taskDay(now!),
+                  tomorrow: taskDay(now, offset: 1),
+                  done: task['status'] == 'done',
+                  detailed: false,
+                  tiles: false,
+                  compact: true,
+                  interactive: true,
+                ),
+          ),
+        ),
+        if (showStatus)
+          button(
+            TaskField.status,
+            target.status ?? 'todo',
+            inlineStatuses,
+            statusGlyph(target.status),
+          ),
+        if (people.isNotEmpty)
+          button(
+            TaskField.owner,
+            owner,
+            people,
+            owner.isEmpty || name.isEmpty
+                ? Icon(
+                    Icons.person_add_alt_outlined,
+                    size: 17,
+                    color: _c(VectorColor.text3),
+                  )
+                : CircleAvatar(
+                    radius: 11,
+                    backgroundColor: _c(VectorColor.bg5),
+                    child: Text(
+                      name.characters.first.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _c(VectorColor.text1),
+                      ),
+                    ),
+                  ),
+            text: ownerLabel ? name : null,
+          )
+        else if (!showStatus || reserveOwner)
+          SizedBox(width: ownerLabel ? 108 : 34),
+        button(
+          TaskField.priority,
+          rank,
+          inlinePriorities,
+          TaskFieldMenu.priorityGlyph(rank),
+          text: label ? (rank.isEmpty ? '—' : inlinePriorities[rank]) : null,
+        ),
+        TaskDeleteButton(),
+      ],
+    );
+  }
+}
+
+class _PriorityBars extends CustomPainter {
+  const _PriorityBars(this.level, this.active, this.inactive);
+  final int level;
+  final Color active, inactive;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+    for (var i = 0; i < 3; i++) {
+      final height = 4.0 * (i + 1);
+      paint.color = i < level ? active : inactive;
+      canvas.drawRect(
+        Rect.fromLTWH(5.0 * i, size.height - height, 3, height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PriorityBars old) =>
+      old.level != level || old.active != active || old.inactive != inactive;
+}

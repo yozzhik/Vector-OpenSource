@@ -1,0 +1,453 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vector/core/updates/updates.dart' show vectorSaveBeforeUpdate;
+import 'package:vector/data/workspace_store.dart';
+import 'package:vector/data/vector_document.dart';
+import 'package:vector/features/notes/project_notes.dart';
+import 'package:vector/features/planning/planning_page.dart';
+import 'package:vector/features/projects/projects.dart';
+import 'package:vector/main.dart';
+
+// The file-backed writer is exercised separately in ideas_test.dart.
+class _Store extends Fake implements WorkspaceStore {
+  @override
+  VectorDocument document = VectorDocument.decode('{"projects":[],"tasks":[]}');
+  @override
+  final JsonObject localTabs = {};
+  @override
+  Stream<void> get changes => const Stream.empty();
+  @override
+  Future<void> saveTabs() async {}
+  @override
+  Future<void> save() async {}
+}
+
+void main() {
+  final studioInMenu = find
+      .ancestor(
+        of: find.text('Студия'),
+        matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+      )
+      .hitTestable();
+
+  Future<void> shell(
+    WidgetTester t,
+    Future<void> Function(WorkspaceStore store) body,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1440, 900);
+    final store = _Store();
+    vectorSaveBeforeUpdate = store.save;
+    final data = store.document.data;
+    data['projects'].add(
+      createProject(title: 'Студия', color: '#f2a66c', stages: false),
+    );
+    data['planning'].add({
+      'id': 'goal',
+      'title': 'Первый эфир',
+      'parent': null,
+      'done': false,
+      'x': 30,
+      'y': 70,
+    });
+    try {
+      await t.pumpWidget(MyApp(store: store, enableAutomaticUpdates: false));
+      await t.pumpAndSettle();
+      await body(store);
+    } finally {
+      await t.pumpWidget(const SizedBox());
+      vectorSaveBeforeUpdate = null;
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    }
+  }
+
+  Future<void> settleWrites(WidgetTester t) async {
+    await t.pumpAndSettle();
+    await vectorSaveBeforeUpdate!();
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    'capture by Enter, edit, move from popup and open the saved note',
+    (t) => shell(t, (store) async {
+      final field = find.byKey(const ValueKey('idea-input'));
+      final data = store.document.data;
+      await t.enterText(field, 'Черновик');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await settleWrites(t);
+      expect(data['ideas'], ['Черновик']);
+      expect(t.widget<TextField>(field).controller!.text, isEmpty);
+      await t.tap(find.text('Черновик'));
+      await t.pumpAndSettle();
+      const text = 'Сценарий\n\n- [[План]]\n- Проверить **звук**';
+      await t.enterText(find.byType(TextFormField), text);
+      await t.tap(find.text('Сохранить'));
+      await settleWrites(t);
+      expect(data['ideas'], [text]);
+      await t.tap(find.byTooltip('Перенести в проект'));
+      await t.pumpAndSettle();
+      await t.tap(studioInMenu);
+      await settleWrites(t);
+      expect(data['ideas'], isEmpty);
+      final note = data['projects'].single['notes'].single;
+      expect(note['title'], 'Сценарий');
+      expect(note['body'], text);
+      await t.tap(find.text('Открыть'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<ProjectNotes>(find.byType(ProjectNotes)).current,
+        same(note),
+      );
+      await t.tap(find.byTooltip('Обзор'));
+      await t.pumpAndSettle();
+      expect(find.text('Сценарий'), findsOneWidget);
+      expect(
+        store.localTabs[data['activeWs']]['recentNotes'].single,
+        endsWith('/${note['id']}'),
+      );
+    }),
+  );
+
+  testWidgets(
+    'direct note, dismissal, delete confirmation and goal navigation',
+    (t) => shell(t, (store) async {
+      final data = store.document.data;
+      const field = ValueKey('idea-input');
+      await t.enterText(find.byKey(field), 'Оставить мысль');
+      await t.tap(find.byTooltip('Добавить · Enter'));
+      await settleWrites(t);
+      await t.tap(find.byTooltip('Удалить мысль'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Отмена'));
+      await t.pumpAndSettle();
+      expect(data['ideas'], ['Оставить мысль']);
+      await t.tap(find.byTooltip('Куда записать'));
+      await t.pumpAndSettle();
+      await t.tap(studioInMenu);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(field), 'Сразу в проект');
+      await t.tap(find.byTooltip('Добавить · Enter'));
+      await settleWrites(t);
+      expect(data['projects'].single['notes'].single['body'], 'Сразу в проект');
+      expect(data['ideas'], ['Оставить мысль']);
+      await t.tap(find.byTooltip('Удалить мысль'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Удалить'));
+      await settleWrites(t);
+      expect(data['ideas'], isEmpty);
+      await t.tap(find.text('Первый эфир'));
+      await t.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.controller?.text == 'Первый эфир',
+        ),
+        findsOneWidget,
+      );
+    }),
+  );
+
+  testWidgets(
+    'task center keeps keyboard entry, completed filter, inspector and narrow layout',
+    (t) => shell(t, (store) async {
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('task-quick-add')),
+        'Сверить !сегодня !1',
+      );
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await settleWrites(t);
+      expect(find.text('Сверить'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('task-filters')));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Фильтр по важности'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Низкая'));
+      await t.pumpAndSettle();
+      expect(find.text('Сверить'), findsNothing);
+      await t.tap(find.byTooltip('Фильтр по важности'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Высокая'));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Checkbox));
+      await settleWrites(t);
+      expect(find.text('Сверить'), findsNothing);
+      await t.tap(find.text('Готово'));
+      await t.pumpAndSettle();
+      expect(find.text('Сверить'), findsOneWidget);
+      await t.tap(find.byType(Checkbox));
+      await settleWrites(t);
+      expect(store.document.data['tasks'].single['status'], 'todo');
+      await t.tap(find.text('Активные'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Сверить'));
+      await t.pumpAndSettle();
+      expect(find.text('Сверить'), findsAtLeastNWidgets(2));
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      t.view.devicePixelRatio = 1.5;
+      t.view.physicalSize = const Size(780, 800);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await t.tap(find.byTooltip('Обзор'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }),
+  );
+  testWidgets(
+    'overview rail, focus, reduced motion, narrow and high DPI',
+    (t) => shell(t, (store) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final field = find.byKey(const ValueKey('idea-input'));
+      await t.enterText(field, 'Черновик остаётся здесь');
+      for (final scale in [1.0, 1.25, 1.5]) {
+        t.view.devicePixelRatio = scale;
+        t.view.physicalSize = const Size(800, 650) * scale;
+        await t.pumpAndSettle();
+        expect(find.text('Органайзер'), findsNothing);
+        expect(find.text('Черновик остаётся здесь'), findsOneWidget);
+        expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+        expect(
+          t
+              .widget<AnimatedContainer>(
+                find
+                    .ancestor(
+                      of: field,
+                      matching: find.byType(AnimatedContainer),
+                    )
+                    .first,
+              )
+              .duration,
+          Duration.zero,
+        );
+        expect(t.takeException(), isNull);
+      }
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).focusNode!.hasFocus, isFalse);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(find.text('Органайзер'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('Органайзер'), findsNothing);
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Обзор'));
+      await t.pumpAndSettle();
+      expect(find.text('Черновик остаётся здесь'), findsOneWidget);
+      await t.tap(find.byTooltip('Добавить · Enter'));
+      await settleWrites(t);
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Обзор'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).controller!.text, isEmpty);
+      expect(store.document.data['ideas'], ['Черновик остаётся здесь']);
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'next action opens the existing task inspector and linked goal',
+    (t) => shell(t, (store) async {
+      final doc = store.document.data;
+      final id = doc['projects'][0]['id'];
+      doc['tasks'].add({
+        'id': 'mine',
+        'title': 'Запись',
+        'projectId': id,
+        'status': 'todo',
+        'assignee': 'me',
+        'subs': [],
+        'comments': [],
+      });
+      doc['planning'].add({
+        'id': 'branch',
+        'projectId': id,
+        'title': 'Проект',
+        'parent': 'goal',
+        'x': 220,
+        'y': 70,
+      });
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Обзор'));
+      await t.pumpAndSettle();
+      final next = find.byKey(const ValueKey('overview-next'));
+      expect(find.text('Запись'), findsOneWidget);
+      final focus = Focus.of(t.element(find.text('Запись')));
+      focus.requestFocus();
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.text('Запись'), findsAtLeastNWidgets(2));
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(next.hitTestable(), findsOneWidget);
+      await t.tap(find.byTooltip('Первый эфир'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<PlanningPage>(find.byType(PlanningPage)).initialNodeId,
+        'goal',
+      );
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'task search, scroll and selection survive inspector and navigation history',
+    (t) => shell(t, (store) async {
+      final data = store.document.data;
+      final id = data['projects'].single['id'];
+      for (var i = 0; i < 120; i++) {
+        data['tasks'].add({
+          'id': 'rec$i',
+          'title': 'Монтаж выпуска $i',
+          'projectId': id,
+          'assignee': 'me',
+          'order': i,
+          'status': 'todo',
+          'subs': [],
+          'comments': [],
+        });
+      }
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      final list = find.byKey(const PageStorageKey('task-list'));
+      final query = find.byKey(const ValueKey('task-search'));
+      final add = find.byKey(const ValueKey('task-quick-add'));
+      await t.enterText(add, 'Черновик');
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(query).focusNode!.hasFocus, isTrue);
+      final inputTop = t.getTopLeft(add).dy;
+      await t.enterText(query, 'не найдено');
+      await t.pumpAndSettle();
+      expect(find.text('По этим условиям задач нет'), findsOneWidget);
+      expect(find.text('Задач пока нет'), findsNothing);
+      expect(t.getTopLeft(add).dy, inputTop);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(query).controller!.text, isEmpty);
+      await t.enterText(query, 'монтаж');
+      await t.pumpAndSettle();
+      await t.drag(list, const Offset(0, -760));
+      await t.pumpAndSettle();
+      double offset() => t.widget<CustomScrollView>(list).controller!.offset;
+      final previous = offset();
+      expect(previous, greaterThan(120));
+      final row = find
+          .descendant(
+            of: list,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Text && (w.data?.startsWith('Монтаж выпуска') ?? false),
+            ),
+          )
+          .hitTestable()
+          .at(2);
+      final title = t.widget<Text>(row).data!;
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(find.text(title), findsAtLeastNWidgets(2));
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Закрыть (Esc)'), findsNothing);
+      expect(t.widget<TextField>(query).controller!.text, 'монтаж');
+      expect(offset(), closeTo(previous, 1));
+      expect(find.text(title), findsOneWidget);
+      await t.tap(
+        find
+            .descendant(of: list, matching: find.text('Студия'))
+            .hitTestable()
+            .at(2),
+      );
+      await t.pumpAndSettle();
+      expect(query, findsNothing);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(query).controller!.text, 'монтаж');
+      expect(t.widget<TextField>(add).controller!.text, 'Черновик');
+      expect(offset(), closeTo(previous, 1));
+      expect(t.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'task list distinguishes first use from empty filters, handles long Russian rows at scale',
+    (t) => shell(t, (store) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      expect(find.text('Задач пока нет'), findsOneWidget);
+      await t.tap(find.text('Добавить первую задачу'));
+      await t.pumpAndSettle();
+      final input = find.byKey(const ValueKey('task-quick-add'));
+      expect(t.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      final title =
+          'Расшифровать интервью для архивного проекта и передать монтажёру ' *
+          4;
+      await t.enterText(input, '$title !сегодня !2');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await settleWrites(t);
+      expect(find.text(title.trim()), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('task-filters')));
+      await t.pumpAndSettle();
+      for (final size in [
+        const Size(1440, 900),
+        const Size(1280, 800),
+        const Size(800, 650),
+        const Size(520, 510),
+      ]) {
+        for (final scale in [1.0, 1.25, 1.5]) {
+          t.view.physicalSize = size * scale;
+          t.view.devicePixelRatio = scale;
+          await t.pumpAndSettle();
+          expect(find.text(title.trim()), findsOneWidget);
+          final search = find.byKey(const ValueKey('task-search'));
+          expect(t.getSize(search).width, greaterThan(48));
+          expect(t.takeException(), isNull);
+          expect(
+            t
+                .widget<AnimatedContainer>(
+                  find
+                      .ancestor(
+                        of: input,
+                        matching: find.byType(AnimatedContainer),
+                      )
+                      .first,
+                )
+                .duration,
+            Duration.zero,
+          );
+        }
+      }
+      await t.tap(find.byTooltip('Фильтр по важности'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Высокая'));
+      await t.pumpAndSettle();
+      expect(find.text('По этим условиям задач нет'), findsOneWidget);
+      final reset = find.text('Сбросить фильтры');
+      await t.ensureVisible(reset);
+      await t.pumpAndSettle();
+      expect(reset.hitTestable(), findsOneWidget);
+      await t.tap(reset);
+      await t.pumpAndSettle();
+      expect(find.text(title.trim()), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }),
+  );
+}

@@ -1,0 +1,269 @@
+import '../data/vector_document.dart';
+import 'markdown_tokens.dart';
+
+/// Imported Markdown is data. Never fall back to a title in another project,
+/// typed file/task IDs or a similarly named attachment from this workspace.
+Map<String, String>? importedBindings(JsonObject project, JsonObject? note) {
+  final meta = note?['mdImport'];
+  if (meta == null) return null;
+  final refs = meta is Map ? meta['links'] : null;
+  if (refs is! Map) return const {};
+  final prefix = 'note:${Uri.encodeComponent(project['id'].toString())}:';
+  return {
+    for (final e in refs.entries)
+      if (e.key is String && e.value is String)
+        e.key as String: prefix + Uri.encodeComponent(e.value as String),
+  };
+}
+
+Iterable<String> labReferenceTargets(
+  JsonObject project,
+  JsonObject note,
+) sync* {
+  final text = note['body']?.toString() ?? '';
+  final bindings = importedBindings(project, note);
+  if (bindings == null) {
+    for (final m in labWikiLink.allMatches(text)) {
+      yield m[1]!.trim();
+    }
+  } else if (bindings.isNotEmpty) {
+    for (final m in importedReferences(text)) {
+      if (bindings[m[0]] case final id?) yield id;
+    }
+  }
+}
+
+typedef NoteRef = ({JsonObject project, JsonObject note});
+
+enum LabTargetType { project, note, stage, task, file }
+
+typedef LabTarget = ({
+  LabTargetType type,
+  String id,
+  String title,
+  String key,
+  JsonObject project,
+  JsonObject? item,
+});
+
+typedef LabGraphData = ({List<LabTarget> nodes, List<(String, String)> edges});
+
+// Wiki delimiters and colons inside IDs must not change the target.
+String qualifiedLabId(LabTarget target) =>
+    '${target.type.name}:${Uri.encodeComponent(target.project['id'].toString())}:${Uri.encodeComponent(target.id)}';
+
+final typedLabId = RegExp(r'^(note|stage|project|task|file):');
+
+String labNorm(String value) => value.toLowerCase().replaceAll('ё', 'е');
+
+/// Cheap identity fingerprint of everything [NoteLinks] reads: the lists,
+/// their lengths and the identity of each item and of the fields it indexes.
+/// Two fingerprints are compared with [sameLabSources]. Building it costs a
+/// walk over the items, far less than rebuilding the index.
+List<Object?> labSourcesFingerprint(
+  Iterable<JsonObject> projects,
+  Iterable<JsonObject> tasks,
+) {
+  final fingerprint = <Object?>[];
+  for (final project in projects) {
+    fingerprint.add(project);
+    for (final field in ['notes', 'stages', 'attachments']) {
+      // Only the length and the items: callers may pass a fresh view of
+      // the same list (for example `List.cast()`), which changes nothing.
+      final raw = project[field] as List? ?? const [];
+      fingerprint.add(raw.length);
+      for (final item in raw) {
+        fingerprint.add(item);
+        if (item is! JsonObject) continue;
+        fingerprint
+          ..add(item['id'])
+          ..add(item[field == 'attachments' ? 'name' : 'title']);
+        if (field == 'notes') fingerprint.add(item['body']);
+      }
+    }
+  }
+  // Tasks as well: the caller's list object is not part of the identity.
+  fingerprint.add(tasks.length);
+  for (final task in tasks) {
+    fingerprint
+      ..add(task)
+      ..add(task['id'])
+      ..add(task['title'])
+      ..add(task['projectId']);
+  }
+  return fingerprint;
+}
+
+bool sameLabSources(List<Object?> a, List<Object?> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!identical(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+final labWikiLink = RegExp(r'\[\[([^\]|]+)(?:\|[^\]]+)?\]\]');
+
+/// Resolves Markdown wiki links against projects, notes, stages, tasks and
+/// files of every project. Rules follow buildLabTargets/resolveLink in
+/// the original Vector notes implementation.
+class NoteLinks {
+  NoteLinks(
+    Iterable<JsonObject> projects, {
+    Iterable<JsonObject> tasks = const [],
+  }) : _projects = projects.toList(),
+       _tasks = tasks.toList() {
+    final sources = <NoteRef>[];
+    for (final p in _projects) {
+      for (final n in (p['notes'] as List? ?? const []).cast<JsonObject>()) {
+        sources.add((project: p, note: n));
+      }
+    }
+    for (final source in sources) {
+      final seen = <String>{};
+      for (final id in labReferenceTargets(source.project, source.note)) {
+        final dest = resolveTarget(source.project, id);
+        if (dest == null || dest.type != LabTargetType.note) continue;
+        if (!seen.add(dest.key)) continue;
+        final ref = (project: dest.project, note: dest.item!);
+        (_incoming[ref] ??= []).add(source);
+      }
+    }
+  }
+
+  final List<JsonObject> _projects;
+  final List<JsonObject> _tasks;
+  final _incoming = <NoteRef, List<NoteRef>>{};
+  final _targetCache = <JsonObject, List<LabTarget>>{};
+  final _indexCache =
+      <
+        JsonObject,
+        ({Map<String, LabTarget> ids, Map<String, LabTarget> names})
+      >{};
+
+  List<LabTarget> _buildTargets(JsonObject project) {
+    final ordered = [
+      project,
+      ..._projects.where((p) => !identical(p, project)),
+    ];
+    final list = <LabTarget>[];
+    for (final p in ordered) {
+      final pid = p['id'];
+      list.add((
+        type: LabTargetType.project,
+        id: pid.toString(),
+        title: p['title']?.toString() ?? '',
+        key: 'project:$pid',
+        project: p,
+        item: p,
+      ));
+      for (final n in (p['notes'] as List? ?? const []).cast<JsonObject>()) {
+        list.add((
+          type: LabTargetType.note,
+          id: n['id'].toString(),
+          title: n['title']?.toString() ?? '',
+          key: 'note:$pid:${n['id']}',
+          project: p,
+          item: n,
+        ));
+      }
+      for (final s in (p['stages'] as List? ?? const []).cast<JsonObject>()) {
+        list.add((
+          type: LabTargetType.stage,
+          id: s['id'].toString(),
+          title: s['title']?.toString() ?? '',
+          key: 'stage:$pid:${s['id']}',
+          project: p,
+          item: s,
+        ));
+      }
+      for (final t in _tasks.where((t) => t['projectId'] == pid)) {
+        list.add((
+          type: LabTargetType.task,
+          id: t['id'].toString(),
+          title: t['title']?.toString() ?? '',
+          key: 'task:$pid:${t['id']}',
+          project: p,
+          item: t,
+        ));
+      }
+      for (final f
+          in (p['attachments'] as List? ?? const []).cast<JsonObject>()) {
+        list.add((
+          type: LabTargetType.file,
+          id: f['id'].toString(),
+          title: f['name']?.toString() ?? '',
+          key: 'file:$pid:${f['id']}',
+          project: p,
+          item: f,
+        ));
+      }
+    }
+    return list;
+  }
+
+  List<LabTarget> targetsFrom(JsonObject project) =>
+      _targetCache[project] ??= _buildTargets(project);
+
+  ({Map<String, LabTarget> ids, Map<String, LabTarget> names}) _index(
+    JsonObject project,
+  ) {
+    final cached = _indexCache[project];
+    if (cached != null) return cached;
+    final ids = <String, LabTarget>{}, names = <String, LabTarget>{};
+    for (final t in targetsFrom(project)) {
+      final idKey = '${t.type.name}:${t.id}';
+      ids.putIfAbsent(idKey, () => t);
+      if (t.type == LabTargetType.note || t.type == LabTargetType.stage) {
+        ids[qualifiedLabId(t)] = t;
+      }
+      names.putIfAbsent(labNorm(t.title), () => t);
+    }
+    return _indexCache[project] = (ids: ids, names: names);
+  }
+
+  LabTarget? resolveTarget(JsonObject project, String target) {
+    final index = _index(project);
+    if (typedLabId.hasMatch(target)) return index.ids[target];
+    return index.names[labNorm(target)];
+  }
+
+  /// Resolves only note targets for backlinks and note-to-note navigation.
+  NoteRef? resolve(JsonObject project, String target) {
+    final t = resolveTarget(project, target);
+    if (t == null || t.type != LabTargetType.note) return null;
+    return (project: t.project, note: t.item!);
+  }
+
+  List<NoteRef> incoming(JsonObject project, JsonObject note) =>
+      _incoming[(project: project, note: note)] ?? const [];
+
+  /// Actual resolved links from notes of [project] to any lab target.
+  LabGraphData graph(JsonObject project) {
+    final nodes = <String, LabTarget>{};
+    final edges = <String, (String, String)>{};
+    void add(LabTarget t) => nodes.putIfAbsent(t.key, () => t);
+    for (final n
+        in (project['notes'] as List? ?? const []).cast<JsonObject>()) {
+      final source = (
+        type: LabTargetType.note,
+        id: n['id'].toString(),
+        title: n['title']?.toString() ?? '',
+        key: 'note:${project['id']}:${n['id']}',
+        project: project,
+        item: n,
+      );
+      add(source);
+      for (final id in labReferenceTargets(project, n)) {
+        final target = resolveTarget(project, id);
+        if (target == null || target.key == source.key) continue;
+        add(target);
+        edges.putIfAbsent(
+          '${source.key} ${target.key}',
+          () => (source.key, target.key),
+        );
+      }
+    }
+    return (nodes: nodes.values.toList(), edges: edges.values.toList());
+  }
+}

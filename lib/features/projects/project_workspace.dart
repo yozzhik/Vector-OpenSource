@@ -1,0 +1,755 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+import '../../shared/context_actions.dart';
+
+import 'package:flutter/gestures.dart' show GestureBinding, PointerScrollEvent;
+import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/vector_dialog.dart';
+
+import '../../shared/vector_icon.dart';
+import '../../shared/vector_palette.dart';
+import '../../domain/planning_tree.dart';
+import '../../domain/task_status.dart';
+import '../../domain/quick_task.dart';
+import 'project_quick_field.dart';
+import 'task_columns.dart';
+import '../../domain/stage_dependencies.dart';
+import '../../data/vector_document.dart';
+import '../../data/workspace_store.dart';
+import '../calendar/events_page.dart';
+import '../chat/general_chat.dart';
+import '../tasks/list_tasks.dart';
+import '../tasks/inline_task_fields.dart';
+import '../tasks/task_surface.dart';
+import '../../domain/task_center.dart';
+import 'projects.dart';
+import 'project_work.dart';
+
+part 'project_header.dart';
+part 'project_roadmap.dart';
+part 'project_stage_rail.dart';
+part 'stage_inspector.dart';
+part 'project_board.dart';
+
+enum ProjectView { list, board, calendar, chat }
+
+/// Transient state owned by the working tab, scoped to this project.
+class ProjectSession {
+  final drafts = <(String, String?), TextEditingValue>{};
+  final picks = <(String, String?), QuickBindings>{};
+  final groups = <String, String>{};
+  final folded = <String>{};
+  String person = 'all', boardFilter = 'all';
+  String? expandedScope;
+}
+
+class ProjectWorkspace extends StatefulWidget {
+  const ProjectWorkspace({
+    super.key,
+    required this.store,
+    required this.project,
+    required this.open,
+    required this.changed,
+    required this.openLab,
+    required this.menu,
+    required this.selected,
+    this.openPlan,
+    this.session,
+    this.view,
+    this.stageId,
+    this.onChatTask,
+    this.chatReveal,
+    this.onStage,
+    this.openPredecessor,
+    this.lab,
+    this.navigate,
+  });
+  final WorkspaceStore store;
+  final JsonObject project;
+  final ValueChanged<JsonObject?> open;
+  final VoidCallback changed, openLab;
+  final void Function(JsonObject, Offset) menu;
+  final String? selected;
+  final ValueChanged<String>? openPlan;
+  final ProjectSession? session;
+  final ProjectView? view;
+  final String? stageId;
+  final ChatDraft? onChatTask;
+  final ChatReveal? chatReveal;
+  final ValueChanged<String>? onStage;
+  final ValueChanged<StageRef>? openPredecessor;
+  final Widget Function(Widget header)? lab;
+  final ValueChanged<ProjectView>? navigate;
+  @override
+  State<ProjectWorkspace> createState() => _WorkspaceState();
+}
+
+class _WorkspaceState extends State<ProjectWorkspace> {
+  JsonObject get p => widget.project;
+  List<JsonObject> get tasks =>
+      (widget.store.document.data['tasks'] as List).cast<JsonObject>();
+  List<JsonObject> get stages => (p['stages'] as List).cast<JsonObject>();
+  List<JsonObject> get groups => (p['groups'] as List).cast<JsonObject>();
+  List get members => p['members'];
+  List<JsonObject> get people =>
+      (widget.store.document.data['members'] as List).cast<JsonObject>();
+  bool get staged => p['stagesOn'] == true;
+  final color = VectorTheme.dark.color;
+  Color tint(dynamic hex) => Color(
+    int.tryParse('ff${hex?.toString().replaceFirst('#', '')}', radix: 16) ??
+        0xfff2a66c,
+  );
+  // A list draft and the three board columns belong to their destination.
+  // Switching filters never silently retargets a pending submission.
+  final _local = ProjectSession();
+  QuickBindings picks(String? column) =>
+      (widget.session ?? _local).picks.putIfAbsent((
+        column == null ? _listFilter : boardFilter,
+        column,
+      ), QuickBindings.new);
+
+  List<QuickTarget>? quickTargets() {
+    final data = widget.store.document.data;
+    final target = TaskActionTarget(data, {'id': '', 'projectId': p['id']});
+    if (!target.writable || !(data['projects'] as List).contains(p)) {
+      return null;
+    }
+    return projectTargets(people, members, staged ? stages : [], groups);
+  }
+
+  final _drafts = <(String, String?), TextEditingController>{};
+  String get _listFilter => selectedGroups[scope] ?? scope;
+  TextEditingController get input => _draft(_listFilter, null);
+  TextEditingController cardInput(String column) => _draft(boardFilter, column);
+  TextEditingController _draft(String filter, String? column) =>
+      _drafts.putIfAbsent((filter, column), TextEditingController.new);
+
+  final folded = <String>{};
+  final selectedGroups = <String, String>{};
+  String scope = 'all', person = 'all', boardFilter = 'all';
+  bool expanded = false, busy = false;
+  ProjectView localView = ProjectView.list;
+  ProjectView get view => widget.view ?? localView;
+  BuildContext? _selectedStage;
+  final _stageEdges = ValueNotifier((left: false, right: false));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.stageId != null) _restoreStage();
+    final saved = widget.session;
+    if (saved == null) return;
+    for (final entry in saved.drafts.entries) {
+      _drafts[entry.key] = TextEditingController.fromValue(entry.value);
+    }
+    selectedGroups.addAll(saved.groups);
+    folded.addAll(saved.folded);
+    expanded = saved.expandedScope == scope;
+    person = saved.person;
+    boardFilter = saved.boardFilter;
+    _validateFilters();
+  }
+
+  void _restoreStage({bool animate = false}) {
+    final id = widget.stageId;
+    scope =
+        staged &&
+            id != null &&
+            (id == 'none' || stages.any((s) => s['id'] == id))
+        ? id
+        : 'all';
+    expanded = false;
+    _revealStage(animate: animate);
+  }
+
+  double? _stripWidth;
+  bool _savingLayout = false;
+  final _layoutButton = FocusNode(debugLabel: 'Stage orientation');
+  void _revealStage({bool animate = false}) {
+    final id = widget.stageId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || view != ProjectView.list || widget.stageId != id) return;
+      final ctx = _selectedStage;
+      if (ctx == null || !ctx.mounted) return;
+      final scroller = Scrollable.maybeOf(ctx);
+      final box = ctx.findRenderObject();
+      final viewport = scroller?.context.findRenderObject();
+      if (scroller == null || box is! RenderBox || viewport is! RenderBox) {
+        return;
+      }
+      final pos = box.localToGlobal(Offset.zero, ancestor: viewport);
+      final horizontal = scroller.axisDirection == AxisDirection.right;
+      if (horizontal
+          ? pos.dx >= 0 && pos.dx + box.size.width <= viewport.size.width
+          : pos.dy >= 0 && pos.dy + box.size.height <= viewport.size.height) {
+        return;
+      }
+      scroller.position.ensureVisible(
+        box,
+        alignment: .5,
+        duration: animate && !MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 150)
+            : Duration.zero,
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  void refresh(VoidCallback change) => setState(change);
+  void navigate(ProjectView next) {
+    if (widget.lab == null && staged) {
+      if (view == next) return;
+      if (view == ProjectView.list && next == ProjectView.board) {
+        boardFilter = _listFilter;
+      } else if (view == ProjectView.board && next == ProjectView.list) {
+        final group = groups.where((g) => g['id'] == boardFilter).firstOrNull;
+        final stage = group == null
+            ? boardFilter
+            : (group['stageId'] as String? ?? 'none');
+        if (group == null) {
+          selectedGroups.remove(stage);
+        } else {
+          selectedGroups[stage] = boardFilter;
+        }
+        // Use the existing stage route so Back and restored tabs agree.
+        if (widget.onStage != null) {
+          widget.onStage!(stage);
+          return;
+        }
+        scope = stage;
+        expanded = false;
+        _revealStage();
+      }
+    }
+    if (widget.navigate != null) {
+      widget.navigate!(next);
+    } else {
+      setState(() => localView = next);
+    }
+  }
+
+  @override
+  void didUpdateWidget(ProjectWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.stageId != widget.stageId ||
+        (widget.stageId != null && !staged && scope != 'all')) {
+      _restoreStage(animate: true);
+    } else if (!staged) {
+      scope = 'all';
+    }
+    _validateFilters();
+  }
+
+  void _validateFilters() {
+    bool validScope(String id) =>
+        id == 'all' ||
+        staged && (id == 'none' || stages.any((s) => s['id'] == id));
+    if (!validScope(scope)) scope = 'all';
+    selectedGroups.removeWhere(
+      (stage, id) =>
+          !validScope(stage) ||
+          !groups.any(
+            (g) => g['id'] == id && (g['stageId'] ?? 'none') == stage,
+          ),
+    );
+    if (!validScope(boardFilter) &&
+        !groups.any((g) => g['id'] == boardFilter)) {
+      boardFilter = 'all';
+    }
+    if (members.length < 2 || (person != 'none' && !members.contains(person))) {
+      person = 'all';
+    }
+  }
+
+  @override
+  void dispose() {
+    final saved = widget.session;
+    if (saved != null) {
+      saved.drafts.clear();
+      for (final entry in _drafts.entries) {
+        if (entry.value.text.isNotEmpty) {
+          saved.drafts[entry.key] = entry.value.value;
+        }
+      }
+      saved.groups
+        ..clear()
+        ..addAll(selectedGroups);
+      saved.folded
+        ..clear()
+        ..addAll(folded);
+      saved.person = person;
+      saved.boardFilter = boardFilter;
+      saved.expandedScope = expanded ? scope : null;
+    }
+    _layoutButton.dispose();
+    _stageEdges.dispose();
+    for (final c in _drafts.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<bool> commit(
+    VoidCallback change,
+    VoidCallback rollback, {
+    String? undo,
+  }) async {
+    if (busy) return false;
+    setState(() {
+      change();
+      busy = true;
+    });
+    try {
+      await widget.store.save();
+      if (mounted) {
+        widget.changed();
+        if (undo != null) {
+          ScaffoldMessenger.of(context)
+            ..removeCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(undo),
+                action: SnackBarAction(
+                  label: 'Отменить',
+                  onPressed: () {
+                    if (mounted) commit(rollback, change);
+                  },
+                ),
+              ),
+            );
+        }
+      }
+      return true;
+    } catch (error) {
+      rollback();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить проект. $error')),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<bool> patch(JsonObject item, JsonObject values, {String? undo}) {
+    final old = {for (final k in values.keys) k: item[k]};
+    return commit(
+      () => item.addAll(values),
+      () => item.addAll(old),
+      undo: undo,
+    );
+  }
+
+  Future<String?> ask(String label, [String value = '']) =>
+      showVectorDialog<String>(
+        context: context,
+        builder: (ctx) => VectorDialog(
+          title: Text(label),
+          content: TextFormField(
+            initialValue: value,
+            autofocus: true,
+            onChanged: (v) => value = v,
+            onFieldSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+          ),
+          confirmLabel: 'Сохранить',
+          onConfirm: () => Navigator.pop(ctx, value.trim()),
+        ),
+      );
+  Future<void> rename(JsonObject item, String label) async {
+    final text = await ask(label, item['title'] ?? '');
+    if (mounted && _canEditStages && text != null && text.isNotEmpty) {
+      await patch(item, {'title': text});
+    }
+  }
+
+  Future<String?> menuAt(
+    Offset pos,
+    Map<String, String> labels, {
+    Set<String> checked = const {},
+    Set<String> headings = const {},
+  }) {
+    final size = MediaQuery.sizeOf(context);
+    return showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        pos.dx,
+        pos.dy,
+        size.width - pos.dx,
+        size.height - pos.dy,
+      ),
+      items: [
+        for (final e in labels.entries)
+          if (headings.contains(e.key))
+            PopupMenuItem(enabled: false, height: 28, child: Text(e.value))
+          else
+            PopupMenuItem(
+              value: e.key,
+              height: 34,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      e.value,
+                      style: e.key == 'delete'
+                          ? const TextStyle(color: Colors.red)
+                          : null,
+                    ),
+                  ),
+                  if (checked.contains(e.key))
+                    const VectorIcon(Icons.check, size: 16),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+
+  Future<void> addTask(String raw, QuickTask parsed, {String? column}) async {
+    if (raw.trim().isEmpty || busy) return;
+    final controller = column == null ? input : cardInput(column);
+    final choices = picks(column);
+    final destination = column == null ? _listFilter : boardFilter;
+    final t = buildListTask(
+      widget.store.document,
+      'project',
+      parsed,
+      DateTime.now(),
+      project: p,
+      fallbackTitle: raw,
+    );
+    final selected = column == null ? selectedGroups[scope] : boardFilter;
+    if (t['groupId'] == null && t['stageId'] == null) {
+      final g = groups.where((g) => g['id'] == selected).firstOrNull;
+      final stage = column == null ? scope : boardFilter;
+      t['groupId'] = g?['id'];
+      t['stageId'] = g != null
+          ? g['stageId']
+          : staged && stages.any((s) => s['id'] == stage)
+          ? stage
+          : null;
+    }
+    if (members.contains(person)) t['assignee'] ??= person;
+    t['status'] = column ?? 'todo';
+    if (column == 'done') {
+      t['completed'] = DateTime.now().millisecondsSinceEpoch;
+    }
+    if (await commit(() => tasks.add(t), () => tasks.remove(t)) && mounted) {
+      if (controller.text == raw) {
+        choices.clear();
+        controller.clear();
+      }
+      if (destination != (column == null ? _listFilter : boardFilter) ||
+          view != (column == null ? ProjectView.list : ProjectView.board)) {
+        return;
+      }
+      setState(() {
+        if (!matchesPerson(t)) person = 'all';
+        if (column != null && !matchesBoard(t)) boardFilter = 'all';
+        if (column == null &&
+            scope != 'all' &&
+            (t['stageId'] ?? 'none') != scope) {
+          scope = 'all';
+        }
+        if (column == null && selectedGroups[scope] != t['groupId']) {
+          selectedGroups.remove(scope);
+        }
+      });
+      if (column == null && widget.stageId != null && scope == 'all') {
+        widget.onStage?.call('all');
+      }
+    }
+  }
+
+  bool matchesPerson(JsonObject t) =>
+      person == 'all' || (t['assignee'] ?? 'none') == person;
+  bool matchesBoard(JsonObject t) =>
+      boardFilter == 'all' ||
+      (boardFilter == 'none' && !stages.any((s) => s['id'] == t['stageId'])) ||
+      t['stageId'] == boardFilter ||
+      t['groupId'] == boardFilter;
+  Widget avatar(String? id, {double radius = 13}) {
+    final m = people.where((x) => x['id'] == id).firstOrNull;
+    final name = m?['name']?.toString() ?? '';
+    return Tooltip(
+      message: name.isEmpty ? 'Без исполнителя' : name,
+      child: Container(
+        width: radius * 2,
+        height: radius * 2,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: m == null
+              ? Border.all(color: color(VectorColor.stroke4))
+              : null,
+          color: m == null ? Colors.transparent : tint(m['color']),
+        ),
+
+        child: Text(
+          name.isEmpty ? '?' : name.characters.first,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: m == null ? color(VectorColor.text3) : Colors.black,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget participantAvatars() => SizedBox(
+    width: 22 + 18.0 * (members.length.clamp(1, 4) - 1),
+    height: 22,
+    child: Stack(
+      children: [
+        for (final (i, id) in members.take(4).indexed)
+          Positioned(left: 18.0 * i, child: avatar(id, radius: 11)),
+      ],
+    ),
+  );
+  Widget memberMenu() => PopupMenuButton<String>(
+    tooltip: 'Участники',
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+    icon: const VectorIcon(Icons.person_add_alt_outlined, size: 16),
+    itemBuilder: (_) => [
+      for (final m in people)
+        CheckedPopupMenuItem(
+          value: m['id'],
+          checked: members.contains(m['id']),
+          enabled: m['id'] != 'me',
+          child: Text(m['name']),
+        ),
+    ],
+    onSelected: (id) {
+      final old = members.toList();
+      final affected = tasks
+          .where((t) => t['projectId'] == p['id'] && t['assignee'] == id)
+          .toList();
+      commit(
+        () {
+          if (members.remove(id)) {
+            for (final t in affected) {
+              t['assignee'] = null;
+            }
+            if (person == id || members.length < 2) person = 'all';
+          } else {
+            members.add(id);
+          }
+        },
+        () {
+          p['members'] = old;
+          for (final t in affected) {
+            t['assignee'] = id;
+          }
+        },
+      );
+    },
+  );
+  Widget filter(
+    String label,
+    String current,
+    Map<String, String> values,
+    ValueChanged<String> choose, {
+    String? prefix,
+  }) => PopupMenuButton<String>(
+    tooltip: label,
+    onSelected: choose,
+    itemBuilder: (_) => [
+      for (final e in values.entries)
+        CheckedPopupMenuItem(
+          value: e.key,
+          checked: e.key == current,
+          child: Text(e.value),
+        ),
+    ],
+    child: Container(
+      height: 28,
+      decoration: prefix == null
+          ? null
+          : BoxDecoration(
+              color: color(VectorColor.bg2),
+              border: Border.all(color: color(VectorColor.stroke2)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+      padding: EdgeInsets.symmetric(horizontal: prefix == null ? 6 : 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          VectorIcon(
+            prefix == null ? Icons.people_outline : Icons.layers_outlined,
+            size: 14,
+          ),
+          const SizedBox(width: 7),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: prefix == null ? 105 : 165),
+            child: Text(
+              '${prefix ?? ''}${values[current] ?? ''}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5),
+            ),
+          ),
+          const SizedBox(width: 4),
+          VectorIcon(
+            Icons.expand_more,
+            size: 14,
+            color: color(VectorColor.text3),
+          ),
+        ],
+      ),
+    ),
+  );
+  Widget peopleFilter() => filter('Фильтр по исполнителю', person, {
+    'all': 'Все исполнители',
+    'none': 'Без исполнителя',
+    for (final m in people)
+      if (members.contains(m['id']))
+        m['id']: m['id'] == 'me' ? 'Только мои' : m['name'],
+  }, (v) => setState(() => person = v));
+  Widget modes() => Row(
+    spacing: 3,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final (mode, label, icon) in [
+        (ProjectView.list, 'Список', Icons.list),
+        (ProjectView.board, 'Доска', Icons.view_kanban_outlined),
+        (
+          ProjectView.calendar,
+          'Календарь проекта',
+          Icons.calendar_month_outlined,
+        ),
+      ])
+        IconButton(
+          tooltip: label,
+          style: IconButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            backgroundColor: view == mode
+                ? color(VectorColor.accentSoft)
+                : null,
+            foregroundColor: color(
+              view == mode ? VectorColor.accent : VectorColor.text3,
+            ),
+            minimumSize: const Size(30, 30),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: () => navigate(mode),
+          icon: VectorIcon(icon, size: 16),
+        ),
+    ],
+  );
+  @override
+  Widget build(BuildContext context) {
+    if (widget.lab != null) return widget.lab!(header(const []));
+    final id = p['id'] as String;
+    final all = projectTreeRows(widget.store.document, id);
+    final tree = all.where(matchesPerson).toList();
+    final direct = all.where((t) => t['projectId'] == id).toList();
+    final graph =
+        view == ProjectView.list &&
+            (staged || all.any((t) => t['stageId'] != null))
+        ? StageDependencies(widget.store.document.data, (
+            projectId: id,
+            stageId: scope,
+          ))
+        : null;
+    return LayoutBuilder(
+      builder: (_, bounds) {
+        final showStages = view == ProjectView.list && staged;
+        final railWidth = bounds.maxWidth >= 940 ? 220.0 : 204.0;
+        final fitsRail =
+            bounds.maxWidth >= railWidth + 456 && bounds.maxHeight >= 280;
+        final vertical = showStages && fitsRail && _prefersRail;
+        final width = bounds.maxWidth - (vertical ? railWidth : 0);
+        final margin = width > 950
+            ? 28.0
+            : width > 600
+            ? 16.0
+            : 10.0;
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RepaintBoundary(child: header(tree)),
+            if (showStages && !vertical)
+              // Keep hover and selection ink local to the strip.
+              RepaintBoundary(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: roadmap(
+                    direct,
+                    all.length,
+                    graph!,
+                    fitsRail: fitsRail,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: switch (view) {
+                ProjectView.list => RepaintBoundary(
+                  child: taskList(tree, direct, graph, width - 2 * margin),
+                ),
+                ProjectView.board => board(
+                  direct
+                      .where((t) => matchesPerson(t) && matchesBoard(t))
+                      .toList()
+                    ..sort(manualOrder),
+                ),
+                ProjectView.chat => GeneralChat(
+                  store: widget.store,
+                  room: id,
+                  onTask: widget.onChatTask,
+                  reveal: widget.chatReveal,
+                  title: p['title'],
+                  participants: participantAvatars(),
+                  sender: avatar('me'),
+                ),
+                ProjectView.calendar => EventsPage(
+                  store: widget.store,
+                  revision: 0,
+                  tabMode: true,
+                  projectMode: true,
+                  tabProjectId: id,
+                  tabTaskProjects: {id},
+                  openTask: widget.open,
+                ),
+              },
+            ),
+          ],
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (vertical)
+              SizedBox(
+                width: railWidth,
+                child: RepaintBoundary(
+                  child: roadmap(
+                    direct,
+                    all.length,
+                    graph!,
+                    vertical: true,
+                    fitsRail: true,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(margin, 12, margin, 0),
+                child: bounds.maxHeight < 520
+                    ? SingleChildScrollView(
+                        child: SizedBox(height: 640, child: content),
+                      )
+                    : content,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

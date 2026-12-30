@@ -1,0 +1,399 @@
+part of 'project_workspace.dart';
+
+extension _StageRail on _WorkspaceState {
+  bool get _prefersRail {
+    final session = widget
+        .store
+        .localTabs[widget.store.document.data['activeWs'].toString()];
+    final ids = session is Map ? session['stageRail'] : null;
+    return ids is List && ids.contains(p['id']);
+  }
+
+  bool get _canEditStages {
+    final data = widget.store.document.data;
+    bool locked(Map row) =>
+        row['readonly'] == true ||
+        row['readOnly'] == true ||
+        row['archived'] == true;
+    final spaces = data['workspaces'];
+    return !busy &&
+        !locked(data) &&
+        !locked(p) &&
+        p['hidden'] != true &&
+        members.contains('me') &&
+        identical(
+          (data['projects'] as List)
+              .where((q) => q['id'] == p['id'])
+              .singleOrNull,
+          p,
+        ) &&
+        !(spaces is List &&
+            spaces.whereType<Map>().any(
+              (w) => w['id'] == data['activeWs'] && locked(w),
+            ));
+  }
+
+  Future<void> _toggleOrientation(bool vertical) async {
+    if (_savingLayout) return;
+    final focus = _layoutButton.hasFocus;
+    refresh(() => _savingLayout = true);
+    try {
+      await widget.store.saveStageRail(p['id'], !vertical);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Не удалось сохранить расположение этапов. Повторите попытку.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        refresh(() => _savingLayout = false);
+        _revealStage();
+        if (focus) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                _layoutButton.context != null &&
+                TickerMode.valuesOf(context).enabled) {
+              _layoutButton.requestFocus();
+            }
+          });
+        }
+      }
+    }
+  }
+
+  Widget _orientation({
+    required bool vertical,
+    bool fits = true,
+    bool label = false,
+  }) {
+    final text = !fits
+        ? 'Расширьте окно для колонки этапов'
+        : vertical
+        ? 'Этапы сверху'
+        : 'Этапы слева';
+    return Tooltip(
+      message: text,
+      child: TextButton(
+        key: const ValueKey('stage-layout'),
+        focusNode: _layoutButton,
+        onPressed: !fits || _savingLayout
+            ? null
+            : () => _toggleOrientation(vertical),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(34, 34),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: color(VectorColor.text2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Builder(
+              builder: (ctx) {
+                final ink =
+                    DefaultTextStyle.of(ctx).style.color ??
+                    color(VectorColor.text2);
+                return Container(
+                  width: 17,
+                  height: 15,
+                  decoration: BoxDecoration(
+                    border: Border.all(width: 1.3, color: ink),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  padding: const EdgeInsets.all(1.5),
+                  alignment: Alignment.topLeft,
+                  child: Container(
+                    width: vertical ? double.infinity : 3,
+                    height: vertical ? 3 : double.infinity,
+                    color: ink,
+                  ),
+                );
+              },
+            ),
+            if (label) ...[
+              const SizedBox(width: 5),
+              Text(text, style: const TextStyle(fontSize: 12)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _rail(List<Widget> rows) {
+    final line = color(VectorColor.stroke2);
+    final add = TextButton.icon(
+      onPressed: _canEditStages ? () => createNode(true) : null,
+      style: TextButton.styleFrom(
+        alignment: Alignment.centerLeft,
+        foregroundColor: color(VectorColor.text2),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: const Size(36, 36),
+      ),
+      icon: Icon(Icons.add, size: 16, color: color(VectorColor.accent)),
+      label: const Text('Новый этап', style: TextStyle(fontSize: 13)),
+    );
+    return Material(
+      key: const ValueKey('stage-rail'),
+      color: color(VectorColor.bg1),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(right: BorderSide(color: line)),
+        ),
+        child: ActionReveal(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 8, 0, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Этапы',
+                          style: TextStyle(
+                            color: color(VectorColor.text1),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      _orientation(vertical: true),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: line),
+                Expanded(
+                  child: SingleChildScrollView(
+                    primary: false,
+                    key: PageStorageKey(('stage-rail', p['id'])),
+                    padding: const EdgeInsets.only(top: 6, bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...rows,
+                        if (_canEditStages)
+                          stages.isEmpty ? add : RevealedAction(child: add),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _railRow({
+    required String id,
+    required String title,
+    required String count,
+    required String hint,
+    required bool selected,
+    required double progress,
+    required bool complete,
+    required String? blocked,
+    required JsonObject? item,
+    required VoidCallback onTap,
+  }) {
+    final muted = color(VectorColor.text3);
+    final accent = color(VectorColor.accent);
+    final ring = complete ? color(VectorColor.success) : accent;
+    final edit = item != null && _canEditStages;
+    return Builder(
+      builder: (ctx) {
+        void menu([Offset? point]) {
+          final box = ctx.findRenderObject() as RenderBox;
+          nodeMenu(
+            item!,
+            true,
+            point ??
+                box.localToGlobal(Offset(box.size.width - 22, box.size.height)),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1),
+          child: ActionReveal(
+            child: CallbackShortcuts(
+              bindings: {
+                if (edit) ...{
+                  const SingleActivator(LogicalKeyboardKey.f10, shift: true):
+                      menu,
+                  const SingleActivator(LogicalKeyboardKey.contextMenu): menu,
+                },
+              },
+              child: GestureDetector(
+                onSecondaryTapUp: edit ? (d) => menu(d.globalPosition) : null,
+                child: Material(
+                  color: selected
+                      ? color(VectorColor.accentSoft)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                  animationDuration: Duration.zero,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 2,
+                        height: 20,
+                        color: selected ? accent : Colors.transparent,
+                      ),
+                      Expanded(
+                        child: Tooltip(
+                          message: hint,
+                          waitDuration: const Duration(milliseconds: 550),
+                          triggerMode: TooltipTriggerMode.manual,
+                          child: Semantics(
+                            selected: selected,
+                            button: true,
+                            child: InkWell(
+                              key: ValueKey('rail-$id'),
+                              onTap: onTap,
+                              onLongPress: edit ? menu : null,
+                              borderRadius: BorderRadius.circular(5),
+                              focusColor: color(VectorColor.active),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minHeight: 34,
+                                ),
+                                padding: const EdgeInsets.fromLTRB(7, 5, 0, 5),
+                                child: Row(
+                                  children: [
+                                    if (item == null)
+                                      Icon(
+                                        id == 'all'
+                                            ? Icons.list
+                                            : Icons.layers_outlined,
+                                        size: 17,
+                                        color: selected ? accent : muted,
+                                      )
+                                    else
+                                      SizedBox.square(
+                                        dimension: 17,
+                                        child: Center(
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              SizedBox.square(
+                                                dimension: 15,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      value: progress,
+                                                      strokeWidth: 1.6,
+                                                      color: ring,
+                                                      backgroundColor: color(
+                                                        VectorColor.stroke3,
+                                                      ),
+                                                    ),
+                                              ),
+                                              if (complete)
+                                                Icon(
+                                                  Icons.check,
+                                                  size: 11,
+                                                  color: ring,
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              height: 1.22,
+                                              fontWeight: selected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                              color: color(VectorColor.text1),
+                                            ),
+                                          ),
+                                          if (blocked != null ||
+                                              item?['deadline'] != null &&
+                                                  !complete)
+                                            Text(
+                                              blocked ??
+                                                  _shortDate(item!['deadline']),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: blocked != null
+                                                    ? color(VectorColor.warn)
+                                                    : muted,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    SizedBox(
+                                      width: 32,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          count,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: selected
+                                                ? accent
+                                                : color(VectorColor.text2),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (edit)
+                        RevealedAction(
+                          child: IconButton(
+                            tooltip: 'Действия с этапом',
+                            onPressed: menu,
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(27, 32),
+                            ),
+                            icon: Icon(
+                              Icons.more_horiz,
+                              color: muted,
+                              size: 16,
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 27),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

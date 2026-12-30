@@ -1,0 +1,704 @@
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, kMiddleMouseButton;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/vector_dialog.dart';
+
+import 'app_page.dart';
+import 'navigation_history.dart';
+import 'working_tabs.dart';
+import 'window_caption.dart';
+import 'search/search_entries.dart';
+import 'search/search_palette.dart';
+import 'shell_dialogs.dart';
+import 'sidebar/sidebar_counts.dart';
+import '../core/save_change.dart';
+import '../core/updates/update_feed.dart' show UpdateWatcher;
+import '../core/updates/updates.dart';
+import '../data/vector_document.dart';
+import '../data/workspace_store.dart';
+import '../domain/ai_context.dart' show contextProjects, contextCaptions;
+import '../domain/ideas.dart';
+import '../domain/task_source.dart';
+import '../domain/note_links.dart';
+import '../domain/project_metrics.dart' show descendantIds;
+import '../domain/project_order.dart';
+import '../domain/task_status.dart';
+import '../domain/task_center.dart' show TaskActionTarget;
+import '../features/tasks/inline_task_fields.dart';
+import '../features/tasks/task_surface.dart';
+import '../shared/context_actions.dart';
+import '../features/projects/projects.dart' show newEntityId, projectColors;
+import '../features/calendar/events_page.dart';
+import '../features/ai/ai_page.dart';
+import '../features/chat/general_chat.dart';
+import '../features/focus/focus_page.dart';
+import '../features/diary/diary_page.dart';
+import '../features/notes/lab_files.dart';
+import '../features/notes/note_preview.dart';
+import '../features/notes/project_notes.dart';
+import '../features/overview/overview_page.dart';
+import '../features/overview/idea_writer.dart';
+import '../features/planning/planning_page.dart';
+import '../features/projects/project_tree.dart';
+import '../features/projects/project_workspace.dart';
+import '../features/projects/projects_page.dart';
+import '../features/projects/remove_project.dart';
+import '../features/settings/data_settings.dart';
+import '../features/tabs/custom_tabs.dart';
+import '../features/tasks/mine_page.dart';
+import '../features/tasks/task_inspector.dart';
+import '../features/tasks/task_list_page.dart';
+import '../shared/vector_icon.dart';
+import '../shared/vector_palette.dart';
+
+part 'shell_changes.dart';
+part 'shell_content.dart';
+part 'shell_projects.dart';
+part 'shell_sidebar.dart';
+part 'shell_tabs.dart';
+part 'shell_bar.dart';
+part 'shell_navigation.dart';
+
+class MyHomePage extends StatefulWidget {
+  const MyHomePage({
+    super.key,
+    required this.store,
+    required this.enableAutomaticUpdates,
+  });
+  final WorkspaceStore store;
+  final bool enableAutomaticUpdates;
+  @override
+  State<MyHomePage> createState() => _MyHomePageState();
+}
+
+class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
+  // Drafts follow the live task object, never an id reused after import.
+  final _commentDrafts = Expando<TextEditingValue>();
+  late WorkingTabs _session;
+  Timer? _viewWrite;
+  void _rememberTaskView() {
+    if (switchingSpace || !identical(_source, widget.store.document)) return;
+    // Capture the workspace before any switch. The store also flushes the
+    // latest snapshot on exit, even during the typing debounce.
+    widget.store.rememberTabs(space, _session.encode());
+    _viewWrite?.cancel();
+    _viewWrite = Timer(
+      const Duration(milliseconds: 260),
+      widget.store.saveTabs,
+    );
+  }
+
+  late final _ideas = IdeaWriter(widget.store);
+  late VectorDocument _source;
+  final _days = <String, DiaryDraft>{};
+  void _clearDiary() {
+    for (final draft in _days.values) {
+      draft.dispose();
+    }
+    _days.clear();
+  }
+
+  static const _railWidth = 900.0;
+  bool get _useRail => MediaQuery.sizeOf(context).width < _railWidth;
+  bool _drawer = false;
+  final _pages = <WorkingTab, _LivePage>{};
+  final _shellFocus = FocusNode();
+  final _taskDetails = FocusNode();
+  final _tabScroll = ScrollController();
+  _LivePage get _live => _pages.putIfAbsent(_session.active, _LivePage.new);
+  NavigationHistory get _history => _session.active.history;
+  JsonObject? get _selected => _live.task;
+  set _selected(JsonObject? value) => _live.task = value;
+  GlobalKey<OverviewPageState> get overviewKey => _live.overview;
+  GlobalKey<ProjectsPageState> get catalogKey => _live.catalog;
+  bool _tabTaskBusy = false;
+  final _taskChanges = ValueNotifier<int>(0);
+  final _listChanges = ValueNotifier<int>(0);
+  final _draftFlushers = <Object, Future<void> Function()>{};
+  bool switchingSpace = false;
+
+  void _registerFlush(Object owner, Future<void> Function()? flush) {
+    if (flush == null) {
+      _draftFlushers.remove(owner);
+    } else {
+      _draftFlushers[owner] = flush;
+    }
+  }
+
+  void _openPlanningLink(PlanningView view, PlanningDestination target) {
+    if (switchingSpace || _page != AppPage.planning) return;
+    final task = target.task;
+    final project = target.projectId;
+    final route = project != null
+        ? target.stageId != null
+              ? stageRoute(project, target.stageId!)
+              : (page: AppPage.project, id: project)
+        : (
+            page: task?['projectId'] != null
+                ? AppPage.mine
+                : task?['list'] == 'home'
+                ? AppPage.home
+                : AppPage.personal,
+            id: null,
+          );
+    _live.planView = view;
+    _history.replaceCurrent((page: AppPage.planning, id: view.nodeId));
+    if (visit(route, reuse: true) && task != null) {
+      setState(() => _selected = task);
+    }
+  }
+
+  void _openIdeaProject(JsonObject task) {
+    final id = task['projectId'];
+    if (id is! String ||
+        !(widget.store.document.data['tasks'] as List).contains(task)) {
+      unavailable();
+      return;
+    }
+    if (visit((page: AppPage.project, id: id), reuse: true)) {
+      setState(() => _selected = task);
+    }
+  }
+
+  Future<void> _openIdeaSource(JsonObject task) async {
+    final document = widget.store.document;
+    final source = IdeaInbox(document.data).sourceOf(task);
+    if (source == null || !(document.data['tasks'] as List).contains(task)) {
+      unavailable();
+      return;
+    }
+    if (!visit(overview, reuse: true)) return;
+    setState(() => _selected = null);
+    final back = await showVectorDialog<bool>(
+      context: context,
+      builder: (ctx) => VectorDialog(
+        title: const Text('Исходная мысль'),
+        content: SelectableText(source),
+        confirmLabel: 'Открыть задачу',
+        onConfirm: () => Navigator.pop(ctx, true),
+      ),
+    );
+    if (mounted &&
+        back == true &&
+        identical(widget.store.document, document) &&
+        (document.data['tasks'] as List).contains(task)) {
+      setState(() => _selected = task);
+    }
+  }
+
+  void _back() => _traverse(false);
+  void _forward() => _traverse(true);
+  void _traverse(bool forward) => changeTabs(
+    () => _session.traverse(
+      RouteIndex(widget.store.document.data),
+      forward: forward,
+    ),
+  );
+
+  AppRoute get _route => _history.current;
+  AppPage get _page => _route.page;
+  bool get _canBack => _session.canBack;
+  bool get _canForward => _session.canForward;
+  JsonObject? get _project {
+    final id = projectOf(_route);
+    if (id == null) return null;
+    return (widget.store.document.data['projects'] as List)
+        .cast<JsonObject>()
+        .where((p) => p['id'] == id)
+        .firstOrNull;
+  }
+
+  void _go(AppPage page, [String? id]) => visit((page: page, id: id));
+
+  void _refreshShell(VoidCallback change) => setState(change);
+
+  /// Search only the active workspace, including open editors and the inbox.
+  Future<void> search({bool separate = false}) async {
+    final session = _session;
+    final document = widget.store.document;
+    final workspace = space;
+    List<SearchEntry> read() {
+      if (!mounted ||
+          switchingSpace ||
+          session != _session ||
+          document != widget.store.document ||
+          workspace != space) {
+        return [];
+      }
+      return searchEntries(
+        document.data,
+        openTabs: separate
+            ? const []
+            : session.tabs
+                  .where((tab) => tab.route != session.active.route)
+                  .map((tab) => tab.route),
+      );
+    }
+
+    final entry = await showSearchPalette(
+      context,
+      read,
+      changes: widget.store.changes,
+      newTab: separate,
+      onSeparate: () => separate = true,
+    );
+    if (!mounted ||
+        entry == null ||
+        switchingSpace ||
+        session != _session ||
+        document != widget.store.document ||
+        workspace != space) {
+      return;
+    }
+    final idea = entry.idea;
+    if (idea != null) {
+      void check() {
+        if (!idea.inbox.proposals.readable(widget.store.document.data)) {
+          throw StateError('Мысль недоступна');
+        }
+        idea.check(widget.store.document.data);
+      }
+
+      try {
+        check();
+        final value = await reviewIdeaText(
+          context,
+          widget.store,
+          idea.text,
+          origin: idea,
+        );
+        if (!mounted || value == null || value == idea.text) return;
+        check();
+        await _ideas.commit(idea.inbox, index: idea.index, text: value);
+        if (mounted) setState(() {});
+      } catch (error) {
+        if (mounted) showSaveError(context, error, 'Изменения не сохранены');
+      }
+      return;
+    }
+    final task = entry.task;
+    if (entry.kind != SearchKind.newTask &&
+        !read().any(
+          (e) =>
+              e.kind != SearchKind.idea &&
+              e.destination == entry.destination &&
+              identical(e.record, entry.record) &&
+              identical(e.task, task),
+        )) {
+      unavailable();
+      return;
+    }
+    final route =
+        entry.destination ??
+        (task == null
+            ? overview
+            : task['projectId'] != null
+            ? (page: AppPage.project, id: task['projectId'] as String)
+            : (
+                page: task['list'] == 'home' ? AppPage.home : AppPage.personal,
+                id: null,
+              ));
+    if (!visit(route, separate: separate, reuse: !separate, validate: true)) {
+      return;
+    }
+    if (task != null) setState(() => _selected = task);
+    if (entry.kind == SearchKind.newTask) {
+      final key = overviewKey;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => key.currentState?.newTask(entry.query),
+      );
+    }
+  }
+
+  late final VectorUpdates _updates;
+  UpdateWatcher? _watcher;
+
+  @override
+  void initState() {
+    super.initState();
+    restoreTabs();
+    if (vectorSaveBeforeUpdate == widget.store.save) {
+      vectorSaveBeforeUpdate = _saveWithDrafts;
+    }
+    _updates = VectorUpdates();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.enableAutomaticUpdates && vectorUpdatesEnabled) {
+      _watcher = UpdateWatcher(
+        onCheck: () => _updates.check(),
+        acceptHint: _updates.acceptsHint,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _watcher?.start();
+      });
+    }
+  }
+
+  Future<void> _flushDrafts() async {
+    for (final draft in _days.values.toList()) {
+      await draft.flush();
+    }
+    if (_ideas.busy) await _ideas.flush();
+    for (final flush in _draftFlushers.values.toList()) {
+      await flush();
+    }
+  }
+
+  Future<void> _saveWithDrafts() async {
+    await _flushDrafts();
+    await widget.store.save();
+    await widget.store.saveTabs();
+  }
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    try {
+      await _saveWithDrafts();
+      return AppExitResponse.exit;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Не удалось сохранить данные перед закрытием. $error',
+            ),
+          ),
+        );
+      }
+      return AppExitResponse.cancel;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) widget.store.saveTabs();
+    if (state == AppLifecycleState.resumed) _watcher?.requestCheck();
+  }
+
+  @override
+  void dispose() {
+    if (vectorSaveBeforeUpdate == _saveWithDrafts) {
+      vectorSaveBeforeUpdate = widget.store.save;
+    }
+    WidgetsBinding.instance.removeObserver(this);
+    _viewWrite?.cancel();
+    _clearDiary();
+    _watcher?.dispose();
+    _shellFocus.dispose();
+    _taskDetails.dispose();
+    _tabScroll.dispose();
+    _taskChanges.dispose();
+    _listChanges.dispose();
+    _updates.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!identical(_source, widget.store.document)) {
+      // Preserve the import dialog's undo state, discard stale editors.
+      if (_page == AppPage.settings &&
+          _source.data['activeWs'] == widget.store.document.data['activeWs']) {
+        _clearDiary();
+        _source = widget.store.document;
+        _pages.removeWhere((tab, _) => tab != _session.active);
+      } else {
+        restoreTabs();
+      }
+    }
+    final size = MediaQuery.sizeOf(context);
+    final compact = sidebarCompact;
+    final projectList = _projectView == ProjectView.list && _project != null;
+    final overlay =
+        _selected != null && size.width < (projectList ? 780 : 1050);
+    Widget inspector(JsonObject task) => ValueListenableBuilder<int>(
+      valueListenable: _taskChanges,
+      builder: (context, value, child) => TaskInspector(
+        commentDrafts: _commentDrafts,
+        focusNode: _page == AppPage.mine || projectList ? _taskDetails : null,
+        key: ValueKey(task['id']),
+        store: widget.store,
+        task: task,
+        onOpenChat: ChatQuote.forTask(widget.store.document.data, task) == null
+            ? null
+            : () => _openMessage(task),
+        onOpenQuote: NoteQuote.forTask(widget.store.document.data, task) == null
+            ? null
+            : () => _openQuote(task),
+        onOpenIdea: IdeaInbox(widget.store.document.data).sourceOf(task) == null
+            ? null
+            : () => _openIdeaSource(task),
+        onOpenProject: projectList && _project?['id'] == task['projectId']
+            ? null
+            : () => _openIdeaProject(task),
+        onChanged: () => _listChanges.value++,
+        onClose: () => setState(() => _selected = null),
+      ),
+    );
+
+    return CallbackShortcuts(
+      bindings: shortcuts(),
+      child: Focus(
+        focusNode: _shellFocus,
+        autofocus: true,
+        child: Scaffold(
+          body: Stack(
+            key: ValueKey(widget.store.document.data['activeWs']),
+            children: [
+              Column(
+                children: [
+                  topBar(),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Row(
+                          children: [
+                            sidebar(compact),
+                            Expanded(
+                              child: ValueListenableBuilder<int>(
+                                valueListenable: _listChanges,
+                                builder: (_, revision, _) =>
+                                    RepaintBoundary(child: livePages(revision)),
+                              ),
+                            ),
+                            if (!overlay && _selected != null)
+                              SizedBox(
+                                width: projectList ? 336 : 384,
+                                child: inspector(_selected!),
+                              ),
+                          ],
+                        ),
+                        if (_drawer && _useRail) ...[
+                          Positioned.fill(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: toggleSidebar,
+                              child: const ColoredBox(color: Colors.black38),
+                            ),
+                          ),
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: sidebar(false),
+                          ),
+                        ],
+                        if (overlay)
+                          Positioned(
+                            top: 0,
+                            bottom: 0,
+                            right: 0,
+                            width: size.width.clamp(0, 384).toDouble(),
+                            child: inspector(_selected!),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                right: 0,
+                left: 0,
+                bottom: 0,
+                child: VectorUpdateBanner(updates: _updates),
+              ),
+              if (switchingSpace)
+                const Positioned.fill(
+                  child: ModalBarrier(
+                    dismissible: false,
+                    color: Colors.transparent,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _closeRemoved(JsonObject task) {
+    if (mounted && identical(_selected, task)) setState(() => _selected = null);
+  }
+
+  Widget pageContent(int revision) => _page == AppPage.settings
+      ? DataSettings(store: widget.store, onChanged: () => setState(() {}))
+      : _page == AppPage.projects || (_projectView != null && _project == null)
+      ? ProjectsPage(
+          key: catalogKey,
+          onContext: projectMenu,
+          store: widget.store,
+          onChanged: () => setState(() {}),
+          open: (id) => _go(AppPage.project, id),
+        )
+      : _projectView != null && _project != null
+      ? ProjectWorkspace(
+          key: ValueKey(_project!['id']),
+          store: widget.store,
+          project: _project!,
+          session: _live.projects.putIfAbsent(
+            _project!['id'] as String,
+            ProjectSession.new,
+          ),
+          openPlan: (id) => visit(
+            (page: AppPage.planning, id: id),
+            reuse: true,
+            validate: true,
+          ),
+          view: _projectView,
+          stageId: stageOf(_route)?.stage,
+          onChatTask: _draftFromChat,
+          chatReveal: _live.chatReveal,
+          openPredecessor: (ref) =>
+              visit(stageRoute(ref.projectId, ref.stageId), reuse: true),
+          onStage: (stage) {
+            final id = _project!['id'] as String;
+            if (stage == 'all') {
+              _go(AppPage.project, id);
+            } else {
+              visit(stageRoute(id, stage));
+            }
+          },
+          navigate: _navigateProject,
+          openLab: () => openLab(_project!),
+          menu: projectMenu,
+          selected: _selected?['id'],
+          open: (t) {
+            setState(() => _selected = t);
+            if (t != null && _projectView == ProjectView.list) {
+              _taskDetails.requestFocus();
+            }
+          },
+          changed: () => _taskChanges.value++,
+        )
+      : _page == AppPage.tab
+      ? tabScreen(revision)
+      : _page == AppPage.note
+      ? noteScreen()
+      : _page == AppPage.ai
+      ? AiPage(store: widget.store)
+      : _page == AppPage.chat
+      ? GeneralChat(
+          store: widget.store,
+          onTask: _draftFromChat,
+          reveal: _live.chatReveal,
+        )
+      : _page == AppPage.planning
+      ? PlanningPage(
+          key: ValueKey(_route),
+          store: widget.store,
+          initialNodeId: _route.id,
+          initialView: _live.planView,
+          openLinked: _openPlanningLink,
+          registerFlush: _registerFlush,
+        )
+      : _page == AppPage.focus
+      ? FocusPage(
+          store: widget.store,
+          open: (key) {
+            if (key.type == 'project') {
+              _go(AppPage.project, key.id);
+              return;
+            }
+            if (key.type == 'list') {
+              _go(key.id == 'home' ? AppPage.home : AppPage.personal);
+              return;
+            }
+            final task = (widget.store.document.data['tasks'] as List)
+                .cast<JsonObject>()
+                .where((t) => t['id'] == key.id)
+                .firstOrNull;
+            if (task != null) {
+              if (task['projectId'] != null) {
+                _go(AppPage.project, task['projectId']);
+              } else {
+                _go(task['list'] == 'home' ? AppPage.home : AppPage.personal);
+              }
+              setState(() => _selected = task);
+            }
+          },
+        )
+      : _page == AppPage.mine
+      ? MinePage(
+          key: _live.tasks,
+          state: _session.active.taskView,
+          onViewChange: _rememberTaskView,
+          selected: _selected?['id'],
+          revision: revision,
+          store: widget.store,
+          onRowChange: () => _taskChanges.value++,
+          onDeleted: _closeRemoved,
+          openTask: (t) {
+            setState(() => _selected = t);
+            _taskDetails.requestFocus();
+          },
+          openSource: (id) => id == "personal"
+              ? _go(AppPage.personal)
+              : id == "home"
+              ? _go(AppPage.home)
+              : _go(AppPage.project, id),
+        )
+      : _page == AppPage.overview
+      ? OverviewPage(
+          key: overviewKey,
+          draft: _live.ideaDraft,
+          openMessage: _openProposalMessage,
+          store: widget.store,
+          revision: revision,
+          openTask: (t) => setState(() => _selected = t),
+          openProject: (id) => _go(AppPage.project, id),
+          openFocus: () => _go(AppPage.focus),
+          ideas: _ideas,
+          opened: _session.recentNotes,
+          openLab: openLab,
+          openHome: () => _go(AppPage.home),
+          openGoal: (id) => _go(AppPage.planning, id),
+          createProject: () => withCatalog((p) => p.edit()),
+          createEvent: () {
+            if (!visit((page: AppPage.events, id: null))) return;
+            final key = _live.events;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => key.currentState?.edit(),
+            );
+          },
+          openProjects: () => _go(AppPage.projects),
+          openEvents: () => _go(AppPage.events),
+          openEvent: (id) => _go(AppPage.events, id),
+        )
+      : _page == AppPage.diary
+      ? DiaryPage(
+          key: ValueKey(_route),
+          draft: _days.putIfAbsent(
+            _route.id!,
+            () => DiaryDraft(widget.store, _route.id!),
+          ),
+          onToday: () => visit(diaryRoute(DateTime.now()), withinDiary: true),
+          onDay: (day) => visit(
+            (page: AppPage.diary, id: day),
+            withinDiary: true,
+            validate: true,
+          ),
+          draftFor: (day) => _days[day],
+          resolveDay: (day) =>
+              _days.putIfAbsent(day, () => DiaryDraft(widget.store, day)),
+        )
+      : _page == AppPage.events
+      ? EventsPage(
+          key: _route.id == null ? _live.events : ValueKey(_route),
+          initialEventId: _route.id,
+          store: widget.store,
+          revision: revision,
+          openTask: (t) => setState(() => _selected = t),
+        )
+      : TaskListPage(
+          key: ValueKey(_route),
+          store: widget.store,
+          list: _page.name,
+          onDeleted: _closeRemoved,
+          revision: revision,
+          onOpen: (t) => setState(() => _selected = t),
+          onRowChange: () => _taskChanges.value++,
+        );
+}

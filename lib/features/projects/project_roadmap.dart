@@ -1,0 +1,1126 @@
+part of 'project_workspace.dart';
+
+extension _Roadmap on _WorkspaceState {
+  Future<void> createNode(bool stage) async {
+    if (!_canEditStages) return;
+    final title = await ask(stage ? 'Название этапа' : 'Название группы');
+    if (!mounted || !_canEditStages || title == null || title.isEmpty) return;
+    final list = stage ? stages : groups;
+    final item = <String, dynamic>{
+      'id': newEntityId(stage ? 's' : 'g'),
+      'title': title,
+      if (stage)
+        'deadline': null
+      else
+        'stageId': scope == 'none' ? null : scope,
+    };
+    final old = selectedGroups[scope];
+    commit(
+      () {
+        list.add(item);
+        if (!stage) selectedGroups[scope] = item['id'];
+      },
+      () {
+        list.remove(item);
+        if (old == null) {
+          selectedGroups.remove(scope);
+        } else {
+          selectedGroups[scope] = old;
+        }
+      },
+    );
+  }
+
+  Future<void> nodeMenu(JsonObject item, bool stage, Offset pos) async {
+    final list = stage ? stages : groups;
+    bool valid() => mounted && _canEditStages && list.contains(item);
+    if (!valid()) return;
+    final peers = list
+        .where((n) => stage || n['stageId'] == item['stageId'])
+        .toList();
+    final index = peers.indexOf(item);
+    final action = await actionMenu(
+      context,
+      pos,
+      {
+        if (stage) 'dependencies': 'Зависимости этапа',
+        if (stage) 'deadline': 'Срок этапа',
+        if (stage && item['deadline'] != null) 'clear': 'Снять срок',
+        'rename': 'Переименовать',
+        if (!stage) 'move': 'Перенести в этап…',
+        if (index > 0) 'prev': stage ? 'Выше' : 'Левее',
+        if (index < peers.length - 1) 'next': stage ? 'Ниже' : 'Правее',
+        'delete': stage ? 'Удалить этап' : 'Удалить группу',
+      },
+      separate: const {'rename'},
+      icons: stage
+          ? const {}
+          : const {'prev': Icons.arrow_back, 'next': Icons.arrow_forward},
+      deletionHint: 'Задачи останутся в проекте',
+    );
+    if (!mounted || !valid() || action == null) return;
+    final id = item['id'];
+    final field = stage ? 'stageId' : 'groupId';
+    final affected = tasks
+        .where((t) => t['projectId'] == p['id'] && t[field] == id)
+        .toList();
+    switch (action) {
+      case 'dependencies':
+        await inspectStage((
+          projectId: p['id'] as String,
+          stageId: id as String,
+        ));
+      case 'rename':
+        await rename(item, stage ? 'Название этапа' : 'Название группы');
+      case 'clear':
+        await patch(item, {'deadline': null});
+      case 'deadline':
+        final date =
+            DateTime.tryParse(item['deadline'] ?? '') ?? DateTime.now();
+        final result = await showDatePicker(
+          context: context,
+          initialDate: date,
+          firstDate: DateTime(date.year - 100),
+          lastDate: DateTime(date.year + 100),
+        );
+        if (valid() && result != null) {
+          await patch(item, {
+            'deadline': result.toIso8601String().substring(0, 10),
+          });
+        }
+      case 'move':
+        final target = await menuAt(
+          pos,
+          {
+            'heading': 'Этап группы',
+            for (final s in stages) s['id']: s['title'],
+            'none': 'Без этапа',
+          },
+          headings: {'heading'},
+          checked: {item['stageId'] ?? 'none'},
+        );
+        if (!valid() || target == null) return;
+        final old = item['stageId'];
+        void move(String? value) {
+          item['stageId'] = value;
+          for (final t in affected) {
+            t['stageId'] = value;
+          }
+          selectedGroups.remove(scope);
+        }
+        commit(
+          () => move(target == 'none' ? null : target),
+          () => move(old),
+          undo: 'Группа перемещена',
+        );
+      case 'prev':
+      case 'next':
+        final a = list.indexOf(item),
+            b = list.indexOf(peers[index + (action == 'prev' ? -1 : 1)]);
+        if (a < 0 || b < 0) return;
+        void swap() {
+          final temp = list[a];
+          list[a] = list[b];
+          list[b] = temp;
+        }
+        commit(swap, swap, undo: 'Порядок изменён');
+      case 'delete':
+        final i = list.indexOf(item);
+        if (stage) affected.addAll(groups.where((g) => g['stageId'] == id));
+        commit(
+          () {
+            list.remove(item);
+            for (final t in affected) {
+              t[field] = null;
+            }
+            if (scope == id) scope = 'all';
+            if (boardFilter == id) boardFilter = 'all';
+            selectedGroups.removeWhere((k, v) => k == id || v == id);
+          },
+          () {
+            list.insert(i.clamp(0, list.length), item);
+            for (final t in affected) {
+              if (t[field] == null) t[field] = id;
+            }
+          },
+          undo: stage
+              ? 'Этап удалён, задачи сохранены'
+              : 'Группа удалена, задачи сохранены',
+        );
+    }
+  }
+
+  Widget dropScope({required Widget child, String? stage, String? group}) =>
+      DragTarget<JsonObject>(
+        onWillAcceptWithDetails: (d) =>
+            _canEditStages &&
+            TaskActionTarget(widget.store.document.data, d.data).current &&
+            d.data['projectId'] == p['id'] &&
+            (d.data['stageId'] != stage || d.data['groupId'] != group),
+        onAcceptWithDetails: (d) {
+          if (!_canEditStages ||
+              !TaskActionTarget(widget.store.document.data, d.data).current) {
+            return;
+          }
+          patch(d.data, {
+            'stageId': stage,
+            'groupId': group,
+          }, undo: 'Задача перемещена');
+        },
+        builder: (_, c, _) => DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: c.isEmpty
+                    ? Colors.transparent
+                    : color(VectorColor.accent),
+                width: 2,
+              ),
+            ),
+          ),
+          child: child,
+        ),
+      );
+
+  Widget roadmap(
+    List<JsonObject> rows,
+    int total,
+    StageDependencies graph, {
+    required bool fitsRail,
+    bool vertical = false,
+  }) {
+    final counts = {for (final s in stages) s['id']: (total: 0, done: 0)};
+    var common = 0;
+    for (final t in rows) {
+      final c = counts[t['stageId']];
+      if (c == null) {
+        common++;
+        continue;
+      }
+      counts[t['stageId']] = (
+        total: c.total + 1,
+        done: c.done + (t['status'] == 'done' ? 1 : 0),
+      );
+    }
+    Widget node(String id, String title, String count, [JsonObject? item]) {
+      final selected = scope == id;
+      final c = counts[id];
+      final complete = c != null && stageComplete(c.total, c.done);
+      final blocked = item == null
+          ? null
+          : graph.blocker((projectId: p['id'] as String, stageId: id));
+      final status = blocked ?? (complete ? 'Завершён' : 'Доступен');
+      final tone = color(
+        blocked != null
+            ? VectorColor.warn
+            : complete
+            ? VectorColor.success
+            : VectorColor.text2,
+      );
+      final date = item?['deadline'];
+      final label = Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: color(selected ? VectorColor.accent : VectorColor.text1),
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
+      );
+      final amount = Text(
+        count,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: color(VectorColor.text3), fontSize: 12),
+      );
+      void select() {
+        final next = selected ? 'all' : id;
+        if (widget.onStage != null) {
+          widget.onStage!(next);
+        } else {
+          refresh(() {
+            scope = next;
+            expanded = false;
+          });
+        }
+      }
+
+      final hint = item == null
+          ? title
+          : '$title · $status · $count${date == null ? '' : ' · $date'}';
+      final tile = vertical
+          ? _railRow(
+              id: id,
+              title: title,
+              count: c != null && c.total == 0 ? '—' : count,
+              hint: hint,
+              selected: selected,
+              progress: c == null || c.total == 0 ? 0 : c.done / c.total,
+              complete: complete,
+              blocked: blocked,
+              item: item,
+              onTap: select,
+            )
+          : GestureDetector(
+              onSecondaryTapDown: item == null
+                  ? null
+                  : (e) => nodeMenu(item, true, e.globalPosition),
+              child: Tooltip(
+                message: hint,
+                child: Semantics(
+                  selected: selected,
+                  child: InkWell(
+                    onTap: select,
+                    child: AnimatedContainer(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 100),
+                      width: item == null
+                          ? null
+                          : 184 *
+                                MediaQuery.textScalerOf(context)
+                                    .scale(1)
+                                    .clamp(1, 1.5),
+                      constraints: const BoxConstraints(minHeight: 54),
+                      padding: EdgeInsets.only(
+                        left: 10,
+                        right: item == null ? 10 : 4,
+                        top: 4,
+                        bottom: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color(
+                          selected ? VectorColor.accentSoft : VectorColor.bg1,
+                        ),
+                        border: Border(
+                          bottom: BorderSide(
+                            width: 2,
+                            color: color(
+                              selected
+                                  ? VectorColor.accent
+                                  : VectorColor.stroke2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: item == null
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                label,
+                                const SizedBox(width: 7),
+                                amount,
+                              ],
+                            )
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(child: label),
+                                    Builder(
+                                      builder: (ctx) => IconButton(
+                                        tooltip: 'Действия с этапом',
+                                        padding: EdgeInsets.zero,
+                                        constraints:
+                                            const BoxConstraints.tightFor(
+                                              width: 26,
+                                              height: 24,
+                                            ),
+                                        style: IconButton.styleFrom(
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: !_canEditStages
+                                            ? null
+                                            : () => nodeMenu(
+                                                item,
+                                                true,
+                                                (ctx.findRenderObject()
+                                                        as RenderBox)
+                                                    .localToGlobal(
+                                                      const Offset(0, 24),
+                                                    ),
+                                              ),
+                                        icon: VectorIcon(
+                                          Icons.more_horiz,
+                                          size: 16,
+                                          color: color(VectorColor.text3),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    VectorIcon(
+                                      blocked != null
+                                          ? Icons.lock_outline
+                                          : complete
+                                          ? Icons.check
+                                          : Icons.play_arrow_outlined,
+                                      size: 14,
+                                      color: tone,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        status,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: tone,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ),
+                                    if (date != null &&
+                                        !complete &&
+                                        blocked == null)
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 56,
+                                        ),
+                                        child: Text(
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          '${_shortDate(date)}  ',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: color(VectorColor.text3),
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(width: 4),
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 64,
+                                      ),
+                                      child: amount,
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+      final target = id == 'all'
+          ? tile
+          : dropScope(stage: id == 'none' ? null : id, child: tile);
+      return Builder(
+        builder: (ctx) {
+          if (selected) _selectedStage = ctx;
+          return target;
+        },
+      );
+    }
+
+    final stageRows = <Widget>[
+      for (final s in stages)
+        node(
+          s['id'],
+          s['title'],
+          counts[s['id']]!.total == 0
+              ? 'Нет задач'
+              : '${counts[s['id']]!.done}/${counts[s['id']]!.total}',
+          s,
+        ),
+    ];
+    if (vertical) {
+      _stripWidth = null;
+      return _rail([
+        node('all', 'Все задачи', '$total'),
+        node('none', 'Общие', '$common'),
+        ...stageRows,
+      ]);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 9, bottom: 4),
+      child: LayoutBuilder(
+        builder: (_, bounds) {
+          if (_stripWidth != bounds.maxWidth) {
+            _revealStage();
+            _stripWidth = bounds.maxWidth;
+          }
+          final fixed =
+              bounds.maxWidth >=
+              540 * MediaQuery.textScalerOf(context).scale(1);
+          final controls = [
+            node('all', 'Все задачи', '$total'),
+            node('none', 'Общие', '$common'),
+            if (stages.isNotEmpty)
+              Container(
+                width: 1,
+                height: 54,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                color: color(VectorColor.stroke2),
+              ),
+          ];
+          final strip = _stageStrip(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 6,
+              children: [
+                if (!fixed) ...controls,
+                ...stageRows,
+                IconButton(
+                  tooltip: 'Новый этап',
+                  onPressed: _canEditStages ? () => createNode(true) : null,
+                  icon: const VectorIcon(Icons.add, size: 15),
+                ),
+              ],
+            ),
+          );
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 6,
+            children: [
+              if (fixed) ...controls,
+              Expanded(child: strip),
+              _orientation(
+                vertical: false,
+                fits: fitsRail,
+                label: bounds.maxWidth > 920,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _stageStrip(Widget row) {
+    bool edges(ScrollMetrics metrics) {
+      if (mounted && metrics.axis == Axis.horizontal) {
+        _stageEdges.value = (
+          left: metrics.extentBefore > 0,
+          right: metrics.extentAfter > 0,
+        );
+      }
+      return false;
+    }
+
+    Widget fade(bool left) {
+      final bg = color(VectorColor.bg0);
+      return Positioned(
+        top: 0,
+        bottom: 0,
+        left: left ? 0 : null,
+        right: left ? null : 0,
+        width: 22,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: left ? Alignment.centerLeft : Alignment.centerRight,
+              end: left ? Alignment.centerRight : Alignment.centerLeft,
+              colors: [bg, bg.withValues(alpha: 0)],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (event) => edges(event.metrics),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (event) => edges(event.metrics),
+            child: SingleChildScrollView(
+              key: const ValueKey('stage-strip'),
+              scrollDirection: Axis.horizontal,
+              child: Builder(
+                builder: (context) => Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerSignal: (event) {
+                    if (event is! PointerScrollEvent ||
+                        event.scrollDelta.dx != 0) {
+                      return;
+                    }
+                    final pos = Scrollable.of(context).position;
+                    final dy = event.scrollDelta.dy;
+                    if (dy < 0 && pos.extentBefore == 0 ||
+                        dy > 0 && pos.extentAfter == 0) {
+                      return;
+                    }
+                    GestureBinding.instance.pointerSignalResolver.register(
+                      event,
+                      (_) => pos.pointerScroll(dy),
+                    );
+                  },
+                  child: row,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: _stageEdges,
+              builder: (_, state, _) => Stack(
+                children: [
+                  if (state.left) fade(true),
+                  if (state.right) fade(false),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget sortButton() {
+    final mode = p['taskSort']?['mode'] ?? 'manual',
+        desc = p['taskSort']?['desc'] == true;
+    return PopupMenuButton<String>(
+      tooltip: 'Сортировка задач',
+      icon: const VectorIcon(Icons.sort, size: 16),
+      itemBuilder: (_) => [
+        for (final e in projectSorts.entries)
+          CheckedPopupMenuItem(
+            value: e.key,
+            checked: mode == e.key,
+            child: Text(e.value),
+          ),
+        if (mode != 'manual')
+          CheckedPopupMenuItem(
+            value: 'asc',
+            checked: !desc,
+            child: const Text('По возрастанию'),
+          ),
+        if (mode != 'manual')
+          CheckedPopupMenuItem(
+            value: 'reverse',
+            checked: desc,
+            child: const Text('По убыванию'),
+          ),
+      ],
+      onSelected: (value) => patch(p, {
+        'taskSort': {
+          'mode': projectSorts.containsKey(value) ? value : mode,
+          'desc': value == 'reverse' || value == mode && desc,
+        },
+      }, undo: 'Сортировка изменена'),
+    );
+  }
+
+  Widget taskList(
+    List<JsonObject> tree,
+    List<JsonObject> direct,
+    StageDependencies? graph,
+    double width,
+  ) {
+    final stageIds = stages.map((s) => s['id']).toSet();
+    final current = staged && (scope == 'none' || stageIds.contains(scope))
+        ? scope
+        : 'all';
+    final selectedStage = stages.where((s) => s['id'] == current).firstOrNull;
+    final stageName = selectedStage?['title'];
+    final ref = selectedStage == null
+        ? null
+        : (projectId: p['id'] as String, stageId: current);
+    final raw = selectedStage?['predecessors'];
+    final linked =
+        selectedStage != null &&
+        selectedStage.containsKey('predecessors') &&
+        (raw is! List || raw.isNotEmpty);
+    final available = groups
+        .where((g) => current != 'all' && (g['stageId'] ?? 'none') == current)
+        .toList();
+    final group = available
+        .where((g) => g['id'] == selectedGroups[current])
+        .firstOrNull;
+    final scoped = current == 'all'
+        ? tree
+        : direct
+              .where(
+                (t) =>
+                    matchesPerson(t) &&
+                    (current == 'none'
+                        ? !stageIds.contains(t['stageId'])
+                        : t['stageId'] == current),
+              )
+              .toList();
+    final shown = scoped.where(
+      (t) => group == null || group['id'] == t['groupId'],
+    );
+    final active = shown.where((t) => t['status'] != 'done').toList(),
+        done = shown.where((t) => t['status'] == 'done').toList();
+    sortWork(active, p);
+    sortWork(done, p);
+    Widget tab(JsonObject? g) {
+      final id = g?['id'];
+      final n = g == null
+          ? scoped.length
+          : scoped.where((t) => t['groupId'] == id).length;
+      final button = GestureDetector(
+        onSecondaryTapDown: g == null
+            ? null
+            : (e) => nodeMenu(g, false, e.globalPosition),
+
+        child: InkWell(
+          onDoubleTap: g == null ? null : () => rename(g, 'Название группы'),
+          onTap: () => refresh(() {
+            if (g == null) {
+              selectedGroups.remove(current);
+            } else {
+              selectedGroups[current] = id;
+            }
+          }),
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(
+              color: color(group == g ? VectorColor.bg1 : VectorColor.bg2),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(9),
+              ),
+              border: Border.all(color: color(VectorColor.stroke1)),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 200),
+                child: Text(
+                  '${g?['title'] ?? 'Все'}  $n',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: color(
+                      group == g ? VectorColor.accent : VectorColor.text2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return current == 'all'
+          ? button
+          : dropScope(
+              stage: current == 'none' ? null : current,
+              group: id,
+              child: button,
+            );
+    }
+
+    final projects = {
+      for (final source in widget.store.document.data['projects'])
+        source['id']: source['title'],
+    };
+    final names = {for (final g in groups) g['id']: g['title']};
+    final stageTitles = {for (final s in stages) s['id']: s['title']};
+    StageRef? stageRef(JsonObject t) {
+      final pid = t['projectId'], sid = t['stageId'];
+      if (pid is! String || sid is! String || sid.isEmpty) return null;
+      return (projectId: pid, stageId: sid);
+    }
+
+    final next = active.where((task) {
+      final key = stageRef(task);
+      return key == null || graph?.canStart(key) == true;
+    }).firstOrNull;
+    final compact = width < 530;
+    final adjustable =
+        width >= 735 && (active.isNotEmpty || expanded && done.isNotEmpty);
+    // Keep metadata aligned even when only some rows have a group.
+    final details =
+        !compact &&
+        (staged && current == 'all' ||
+            adjustable &&
+                active
+                    .followedBy(done)
+                    .any(
+                      (t) =>
+                          t['projectId'] != p['id'] ||
+                          group == null && names.containsKey(t['groupId']),
+                    ));
+    Widget row(JsonObject t, List<JsonObject> siblings) {
+      final recommended = t == next;
+      final taskRef = stageRef(t);
+      final blocker = taskRef == null ? null : graph?.blocker(taskRef);
+      final completed = t['status'] == 'done';
+      final tag = t['projectId'] != p['id']
+          ? projects[t['projectId']]
+          : group == null
+          ? names[t['groupId']]
+          : null;
+      final stage = t['projectId'] == p['id'] && current == 'all' && staged
+          ? stageTitles[t['stageId']]
+          : null;
+      final detail = [?stage, ?tag].join(' · ');
+      return movable(
+        t,
+        siblings,
+        taskSurface(
+          t,
+          Material(
+            color: color(
+              widget.selected == t['id'] ? VectorColor.active : VectorColor.bg1,
+            ),
+            child: InkWell(
+              onTap: () => widget.open(t),
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: color(VectorColor.stroke1)),
+                    left: BorderSide(
+                      width: 3,
+                      color: recommended || widget.selected == t['id']
+                          ? color(VectorColor.accent)
+                          : Colors.transparent,
+                    ),
+                  ),
+                ),
+                constraints: BoxConstraints(minHeight: recommended ? 56 : 44),
+                padding: const EdgeInsets.only(top: 5, bottom: 5, right: 10),
+                child: Row(
+                  children: [
+                    SizedBox(width: compact ? 12 : 24),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tooltip: completed
+                          ? 'Вернуть в работу'
+                          : 'Завершить задачу',
+                      onPressed:
+                          busy ||
+                              !TaskActionTarget(
+                                widget.store.document.data,
+                                t,
+                              ).writable
+                          ? null
+                          : () => patch(
+                              t,
+                              {
+                                'status': completed ? 'todo' : 'done',
+                                'completed': completed
+                                    ? null
+                                    : DateTime.now().millisecondsSinceEpoch,
+                              },
+                              undo: completed
+                                  ? 'Задача возвращена в работу'
+                                  : 'Задача выполнена',
+                            ),
+                      icon: Icon(
+                        completed
+                            ? Icons.check_circle_outline
+                            : Icons.radio_button_unchecked,
+                        color: color(
+                          completed ? VectorColor.accent : VectorColor.text3,
+                        ),
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: TaskTitleTrack(
+                        id: t['id'],
+                        title: dragBody(
+                          t,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (recommended)
+                                Tooltip(
+                                  message: 'Первая доступная задача в текущем порядке',
+                                  child: Text(
+                                    'Следующий шаг',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: color(VectorColor.accent),
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                              Tooltip(
+                                triggerMode: TooltipTriggerMode.manual,
+                                message: t['title'],
+                                child: Text(
+                                  t['title'],
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: recommended ? 15 : 13.5,
+                                    height: 1.3,
+                                    fontWeight: recommended
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: color(
+                                      completed
+                                          ? VectorColor.text3
+                                          : VectorColor.text1,
+                                    ),
+                                    decoration: completed
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              if (compact &&
+                                  (detail.isNotEmpty || blocker != null))
+                                Text(
+                                  blocker ?? detail,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: color(
+                                      blocker == null
+                                          ? VectorColor.text3
+                                          : VectorColor.warn,
+                                    ),
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        toolsWidth:
+                            // Gap, 96 px deadline, three 34 px controls and delete.
+                            6 +
+                            96 +
+                            3 * 34 +
+                            30 +
+                            (details ? (width > 850 ? 210 : 145) : 0),
+                        tools: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (details || (!compact && detail.isNotEmpty))
+                              SizedBox(
+                                width: width > 850 ? 210 : 145,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 21,
+                                        child: recommended
+                                            ? VectorIcon(
+                                                Icons.arrow_forward,
+                                                size: 16,
+                                                color: color(
+                                                  VectorColor.accent,
+                                                ),
+                                              )
+                                            : blocker != null
+                                            ? VectorIcon(
+                                                Icons.lock_outline,
+                                                size: 14,
+                                                color: color(VectorColor.warn),
+                                              )
+                                            : null,
+                                      ),
+                                      Expanded(
+                                        child: Tooltip(
+                                          message: blocker == null
+                                              ? detail
+                                              : '$detail · $blocker',
+                                          child: Text(
+                                            detail,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: color(VectorColor.text3),
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 6),
+                            InlineTaskFields(
+                              store: widget.store,
+                              task: t,
+                              commit: commit,
+                              busy: busy,
+                              reserveOwner: adjustable,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        if (current != 'all')
+          Row(
+            children: [
+              if (available.isNotEmpty)
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [tab(null), for (final g in available) tab(g)],
+                    ),
+                  ),
+                ),
+              if (available.isEmpty && ref != null && linked)
+                Expanded(child: dependencySummary(ref, graph!)),
+              Tooltip(
+                message: 'Новая группа',
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: color(VectorColor.text2),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const VectorIcon(Icons.add, size: 15),
+                  label: const Text('Группа', style: TextStyle(fontSize: 12)),
+                  onPressed: _canEditStages ? () => createNode(false) : null,
+                ),
+              ),
+              if (ref != null && !linked) dependencyButton(ref),
+            ],
+          ),
+        if (available.isNotEmpty && ref != null && linked)
+          dependencySummary(ref, graph!),
+        Row(
+          children: [
+            Expanded(
+              child: ProjectQuickField(
+                key: ObjectKey(input),
+                controller: input,
+                bindings: picks(null),
+                targets: quickTargets,
+                submit: addTask,
+                busy: busy,
+                showButton: true,
+                decoration: InputDecoration(
+                  hintText: stageName == null
+                      ? 'Добавить задачу'
+                      : 'Добавить задачу в «$stageName»',
+                  hintMaxLines: 1,
+                  hintStyle: TextStyle(
+                    color: color(VectorColor.text2),
+                    fontSize: 13,
+                  ),
+                  prefixIconConstraints: const BoxConstraints.tightFor(
+                    width: 36,
+                  ),
+                  prefixIcon: VectorIcon(
+                    Icons.add,
+                    size: 18,
+                    color: color(VectorColor.accent),
+                  ),
+                  isDense: true,
+                  filled: true,
+                  fillColor: color(VectorColor.bg2),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  border: InputBorder.none,
+                  focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: color(VectorColor.accent)),
+                  ),
+                ),
+              ),
+            ),
+            if (members.length > 1) peopleFilter(),
+            sortButton(),
+          ],
+        ),
+        Expanded(
+          child: TaskColumnList(
+            store: widget.store,
+            enabled: adjustable,
+            child: CustomScrollView(
+              key: PageStorageKey((
+                'project-list',
+                p['id'],
+                current,
+                group?['id'],
+              )),
+              slivers: [
+                SliverList.builder(
+                  addRepaintBoundaries: false,
+                  itemCount: active.length,
+                  itemBuilder: (_, i) => row(active[i], active),
+                ),
+                if (active.isEmpty && done.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          person != 'all'
+                              ? 'Нет задач для этого исполнителя'
+                              : group != null
+                              ? 'В группе пока нет задач'
+                              : current == 'none'
+                              ? 'Нет общих задач'
+                              : ref != null
+                              ? 'В этапе пока нет задач'
+                              : 'В проекте пока нет задач',
+                          style: TextStyle(
+                            color: color(VectorColor.text3),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (done.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Container(
+                      height: 40,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: color(VectorColor.stroke1)),
+                        borderRadius: expanded
+                            ? null
+                            : const BorderRadius.vertical(
+                                bottom: Radius.circular(12),
+                              ),
+                      ),
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => refresh(() => expanded = !expanded),
+                        icon: VectorIcon(
+                          expanded ? Icons.expand_more : Icons.chevron_right,
+                          size: 14,
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: color(VectorColor.text3),
+                          textStyle: const TextStyle(fontSize: 12),
+                        ),
+                        label: Text('Выполнено  ${done.length}'),
+                      ),
+                    ),
+                  ),
+                if (expanded)
+                  SliverList.builder(
+                    addRepaintBoundaries: false,
+                    itemCount: done.length,
+                    itemBuilder: (_, i) => row(done[i], done),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

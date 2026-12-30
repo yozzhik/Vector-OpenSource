@@ -1,0 +1,100 @@
+name: Vector Windows CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish an approved independent OSS portable prerelease'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: vector-oss-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Configure pinned Flutter SDK
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter-sdk'
+          git init $sdk
+          if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
+          git -C $sdk fetch --depth 1 https://github.com/flutter/flutter.git refs/tags/3.50.2
+          if ($LASTEXITCODE -ne 0) { throw 'SDK fetch failed' }
+          git -C $sdk checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'SDK checkout failed' }
+          if ((git -C $sdk rev-parse HEAD).Trim() -ne '7ba05ddf9b7af365a5d690bd7c42718d74a17a75') { throw 'SDK revision mismatch' }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $sdk 'bin') -Encoding utf8
+          & (Join-Path $sdk 'bin\flutter.bat') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter initialization failed' }
+          & (Join-Path $sdk 'bin\flutter.bat') precache --windows
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows precache failed' }
+      - name: Restore dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        timeout-minutes: 15
+        run: flutter test --reporter expanded --timeout 60s --dart-define=VECTOR_BUILD=0
+      - name: Build source-only Windows release
+        run: flutter build windows --release --dart-define=VECTOR_BUILD=0 --dart-define=VECTOR_ENABLE_UPDATES=false
+      - name: Verify and package portable artifact
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = 'build\windows\x64\runner\Release'
+          foreach ($file in @('vector.exe','flutter_windows.dll','data\app.so')) {
+            if (!(Test-Path (Join-Path $bundle $file))) { throw "Missing $file" }
+          }
+          $zip = Join-Path $env:RUNNER_TEMP "Vector-OSS-Windows-x64-$env:GITHUB_RUN_NUMBER.zip"
+          Compress-Archive -Path "$bundle\*" -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "$zip.sha256" -Value "$hash  $([IO.Path]::GetFileName($zip))" -Encoding ascii
+      - name: Upload source build artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vector-oss-windows-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/Vector-OSS-Windows-x64-${{ github.run_number }}.zip
+            ${{ runner.temp }}/Vector-OSS-Windows-x64-${{ github.run_number }}.zip.sha256
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    # Keep this opt-in disabled until the owner configures the protected release environment.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && vars.VECTOR_OSS_RELEASES_ENABLED == 'true' && github.repository == 'yozzhik/Vector-OpenSource' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    environment: vector-oss-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: vector-oss-windows-${{ github.run_number }}
+          path: ${{ runner.temp }}
+      - name: Verify artifact and publish independently
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP "Vector-OSS-Windows-x64-$env:GITHUB_RUN_NUMBER.zip"
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
+          if ($hash -ne $expected) { throw 'Artifact checksum mismatch' }
+          $tag = "oss-build-$env:GITHUB_RUN_NUMBER"
+          & gh release create $tag $zip "$zip.sha256" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --latest=false --title "Vector OSS portable $env:GITHUB_RUN_NUMBER" --notes "Independent portable source build; automatic updates disabled."
+          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }

@@ -1,0 +1,249 @@
+part of 'shell_page.dart';
+
+/// Live editors are created only after the user activates their tab. Keep the
+/// last widget configuration for hidden tabs so the current route cannot
+/// leak into them when the toolbar or the task inspector rebuilds.
+class _LivePage {
+  final overview = GlobalKey<OverviewPageState>();
+  final ideaDraft = OverviewDraft();
+  final tasks = GlobalKey<MinePageState>();
+  final projects = <String, ProjectSession>{};
+  final events = GlobalKey<EventsPageState>();
+  final catalog = GlobalKey<ProjectsPageState>();
+  final storage = PageStorageBucket();
+  RevealQuote? reveal;
+  ChatReveal? chatReveal;
+  PlanningView? planView;
+  JsonObject? task;
+  Widget? child;
+}
+
+extension _ShellNavigation on _MyHomePageState {
+  String get space => widget.store.document.data['activeWs'].toString();
+
+  void restoreTabs() {
+    _drawer = false;
+    _clearDiary();
+    _source = widget.store.document;
+    _pages.clear();
+    // Unfocusing the previous workspace must not strand Ctrl+K on the root.
+    if (_shellFocus.context != null) _shellFocus.requestFocus();
+    _session = WorkingTabs(
+      saved: widget.store.localTabs[space],
+      index: RouteIndex(widget.store.document.data),
+    );
+  }
+
+  Widget livePages(int revision) {
+    final active = _session.active;
+    _live.child = pageContent(revision);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final entry in _pages.entries)
+          if (entry.value.child != null)
+            Offstage(
+              key: ObjectKey(entry.key),
+              offstage: entry.key != active,
+              child: TickerMode(
+                enabled: entry.key == active,
+                child: ExcludeFocus(
+                  excluding: entry.key != active,
+                  child: PageStorage(
+                    bucket: entry.value.storage,
+                    child: entry.value.child!,
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
+  void changeTabs(VoidCallback action) {
+    if (switchingSpace) return;
+    final old = _session.active, previous = _route;
+    _refreshShell(() {
+      action();
+      _pages.removeWhere((tab, _) => !_session.tabs.contains(tab));
+      if (old == _session.active && previous != _route) {
+        _live.reveal = null;
+        _live.chatReveal = null;
+      }
+      if (old != _session.active || previous != _route) {
+        // Never keep two editable copies of a note. An old controller could
+        // otherwise overwrite a newer draft on the next exit / update flush.
+        if (_page == AppPage.note) {
+          _session.recordNote(_route.id);
+          _pages.removeWhere(
+            (tab, _) => tab != _session.active && tab.route == _route,
+          );
+        }
+        if (old != _session.active) _listChanges.value++;
+        _shellFocus.requestFocus();
+        if (old == _session.active) _selected = null;
+        final task = _selected;
+        if (task != null &&
+            !(widget.store.document.data['tasks'] as List).contains(task)) {
+          _selected = null;
+        }
+      }
+      widget.store.rememberTabs(space, _session.encode());
+      unawaited(widget.store.saveTabs());
+    });
+  }
+
+  void unavailable() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Объект удалён или больше недоступен')),
+    );
+  }
+
+  void reopenTab() =>
+      _session.reopen(index: RouteIndex(widget.store.document.data));
+
+  bool visit(
+    AppRoute target, {
+    bool separate = false,
+    bool background = false,
+    bool reuse = false,
+    bool withinDiary = false,
+    bool validate = false,
+  }) {
+    if (target.page == AppPage.diary && target.id == null) {
+      target = diaryRoute(DateTime.now());
+    }
+    if ((validate || reuse) &&
+        !RouteIndex(widget.store.document.data).exists(target)) {
+      unavailable();
+      return false;
+    }
+    var accepted = false;
+    if (!background) _drawer = false;
+    changeTabs(
+      () => accepted = _session.visit(
+        target,
+        separate: separate,
+        background: background,
+        reuse: reuse,
+        withinDiary: withinDiary,
+      ),
+    );
+    if (!accepted && !switchingSpace) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Открыто 80 вкладок. Закройте одну из них.'),
+        ),
+      );
+    }
+    return accepted;
+  }
+
+  void activateTab(WorkingTab tab) {
+    if (!_session.tabs.contains(tab)) return;
+    changeTabs(() => _session.active = tab);
+  }
+
+  void cycle(int step) {
+    final list = _session.tabs;
+    activateTab(list[(list.indexOf(_session.active) + step) % list.length]);
+  }
+
+  void sidebarGo(AppPage page, [String? id]) {
+    final keys = HardwareKeyboard.instance;
+    visit(
+      (page: page, id: id),
+      separate: keys.isControlPressed,
+      background: keys.isControlPressed && !keys.isShiftPressed,
+    );
+  }
+
+  Widget middleOpen(AppPage page, Widget child, [String? id]) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (e) {
+      if (e.buttons == kMiddleMouseButton) {
+        visit((page: page, id: id), separate: true, background: true);
+      }
+    },
+    child: child,
+  );
+
+  void toggleSidebar() {
+    if (_useRail) {
+      _refreshShell(() => _drawer = !_drawer);
+    } else {
+      _drawer = false;
+      changeTabs(() => _session.compact = !_session.compact);
+    }
+  }
+
+  void fold(String group) => changeTabs(() {
+    if (!_session.folded.remove(group)) _session.folded.add(group);
+  });
+
+  Map<ShortcutActivator, VoidCallback> shortcuts() {
+    const keys = [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+      LogicalKeyboardKey.digit7,
+      LogicalKeyboardKey.digit8,
+      LogicalKeyboardKey.digit9,
+    ];
+    return {
+      if (_drawer && _useRail)
+        const SingleActivator(LogicalKeyboardKey.escape): toggleSidebar,
+      if (_page == AppPage.mine && _selected == null)
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            _live.tasks.currentState?.focusSearch(),
+      const SingleActivator(LogicalKeyboardKey.keyK, control: true): search,
+      const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
+          search(separate: true),
+      const SingleActivator(
+        LogicalKeyboardKey.keyT,
+        control: true,
+        shift: true,
+      ): () =>
+          changeTabs(reopenTab),
+      const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
+          changeTabs(() => _session.close(_session.active)),
+      const SingleActivator(LogicalKeyboardKey.keyD, control: true): () =>
+          changeTabs(_session.bookmark),
+      const SingleActivator(LogicalKeyboardKey.keyB, control: true):
+          toggleSidebar,
+      const SingleActivator(LogicalKeyboardKey.comma, control: true): () =>
+          _go(AppPage.settings),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _back,
+      const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): _forward,
+      const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
+          cycle(1),
+      const SingleActivator(
+        LogicalKeyboardKey.tab,
+        control: true,
+        shift: true,
+      ): () =>
+          cycle(-1),
+      const SingleActivator(LogicalKeyboardKey.pageUp, control: true): () =>
+          cycle(-1),
+      const SingleActivator(LogicalKeyboardKey.pageDown, control: true): () =>
+          cycle(1),
+      for (var i = 0; i < keys.length; i++)
+        SingleActivator(keys[i], control: true): () {
+          if (i == 8) {
+            activateTab(_session.tabs.last);
+          } else if (i < _session.tabs.length) {
+            activateTab(_session.tabs[i]);
+          }
+        },
+      for (var i = 0; i < keys.length; i++)
+        SingleActivator(keys[i], alt: true): () {
+          if (i < _session.links.length) {
+            visit(_session.links[i].route, reuse: true);
+          }
+        },
+    };
+  }
+}

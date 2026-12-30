@@ -1,0 +1,664 @@
+part of 'project_notes.dart';
+
+class _LabMenuItem {
+  const _LabMenuItem(
+    this.key,
+    this.label, {
+    this.danger = false,
+    this.checked = false,
+  }) : header = false,
+       divider = false;
+  const _LabMenuItem.header(this.label)
+    : key = null,
+      header = true,
+      danger = false,
+      checked = false,
+      divider = false;
+  const _LabMenuItem.divider()
+    : key = null,
+      label = '',
+      header = false,
+      danger = false,
+      checked = false,
+      divider = true;
+  final String? key;
+  final String label;
+  final bool header;
+  final bool danger;
+  final bool checked;
+  final bool divider;
+}
+
+extension _LabMenu on _ProjectNotesState {
+  Future<String?> _showLabMenu(Offset pos, List<_LabMenuItem> items) {
+    final color = _color;
+    final size = MediaQuery.sizeOf(context);
+    final dx = pos.dx.clamp(0.0, math.max(0.0, size.width - 8)).toDouble();
+    final dy = pos.dy.clamp(0.0, math.max(0.0, size.height - 8)).toDouble();
+    return showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        dx,
+        dy,
+        math.max(0.0, size.width - dx),
+        math.max(0.0, size.height - dy),
+      ),
+      items: [
+        for (final it in items)
+          if (it.divider)
+            const PopupMenuDivider(height: 9)
+          else
+            PopupMenuItem<String>(
+              value: it.key,
+              enabled: !it.header && it.key != null,
+              height: it.header ? 28 : 34,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      it.label,
+                      style: it.header
+                          ? TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: color(VectorColor.text3),
+                            )
+                          : TextStyle(
+                              fontSize: 13.5,
+                              color: color(
+                                it.danger
+                                    ? VectorColor.danger
+                                    : VectorColor.text1,
+                              ),
+                            ),
+                    ),
+                  ),
+                  if (it.checked)
+                    VectorIcon(
+                      Icons.check,
+                      size: 14,
+                      color: color(VectorColor.accent),
+                    ),
+                ],
+              ),
+            ),
+      ],
+    ).then((value) => value == 'section' ? null : value);
+  }
+
+  List<_LabMenuItem> _labMenuItems(
+    String kind,
+    JsonObject? item, {
+    bool header = false,
+  }) {
+    if (header && kind == 'note') {
+      return [
+        const _LabMenuItem('rename', 'Переименовать'),
+        const _LabMenuItem.divider(),
+        const _LabMenuItem('delete', 'Удалить заметку', danger: true),
+      ];
+    }
+    if (kind == 'folder') {
+      return [
+        const _LabMenuItem('new-note', 'Новая заметка'),
+        const _LabMenuItem('new', 'Новая подпапка'),
+        const _LabMenuItem('sort', 'Сортировка'),
+        const _LabMenuItem('rename', 'Переименовать'),
+        const _LabMenuItem('move', 'Переместить'),
+        const _LabMenuItem.divider(),
+        const _LabMenuItem('delete', 'Удалить', danger: true),
+      ];
+    }
+    return [
+      const _LabMenuItem('rename', 'Переименовать'),
+      const _LabMenuItem('move', 'Переместить'),
+      const _LabMenuItem.divider(),
+      const _LabMenuItem('delete', 'Удалить', danger: true),
+    ];
+  }
+
+  Widget _moreButton(String kind, JsonObject item, {bool header = false}) {
+    final color = _color;
+    final spec = _labMenuItems(kind, item, header: header);
+    return Builder(
+      builder: (buttonContext) => PopupMenuButton<String>(
+        tooltip: header ? 'Ещё' : 'Действия',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 165),
+        position: PopupMenuPosition.under,
+        onOpened: () {
+          final box = buttonContext.findRenderObject() as RenderBox?;
+          if (box != null && box.hasSize) {
+            popupPos = box.localToGlobal(Offset(0, box.size.height + 4));
+          }
+        },
+        itemBuilder: (_) => [
+          for (final it in spec)
+            if (it.divider)
+              const PopupMenuDivider(height: 9)
+            else
+              PopupMenuItem<String>(
+                value: it.key ?? '__header__',
+                enabled: !it.header && it.key != null,
+                height: it.header ? 28 : 34,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  it.label,
+                  style: it.header
+                      ? TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: color(VectorColor.text3),
+                        )
+                      : TextStyle(
+                          fontSize: 13.5,
+                          color: color(
+                            it.danger ? VectorColor.danger : VectorColor.text1,
+                          ),
+                        ),
+                ),
+              ),
+        ],
+        onSelected: (action) =>
+            _menuSelected(action, kind, item, popupPos, header: header),
+        child: SizedBox.square(
+          dimension: header ? 28 : 24,
+          child: Center(
+            child: VectorIcon(
+              Icons.more_horiz,
+              size: header ? 16 : 14,
+              color: color(VectorColor.text3),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openLabMenu(
+    Offset pos, {
+    String kind = 'root',
+    JsonObject? item,
+  }) async {
+    final items = kind == 'root'
+        ? const [
+            _LabMenuItem('new-note', 'Новая заметка'),
+            _LabMenuItem('new-folder', 'Новая папка'),
+            _LabMenuItem.divider(),
+            _LabMenuItem('sort', 'Сортировка'),
+          ]
+        : _labMenuItems(kind, item);
+    final action = await _showLabMenu(pos, items);
+    if (!mounted || action == null) return;
+    await _menuSelected(action, kind, item, pos);
+  }
+
+  Future<void> _menuSelected(
+    String action,
+    String kind,
+    JsonObject? item,
+    Offset pos, {
+    bool header = false,
+  }) async {
+    if (!mounted) return;
+    switch (action) {
+      case 'new':
+        if (item != null) _startNewFolder(item['id'] as String);
+        return;
+      case 'new-note':
+        _refresh(() => folder = _validFolder(item?['id']));
+        await _createNote();
+        return;
+      case 'new-folder':
+        _startNewFolder(null);
+        return;
+      case 'sort':
+        await _openSortMenu(
+          pos,
+          kind: kind == 'folder' ? 'folder' : 'root',
+          item: item,
+        );
+        return;
+      case 'rename':
+        if (item == null) return;
+        if (header) {
+          await _beginEditFromMenu(item);
+        } else {
+          _startRename(kind, item);
+        }
+        return;
+      case 'move':
+        if (item == null) return;
+        await _openMoveMenu(pos, kind, item);
+        return;
+      case 'delete':
+        if (item == null) return;
+        await _deleteLabItem(kind, item);
+        return;
+    }
+  }
+
+  Future<void> _beginEditFromMenu(JsonObject note) async {
+    if (editing && !await _flushDraft()) return;
+    if (!mounted) return;
+    _beginEdit(note, focusTitle: true);
+  }
+
+  Future<void> _openSortMenu(
+    Offset pos, {
+    required String kind,
+    JsonObject? item,
+  }) async {
+    final current = kind == 'folder'
+        ? (folders.where((f) => f['id'] == item?['id']).firstOrNull?['sort'] ??
+              'manual')
+        : (widget.project['labSort'] ?? 'manual');
+    final action = await _showLabMenu(pos, [
+      const _LabMenuItem.header('Сортировка'),
+      for (final (id, label) in const [
+        ('manual', 'Ручная'),
+        ('name', 'По алфавиту'),
+        ('date', 'По дате создания'),
+      ])
+        _LabMenuItem(id, label, checked: id == current),
+    ]);
+    if (!mounted || action == null) return;
+    final value = action == 'name' || action == 'date' ? action : 'manual';
+    if (kind == 'folder') {
+      final f = folders.where((x) => x['id'] == item?['id']).firstOrNull;
+      if (f == null) return;
+      final old = f['sort'];
+      _ensureManualOrders(_fallbackEntries(f['id'] as String));
+      await widget.commit(() => f['sort'] = value, () => f['sort'] = old);
+    } else {
+      final old = widget.project['labSort'];
+      _ensureManualOrders(_fallbackEntries(null));
+      await widget.commit(
+        () => widget.project['labSort'] = value,
+        () => widget.project['labSort'] = old,
+      );
+    }
+  }
+
+  Future<void> _openMoveMenu(Offset pos, String kind, JsonObject item) async {
+    final current = kind == 'folder' ? _folderParent(item) : _leafParent(item);
+    final blocked = kind == 'folder'
+        ? _subtreeFolders(item['id'] as String)
+        : const <String>{};
+    final action = await _showLabMenu(pos, [
+      const _LabMenuItem.header('Переместить в'),
+      _LabMenuItem('__root__', 'Корень', checked: current == null),
+      for (final f in folders)
+        if (!blocked.contains(f['id']))
+          _LabMenuItem(
+            'folder:${f['id']}',
+            f['name']?.toString() ?? '',
+            checked: f['id'] == current,
+          ),
+    ]);
+    if (!mounted || action == null) return;
+    final dest = action == '__root__' ? null : action.substring(7);
+    if (dest == current) return;
+    await _performDrop(
+      (kind: kind, id: item['id'].toString()),
+      (
+        key: 'move-menu',
+        mode: 'move-menu',
+        dest: dest,
+        beforeKind: null,
+        beforeId: null,
+        afterKind: null,
+        afterId: null,
+      ),
+    );
+  }
+
+  void _startNewFolder(String? parent) {
+    final p = parent != null && folders.any((f) => f['id'] == parent)
+        ? parent
+        : null;
+    _ensureManualOrders(_fallbackEntries(p));
+    var up = p;
+    final seen = <String>{};
+    while (up != null && seen.add(up)) {
+      closed.remove(up);
+      up =
+          folders.where((f) => f['id'] == up).firstOrNull?['parentId']
+              as String?;
+    }
+    _refresh(() {
+      renamingKey = null;
+      creatingFolder = true;
+      creatingIn = p;
+      folder = p;
+      renameCtrl.text = '';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      renameFocus.requestFocus();
+      renameCtrl.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: renameCtrl.text.length,
+      );
+    });
+  }
+
+  void _startRename(String kind, JsonObject item) {
+    final id = item['id'].toString();
+    _refresh(() {
+      creatingFolder = false;
+      creatingIn = null;
+      renamingKey = _rowKey(kind, id);
+      renameCtrl.text = (item[kind == 'note' ? 'title' : 'name'] ?? '')
+          .toString();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      renameFocus.requestFocus();
+      renameCtrl.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: renameCtrl.text.length,
+      );
+    });
+  }
+
+  void _onRenameFocus() {
+    renameBlur?.cancel();
+    if (renameFocus.hasFocus) return;
+    if (renamingKey == null && !creatingFolder) return;
+    // A tap on a toolbar button can move focus in the same frame as the
+    // inline field appears; finish only after focus stays away.
+    renameBlur = Timer(const Duration(milliseconds: 120), () {
+      if (mounted &&
+          !renameFocus.hasFocus &&
+          (renamingKey != null || creatingFolder)) {
+        _finishRename();
+      }
+    });
+  }
+
+  Future<void> _finishRename({bool cancel = false}) async {
+    if (savingRename) return;
+    if (cancel) {
+      _refresh(() {
+        renamingKey = null;
+        creatingFolder = false;
+        creatingIn = null;
+      });
+      return;
+    }
+    final name = renameCtrl.text.trim();
+    if (creatingFolder) {
+      if (name.isEmpty) {
+        _refresh(() {
+          creatingFolder = false;
+          creatingIn = null;
+        });
+        return;
+      }
+      final parent =
+          creatingIn != null && folders.any((f) => f['id'] == creatingIn)
+          ? creatingIn
+          : null;
+      final folderItem = <String, dynamic>{
+        'id': newEntityId('lf'),
+        'name': name,
+        'parentId': parent,
+        'created': DateTime.now().millisecondsSinceEpoch,
+        'sort': 'manual',
+        'labOrder': _nextOrder(parent),
+      };
+      savingRename = true;
+      _refresh(() {
+        creatingFolder = false;
+        creatingIn = null;
+      });
+      final ok = await widget.commit(
+        () => folders.add(folderItem),
+        () => folders.remove(folderItem),
+      );
+      savingRename = false;
+      if (!mounted) return;
+      if (ok) {
+        _refresh(() => folder = parent);
+      } else {
+        renameFocus.unfocus();
+      }
+      return;
+    }
+    final key = renamingKey;
+    if (key == null) return;
+    final separator = key.indexOf(':');
+    if (separator < 0) return;
+    final kind = key.substring(0, separator);
+    final id = key.substring(separator + 1);
+    final item = _findLabItem(kind, id);
+    if (item == null) {
+      _refresh(() => renamingKey = null);
+      return;
+    }
+    if (name.isEmpty) {
+      _refresh(() => renamingKey = null);
+      return;
+    }
+    final field = kind == 'note' ? 'title' : 'name';
+    final old = item[field];
+    if (old == name) {
+      _refresh(() => renamingKey = null);
+      return;
+    }
+    final sameNote = kind == 'note' && identical(editingNote, item);
+    savingRename = true;
+    _refresh(() => renamingKey = null);
+    final ok = await widget.commit(
+      () => item[field] = name,
+      () => item[field] = old,
+    );
+    savingRename = false;
+    if (ok && sameNote && mounted) {
+      titleCtrl.text = name;
+    }
+  }
+
+  Future<void> _deleteLabItem(String kind, JsonObject item) async {
+    if (kind == 'note') {
+      final index = notes.indexOf(item);
+      if (index < 0) return;
+      final wasCurrent = widget.current?['id'] == item['id'];
+      if (identical(editingNote, item)) {
+        _cancelTimers();
+        editing = false;
+        editingNote = null;
+        live = false;
+        split = false;
+        liveLine = null;
+        suggestions = const [];
+        status = _labStatusAuto;
+      }
+      final title = item['title']?.toString() ?? '';
+      final ok = await widget.commit(
+        () => notes.removeAt(index),
+        () => notes.insert(index.clamp(0, notes.length), item),
+      );
+      if (!ok || !mounted) return;
+      if (wasCurrent) {
+        widget.select(notes.firstOrNull?['id'] as String? ?? '');
+      }
+      _notify(
+        'Заметка «${_trimChars(title, 36)}» удалена',
+        action: SnackBarAction(
+          label: 'Отменить',
+          onPressed: () {
+            if (notes.contains(item)) return;
+            widget.commit(
+              () => notes.insert(index.clamp(0, notes.length), item),
+              () => notes.remove(item),
+            );
+          },
+        ),
+      );
+      return;
+    }
+    if (kind == 'file') {
+      final index = files.indexOf(item);
+      if (index < 0) return;
+      final name = item['name']?.toString() ?? '';
+      final ok = await widget.commit(
+        () => files.removeAt(index),
+        () => files.insert(index.clamp(0, files.length), item),
+      );
+      if (!ok || !mounted) return;
+      _notify(
+        'Файл «${_trimChars(name, 36)}» удалён',
+        action: SnackBarAction(
+          label: 'Отменить',
+          onPressed: () {
+            if (files.contains(item)) return;
+            widget.commit(
+              () => files.insert(index.clamp(0, files.length), item),
+              () => files.remove(item),
+            );
+          },
+        ),
+      );
+      return;
+    }
+    // Folder: children are lifted to the parent folder.
+    final index = folders.indexOf(item);
+    if (index < 0) return;
+    final id = item['id'];
+    final up = _folderParent(item);
+    final affected = <JsonObject, String>{
+      for (final f in folders)
+        if (f['parentId'] == id) f: 'parentId',
+      for (final x in [...notes, ...files])
+        if (x['folderId'] == id) x: 'folderId',
+    };
+    final wasClosed = closed.contains(id);
+    final wasSelected = folder == id;
+    final name = item['name']?.toString() ?? '';
+    final ok = await widget.commit(
+      () {
+        folders.removeAt(index);
+        closed.remove(id);
+        for (final e in affected.entries) {
+          e.key[e.value] = up;
+        }
+        if (folder == id) folder = up;
+      },
+      () {
+        folders.insert(index.clamp(0, folders.length), item);
+        if (wasClosed) closed.add(id);
+        for (final e in affected.entries) {
+          e.key[e.value] = id;
+        }
+        if (wasSelected) folder = id;
+      },
+    );
+    if (!ok || !mounted) return;
+    _refresh(() {});
+    _notify(
+      'Папка «${_trimChars(name, 36)}» удалена, содержимое поднято выше',
+      action: SnackBarAction(
+        label: 'Отменить',
+        onPressed: () {
+          if (folders.contains(item)) return;
+          widget.commit(
+            () {
+              folders.insert(index.clamp(0, folders.length), item);
+              closed.remove(id);
+              for (final e in affected.entries) {
+                e.key[e.value] = id;
+              }
+            },
+            () {
+              folders.remove(item);
+              for (final e in affected.entries) {
+                e.key[e.value] = up;
+              }
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _newLinkMenu(String rawTarget) async {
+    final target = rawTarget.trim();
+    if (typedLabId.hasMatch(target)) {
+      _notify('Объект удалён или больше недоступен');
+      return;
+    }
+    final pos = lastLabTapPosition == Offset.zero
+        ? Offset(MediaQuery.sizeOf(context).width * .4, 220)
+        : lastLabTapPosition;
+    final action = await _showLabMenu(pos, [
+      _LabMenuItem.header('«$target» ещё не существует'),
+      const _LabMenuItem('project', 'Создать проект'),
+      const _LabMenuItem('note', 'Создать заметку в проекте'),
+    ]);
+    if (!mounted || action == null) return;
+    if (action == 'project') {
+      final project = createProject(
+        title: target,
+        color: projectColors[widget.projects.length % projectColors.length],
+        stages: false,
+      );
+      final ok = await widget.commit(
+        () => widget.projects.add(project),
+        () => widget.projects.remove(project),
+      );
+      if (ok && mounted) {
+        _notify('Проект «$target» создан по ссылке');
+      }
+    } else if (action == 'note') {
+      final note = <String, dynamic>{
+        'id': newEntityId('n'),
+        'title': target,
+        'body': '',
+        'updated': DateTime.now().millisecondsSinceEpoch,
+        'pinned': false,
+      };
+      await widget.commit(() => notes.add(note), () => notes.remove(note));
+    }
+    if (mounted) _refresh(() {});
+  }
+
+  Future<void> _activateTarget(LabTarget target) async {
+    if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+    if (target.type == LabTargetType.file) {
+      if (editing) {
+        if (!await _flushDraft() || !mounted) return;
+      }
+      await _openAttachment(target.item!);
+      return;
+    }
+    // Another tab can already own the destination. Keep the source editor
+    // alive until the shell actually changes its route.
+    if (editing &&
+        (!await _flushDraft() ||
+            !mounted ||
+            !_draftMatches() ||
+            !TickerMode.valuesOf(context).enabled)) {
+      return;
+    }
+    if (target.type == LabTargetType.note) {
+      if (identical(target.project, widget.project)) {
+        if (target.id != widget.current?['id']) widget.select(target.id);
+      } else {
+        widget.openNote(target.project, target.id);
+      }
+      return;
+    }
+    widget.openTarget(target);
+  }
+
+  Future<void> _openAttachment(JsonObject file) async {
+    try {
+      await saveAttachmentToDisk(file);
+    } catch (e) {
+      _notify('Не удалось сохранить файл. $e');
+    }
+  }
+}

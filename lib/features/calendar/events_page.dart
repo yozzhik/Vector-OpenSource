@@ -1,0 +1,933 @@
+import 'package:flutter/services.dart';
+
+import '../../domain/day_plan.dart';
+import 'event_spans.dart';
+import 'event_dialog.dart';
+import 'task_block_dialog.dart';
+import '../../domain/event_time.dart';
+import 'ics_dialog.dart';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:vector/shared/vector_dialog.dart';
+
+import '../../shared/calendar_date.dart';
+import '../../shared/vector_view_toggle.dart';
+import '../../shared/vector_icon.dart';
+import '../../shared/vector_palette.dart';
+import '../../data/vector_document.dart';
+import '../../data/workspace_store.dart';
+import '../overview/overview_tasks.dart';
+import '../projects/projects.dart';
+
+class EventsPage extends StatefulWidget {
+  const EventsPage({
+    super.key,
+    required this.store,
+    this.initialEventId,
+    this.pickIcs,
+    this.tabProjectId,
+    this.tabTaskProjects,
+    this.tabMode = false,
+    this.projectMode = false,
+    required this.openTask,
+    required this.revision,
+  });
+  final WorkspaceStore store;
+  final Future<String?> Function()? pickIcs;
+  final String? initialEventId, tabProjectId;
+  final Set<String>? tabTaskProjects;
+  final bool tabMode, projectMode;
+  final int revision;
+  final ValueChanged<JsonObject> openTask;
+  @override
+  State<EventsPage> createState() => EventsPageState();
+}
+
+class EventsPageState extends State<EventsPage> {
+  final _firstImported = GlobalKey();
+  String? _reveal;
+  bool _importing = false;
+  bool _importShortcut(KeyEvent event) {
+    final kb = HardwareKeyboard.instance;
+    if (!mounted ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.keyI ||
+        !kb.isControlPressed ||
+        !kb.isShiftPressed ||
+        kb.isAltPressed ||
+        kb.isMetaPressed ||
+        widget.tabMode ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    _import();
+    return true;
+  }
+
+  Future<void> _import() async {
+    if (busy || _importing) return;
+    _importing = true;
+    if (_reveal != null) ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final previousIds = events.map((e) => e['id']).toSet();
+    try {
+      final added = await showIcsImport(
+        context,
+        widget.store,
+        pick: widget.pickIcs,
+      );
+      if (!mounted ||
+          added == null ||
+          added.isEmpty ||
+          !events.contains(added.first)) {
+        return;
+      }
+      setState(() {
+        agenda = false;
+        _reveal = added.first['id'];
+        selected = added.first['start'];
+        month = DateTime.parse(selected!);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _firstImported.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(
+            target,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            added.any((e) => previousIds.contains(e['id']))
+                ? 'Изменения применены · ${added.length}'
+                : 'Событий добавлено: ${added.length}',
+          ),
+        ),
+      );
+    } finally {
+      _importing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_importShortcut);
+    super.dispose();
+  }
+
+  DateTime month = DateTime.now();
+  String? selected;
+  bool agenda = false, busy = false;
+  static const months = [
+    'Январь',
+    'Февраль',
+    'Март',
+    'Апрель',
+    'Май',
+    'Июнь',
+    'Июль',
+    'Август',
+    'Сентябрь',
+    'Октябрь',
+    'Ноябрь',
+    'Декабрь',
+  ];
+  List<JsonObject> get events =>
+      visibleCalendarEvents(widget.store.document.data).toList();
+  List<JsonObject> get tasks =>
+      (widget.store.document.data['tasks'] as List).cast<JsonObject>();
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_importShortcut);
+    final id = widget.initialEventId;
+    if (id == null) return;
+    final event = events.where((item) => item['id'] == id).firstOrNull;
+    if (event == null) return;
+    selected = eventDay(event['start']);
+    month = DateTime.tryParse(selected ?? '') ?? month;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) edit(event);
+    });
+  }
+
+  Future<void> edit([JsonObject? existing]) async {
+    if (busy || _importing) return;
+    final store = widget.store;
+    final op = EventEdit(
+      store.document.data,
+      existing,
+      existing?['id'] ?? newEntityId('ev'),
+      originProject: widget.tabProjectId,
+    );
+    busy = true;
+    try {
+      if (existing == null || existing['taskPlan'] == null) {
+        final result = await showVectorDialog<({JsonObject? event})>(
+          context: context,
+          builder: (_) => EventDialog(
+            store: store,
+            edit: op,
+            day: selected ?? isoDay(DateTime.now()),
+          ),
+        );
+        if (mounted && result != null) {
+          setState(() {
+            final day = result.event?['start'] as String?;
+            if (day != null) {
+              selected = day;
+              month = DateTime.tryParse(day) ?? month;
+            }
+          });
+        }
+        return;
+      }
+      final result = await showVectorDialog<String>(
+        context: context,
+        builder: (_) => TaskBlockDialog(store: store, edit: op),
+      );
+      if (!mounted || result == null) return;
+      if (result == 'moved') {
+        final event = events.where((e) => e['id'] == op.id).firstOrNull;
+        if (event == null) return;
+        setState(() {
+          if (existing['start'] != event['start']) agenda = false;
+          selected = event['start'];
+          month = DateTime.parse(selected!);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Блок перенесён · ${shortCalendarDate(selected!, isoDay(DateTime.now()))} · ${event["time"]}',
+            ),
+          ),
+        );
+        return;
+      }
+      if (result == 'task') {
+        final task = readyTasks(store.document.data)
+            .where(
+              (t) =>
+                  t['id'] == existing['taskPlan']['taskId'] &&
+                  t['projectId'] == existing['projectId'],
+            )
+            .firstOrNull;
+        if (task != null &&
+            op.available(store.document.data, existing['projectId'])) {
+          widget.openTask(task);
+        }
+      } else if (result == 'delete') {
+        await op.commit(
+          store,
+          title: '',
+          note: '',
+          projectId: null,
+          delete: true,
+        );
+        if (mounted) setState(() {});
+      }
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _eventLabel(JsonObject e, Color tint) {
+    final interval = e['localInterval'];
+    final task = e['taskPlan'] != null;
+    final icon = task
+        ? Icons.schedule_outlined
+        : switch (eventAvailability(e)) {
+            'OPAQUE' => Icons.circle,
+            'TRANSPARENT' => Icons.circle_outlined,
+            _ => Icons.help_outline_rounded,
+          };
+    final label = task && e['time'] is String
+        ? '${e["time"].split("–").first}  ${e["title"]}'
+        : interval is Map && interval['allDay'] == false
+        ? '${interval['begin']}  ${e['title']}'
+        : [e['title'], if ((e['time'] ?? '') != '') e['time']].join(' · ');
+    return Row(
+      children: [
+        Icon(icon, size: 10, color: tint),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: tint, fontSize: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _caption(JsonObject e) {
+    final time = e['time']?.toString() ?? '';
+    return [
+      if (time.isNotEmpty)
+        time
+      else if (e['localInterval'] != null || e['icsImport'] != null)
+        'Весь день',
+      if (e['taskPlan'] == null) availabilityLabels[eventAvailability(e)]!,
+      e['title'],
+    ].join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final events = widget.tabProjectId == null
+        ? this.events
+        : this.events
+              .where((e) => e['projectId'] == widget.tabProjectId)
+              .toList();
+    final tasks = widget.tabTaskProjects == null
+        ? this.tasks
+        : this.tasks
+              .where((t) => widget.tabTaskProjects!.contains(t['projectId']))
+              .toList();
+    final today = isoDay(DateTime.now()), color = VectorTheme.dark.color;
+    final first = DateTime(month.year, month.month);
+    final start = DateTime(first.year, first.month, 2 - first.weekday);
+    final days = DateTime(month.year, month.month + 1, 0).day;
+    final count = ((first.weekday - 1 + days + 6) ~/ 7) * 7;
+    final byDay = <String, List<JsonObject>>{};
+    for (final t in tasks) {
+      if (t['due'] case final String due) (byDay[due] ??= []).add(t);
+    }
+    final eventsByDay = <String, List<JsonObject>>{};
+    final visibleDays = [
+      for (int i = 0; i < count; i++)
+        DateTime(start.year, start.month, start.day + i),
+    ];
+    final from = isoDay(visibleDays.first), to = isoDay(visibleDays.last);
+    for (final e in events) {
+      final a = eventDay(e['start']), b = eventDay(e['end'] ?? e['start']);
+      if (a.compareTo(to) > 0 || b.compareTo(from) < 0) continue;
+      for (final day in visibleDays) {
+        final key = isoDay(day);
+        if (key.compareTo(a) >= 0 && key.compareTo(b) <= 0) {
+          (eventsByDay[key] ??= []).add(e);
+        }
+      }
+    }
+    for (final rows in eventsByDay.values) {
+      rows.sort(compareCalendarEvents);
+    }
+    Widget link(String title, VoidCallback tap) => InkWell(
+      onTap: tap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ),
+    );
+    Widget box(String title, List<Widget> children) => Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color(VectorColor.bg2),
+        border: Border.all(color: color(VectorColor.stroke1)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: color(VectorColor.text3),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+    final upcoming =
+        events
+            .where(
+              (e) => eventDay(e['end'] ?? e['start']).compareTo(today) >= 0,
+            )
+            .toList()
+          ..sort(compareCalendarEvents);
+    final week = isoDay(DateTime.now().add(const Duration(days: 7)));
+    final soon = tasks.where(
+      (t) =>
+          t['status'] != 'done' &&
+          t['due'] != null &&
+          t['due'].toString().compareTo(today) >= 0 &&
+          t['due'].toString().compareTo(week) <= 0,
+    );
+    final picked = selected;
+    final side = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (picked != null)
+          box(shortCalendarDate(picked, today), [
+            for (final e in eventsByDay[picked] ?? <JsonObject>[])
+              link(_caption(e), () => edit(e)),
+            for (final t in byDay[picked] ?? <JsonObject>[])
+              link(t['title'].toString(), () => widget.openTask(t)),
+            link('+ Добавить событие', () => edit()),
+          ])
+        else
+          box('БЛИЖАЙШИЕ СОБЫТИЯ', [
+            if (upcoming.isEmpty) const Text('Событий пока нет.'),
+            for (final e in upcoming.take(12))
+              link(
+                '${shortCalendarDate(eventDay(e['start']), today)} · ${_caption(e)}',
+                () => edit(e),
+              ),
+          ]),
+        box('ДЕЛА НА НЕДЕЛЮ', [
+          if (soon.isEmpty) const Text('Срочных дел нет.'),
+          for (final t in soon.take(12))
+            link(t['title'].toString(), () => widget.openTask(t)),
+        ]),
+      ],
+    );
+    final now = DateTime.now();
+    final agendaFrom = isoDay(DateTime(now.year, now.month, now.day - 7)),
+        agendaTo = isoDay(DateTime(now.year, now.month, now.day + 60));
+    final entries = agenda
+        ? [
+            for (final e in events)
+              if (eventDay(e['start']).compareTo(agendaTo) <= 0 &&
+                  eventDay(e['end'] ?? e['start']).compareTo(agendaFrom) >= 0)
+                (day: eventDay(e['start']), item: e, event: true),
+            for (final t in tasks)
+              if (t['status'] != 'done' &&
+                  t['due'] != null &&
+                  t['due'].toString().compareTo(agendaFrom) >= 0 &&
+                  t['due'].toString().compareTo(agendaTo) <= 0)
+                (day: t['due'].toString(), item: t, event: false),
+          ]
+        : <({String day, JsonObject item, bool event})>[];
+    entries.sort((a, b) {
+      final dates = a.day.compareTo(b.day);
+      if (dates != 0) return dates;
+      if (a.event != b.event) return a.event ? -1 : 1;
+      return a.event ? compareCalendarEvents(a.item, b.item) : 0;
+    });
+    final weeks = calendarWeeks(visibleDays.map(isoDay).toList(), events);
+    final projectColors = {
+      for (final p in widget.store.document.data['projects'])
+        p['id']: p['color'],
+    };
+    int laneCount(Iterable<EventSpan> spans) =>
+        spans.fold(0, (n, s) => n > s.lane ? n : s.lane + 1);
+    int dayLanes(int index) => laneCount(
+      weeks[index ~/ 7].where(
+        (s) => s.first <= index % 7 && s.last >= index % 7,
+      ),
+    );
+    // Reserve room for the shell, the calendar controls and the confirmation.
+    // Busy weeks still grow to fit all event lanes and the existing task rows.
+    final minWeekHeight = widget.tabMode
+        ? 112.0
+        : ((MediaQuery.sizeOf(context).height - 248) / weeks.length - 6).clamp(
+            66.0,
+            112.0,
+          );
+    double weekHeight(int week) {
+      var height = minWeekHeight;
+      for (var d = 0; d < 7; d++) {
+        final i = week * 7 + d;
+        final tasks = byDay[isoDay(visibleDays[i])]?.length ?? 0;
+        final h =
+            (widget.projectMode ? 46.0 : 38.0) +
+            dayLanes(i) * 27 +
+            tasks.clamp(0, 3) * 18 +
+            (tasks > 3 ? 16 : 0);
+        if (h > height) height = h;
+      }
+      return height;
+    }
+
+    Widget taskLine(JsonObject task) {
+      final line = InkWell(
+        onTap: () => widget.openTask(task),
+        child: Text(
+          task['title'].toString(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11),
+        ),
+      );
+      if (!widget.tabMode) return line;
+      return Tooltip(
+        message: 'Изменить срок · перетащите на дату',
+        child: Draggable<JsonObject>(
+          data: task,
+          feedback: Material(
+            color: color(VectorColor.bg3),
+            borderRadius: BorderRadius.circular(5),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 330),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                'Изменить срок · ${task["title"]}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color(VectorColor.accent),
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+          child: line,
+        ),
+      );
+    }
+
+    Widget dayCell(int i) {
+      final day = visibleDays[i], iso = isoDay(day);
+      final outside = day.month != month.month;
+      final ts = byDay[iso] ?? <JsonObject>[];
+      final tile = Material(
+        color: iso == today
+            ? const Color(0xff30241b)
+            : outside
+            ? color(VectorColor.bg0)
+            : i % 7 >= 5
+            ? const Color(0xff1c2029)
+            : const Color(0xff161920),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: iso == today || iso == selected
+                ? color(VectorColor.accent)
+                : const Color(0xff2f3542),
+          ),
+        ),
+        child: InkWell(
+          onTap: () => setState(() => selected = selected == iso ? null : iso),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: EdgeInsets.all(widget.projectMode ? 9 : 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: iso == today ? color(VectorColor.accent) : null,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${day.day}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: iso == today
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: color(
+                          iso == today
+                              ? VectorColor.onAccent
+                              : outside
+                              ? VectorColor.text4
+                              : VectorColor.text2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (dayLanes(i) > 0) SizedBox(height: dayLanes(i) * 27.0),
+                for (final t in ts.take(3)) taskLine(t),
+              ],
+            ),
+          ),
+        ),
+      );
+      return DragTarget<JsonObject>(
+        key: ValueKey('calendar-day:$iso'),
+        onWillAcceptWithDetails: (d) =>
+            widget.tabMode && !busy && tasks.contains(d.data),
+        onAcceptWithDetails: (d) async {
+          if (!widget.tabMode || busy || !this.tasks.contains(d.data)) return;
+          final t = d.data, old = t['due'];
+          setState(() => t['due'] = iso);
+          try {
+            await widget.store.save();
+          } catch (e) {
+            t['due'] = old;
+            if (mounted) {
+              setState(() {});
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                SnackBar(content: Text('Не удалось изменить срок: $e')),
+              );
+            }
+          }
+        },
+        builder: (_, _, _) => tile,
+      );
+    }
+
+    Widget calendar() => Column(
+      children: [
+        Row(
+          children: [
+            for (final name in ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text(name, style: const TextStyle(fontSize: 11)),
+                ),
+              ),
+          ],
+        ),
+        for (var w = 0; w < weeks.length; w++) ...[
+          SizedBox(
+            height: weekHeight(w),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Row(
+                    children: [
+                      for (var d = 0; d < 7; d++) ...[
+                        if (d > 0) const SizedBox(width: 6),
+                        Expanded(
+                          child: SizedBox.expand(child: dayCell(w * 7 + d)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (weeks[w].isNotEmpty)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: widget.projectMode ? 34 : 28,
+                    child: LayoutBuilder(
+                      builder: (context, bounds) {
+                        final column = (bounds.maxWidth + 6) / 7;
+                        final lanes =
+                            weeks[w].fold(
+                              0,
+                              (n, s) => n > s.lane ? n : s.lane,
+                            ) +
+                            1;
+                        return SizedBox(
+                          height: lanes * 27,
+                          child: Stack(
+                            children: [
+                              for (final span in weeks[w])
+                                Positioned(
+                                  left: span.first * column,
+                                  top: span.lane * 27.0,
+                                  width:
+                                      (span.last - span.first + 1) * column - 6,
+                                  height: 23,
+                                  child: Builder(
+                                    builder: (context) {
+                                      final hex =
+                                          projectColors[span.event['projectId']]
+                                              ?.toString();
+                                      final rgb = hex == null
+                                          ? null
+                                          : int.tryParse(
+                                              hex.replaceFirst('#', ''),
+                                              radix: 16,
+                                            );
+                                      final tint = rgb != null
+                                          ? Color(0xff000000 | rgb)
+                                          : color(
+                                              eventAvailability(span.event) ==
+                                                          'OPAQUE' ||
+                                                      span.event['taskPlan'] !=
+                                                          null
+                                                  ? VectorColor.accent
+                                                  : VectorColor.text2,
+                                            );
+                                      final radius = BorderRadius.horizontal(
+                                        left: Radius.circular(
+                                          span.continuesLeft ? 0 : 6,
+                                        ),
+                                        right: Radius.circular(
+                                          span.continuesRight ? 0 : 6,
+                                        ),
+                                      );
+                                      final chip = Material(
+                                        key:
+                                            span.event['id'] == _reveal &&
+                                                _reveal != null &&
+                                                !span.continuesLeft
+                                            ? _firstImported
+                                            : null,
+                                        color: tint.withValues(alpha: .16),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: radius,
+                                          side: BorderSide(
+                                            color: tint.withValues(alpha: .45),
+                                          ),
+                                        ),
+                                        child: InkWell(
+                                          onTap: () => edit(span.event),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                            ),
+                                            child: _eventLabel(
+                                              span.event,
+                                              tint,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                      final info = span.event['icsImport'];
+                                      if (info is! Map) {
+                                        return Tooltip(
+                                          message: _caption(span.event),
+                                          child: chip,
+                                        );
+                                      }
+                                      return Tooltip(
+                                        message:
+                                            "${_caption(span.event)}\nВ файле ICS · ${info['beginLabel']} — ${info['endLabel']}${info['allDay'] == true ? ' (не включая)' : '  ${info['zone']}'}",
+                                        child: chip,
+                                      );
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+      ],
+    );
+    return LayoutBuilder(
+      builder: (ctx, bounds) {
+        final wide = bounds.maxWidth >= 870;
+        final body = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.projectMode) const SizedBox(height: 7),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Предыдущий месяц',
+                  constraints: widget.projectMode
+                      ? const BoxConstraints.tightFor(width: 28, height: 28)
+                      : null,
+                  padding: widget.projectMode ? EdgeInsets.zero : null,
+                  onPressed: () => setState(() {
+                    month = DateTime(month.year, month.month - 1);
+                    selected = null;
+                    agenda = false;
+                  }),
+                  icon: const VectorIcon(Icons.chevron_left, size: 16),
+                ),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: SizedBox(
+                          width: widget.projectMode ? 158 : null,
+                          child: Text(
+                            '${months[month.month - 1]} ${month.year}',
+                            textAlign: widget.projectMode
+                                ? TextAlign.center
+                                : null,
+                            style: widget.projectMode
+                                ? const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  )
+                                : null,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Следующий месяц',
+                        constraints: widget.projectMode
+                            ? const BoxConstraints.tightFor(
+                                width: 28,
+                                height: 28,
+                              )
+                            : null,
+                        padding: widget.projectMode ? EdgeInsets.zero : null,
+                        onPressed: () => setState(() {
+                          month = DateTime(month.year, month.month + 1);
+                          selected = null;
+                          agenda = false;
+                        }),
+                        icon: const VectorIcon(Icons.chevron_right, size: 16),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.projectMode)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      backgroundColor: color(VectorColor.bg3),
+                      foregroundColor: color(VectorColor.text1),
+                      side: BorderSide(color: color(VectorColor.stroke3)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      minimumSize: const Size(92, 26),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      textStyle: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    icon: const VectorIcon(Icons.add, size: 14),
+                    label: const Text("Событие"),
+                    onPressed: busy ? null : () => edit(),
+                  ),
+                if (widget.tabMode &&
+                    (!widget.projectMode ||
+                        month.month != DateTime.now().month ||
+                        month.year != DateTime.now().year))
+                  TextButton(
+                    onPressed: () => setState(() {
+                      month = DateTime.now();
+                      selected = null;
+                    }),
+                    child: const Text('Сегодня'),
+                  )
+                else if (!widget.tabMode)
+                  VectorViewToggle(
+                    first: 'Месяц',
+                    second: 'Список',
+                    showSecond: agenda,
+                    onChanged: (value) => setState(() => agenda = value),
+                  ),
+              ],
+            ),
+            if (widget.tabMode && byDay.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3, bottom: 7),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.drag_indicator,
+                      size: 14,
+                      color: color(VectorColor.text2),
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        'Изменить срок · перетащите строку задачи на дату',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: color(VectorColor.text2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (widget.projectMode)
+              const SizedBox(height: 13),
+            if (!agenda)
+              calendar()
+            else if (entries.isEmpty)
+              const Center(child: Text('Нет запланированных событий и дел'))
+            else
+              for (final row in entries)
+                link(
+                  [
+                    shortCalendarDate(row.day, today),
+                    row.event ? _caption(row.item) : row.item['title'],
+                  ].join(' · '),
+                  () => row.event ? edit(row.item) : widget.openTask(row.item),
+                ),
+          ],
+        );
+        if (widget.tabMode) {
+          return SingleChildScrollView(
+            padding: widget.projectMode
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(horizontal: 32),
+            child: widget.projectMode
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [body, if (picked != null) side],
+                  )
+                : body,
+          );
+        }
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'События',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Импорт из календаря · Ctrl+Shift+I',
+                    child: TextButton.icon(
+                      style: vectorActionStyle(),
+                      onPressed: busy ? null : _import,
+                      icon: const VectorIcon(
+                        Icons.file_download_outlined,
+                        size: 16,
+                      ),
+                      label: const Text('Импорт .ics'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    style: vectorActionStyle(primary: true),
+                    onPressed: busy ? null : () => edit(),
+                    icon: const VectorIcon(Icons.add, size: 15),
+                    label: const Text('Событие'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: body),
+                    const SizedBox(width: 24),
+                    SizedBox(width: 300, child: side),
+                  ],
+                )
+              else ...[
+                body,
+                const SizedBox(height: 12),
+                side,
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
