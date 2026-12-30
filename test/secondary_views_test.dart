@@ -684,26 +684,18 @@ void main() {
         );
         Finder group(String name) => find.byKey(ValueKey('list-group-$name'));
         final heading = group('Сегодня');
+        expect(group('Просрочено'), findsNothing);
         expect(
-          group('Просрочено'),
-          list == 'home' ? findsNothing : findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: heading,
-            matching: find.text(list == 'home' ? '2' : '1'),
-          ),
+          find.descendant(of: heading, matching: find.text('1')),
           findsOneWidget,
         );
+        expect(find.text(' · готово 1'), findsOneWidget);
         expect(find.text('Утвердить смету'), findsNothing);
         await t.enterText(find.byType(TextField), 'Сохранить эту строку');
         await t.tap(heading);
         await t.pumpAndSettle();
         expect(find.text('Отправить макет'), findsNothing);
-        expect(
-          find.text('Проверить текст'),
-          list == 'home' ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Проверить текст'), findsNothing);
         expect(find.text('Созвониться'), findsOneWidget);
         await t.tap(find.text('По важности'));
         await t.pumpAndSettle();

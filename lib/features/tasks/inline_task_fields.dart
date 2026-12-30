@@ -75,11 +75,45 @@ class TaskFieldMenu {
       return;
     }
     final isDue = field == TaskField.due;
-    final now = DateTime.now();
     if (isDue && target.task['due'] != target.due) {
       stale();
       return;
     }
+    final value = await pickValue(context, field, current, options);
+    if (!context.mounted || value == null || value == current) return;
+    final data = store.document.data;
+    if (!identical(target.data, data) ||
+        !target.current ||
+        isDue && target.task['due'] != target.due ||
+        field == TaskField.owner && target.people[value] != options[value]) {
+      stale();
+      return;
+    }
+    late VoidCallback undo;
+    await commit(() {
+      switch (field) {
+        case TaskField.due:
+          undo = target.rescheduleDue(data, value);
+        case TaskField.priority:
+          undo = target.prioritize(data, value);
+        case TaskField.owner:
+          undo = target.assign(data, value);
+        case TaskField.status:
+          final change = target.applyStatus(data, value);
+          undo = () => undoTaskStatus(data, change);
+      }
+    }, () => undo());
+  }
+
+  /// The same choices are used by the quick composer before a task exists.
+  static Future<String?> pickValue(
+    BuildContext context,
+    TaskField field,
+    String current,
+    Map<String, String> options,
+  ) async {
+    final isDue = field == TaskField.due;
+    final now = DateTime.now();
     final selected = !isDue
         ? current
         : current == taskDay(now)
@@ -173,33 +207,10 @@ class TaskFieldMenu {
           ),
       ],
     );
-    if (!context.mounted || command == null) return;
-    final value = isDue
-        ? await pickTaskDue(context, command, current, now)
+    if (!context.mounted || command == null) return null;
+    return isDue
+        ? await pickTaskDue(context, command, current, DateTime.now())
         : command;
-    if (!context.mounted || value == null || value == current) return;
-    final data = store.document.data;
-    if (!identical(target.data, data) ||
-        !target.current ||
-        isDue && target.task['due'] != target.due ||
-        field == TaskField.owner && target.people[value] != options[value]) {
-      stale();
-      return;
-    }
-    late VoidCallback undo;
-    await commit(() {
-      switch (field) {
-        case TaskField.due:
-          undo = target.rescheduleDue(data, value);
-        case TaskField.priority:
-          undo = target.prioritize(data, value);
-        case TaskField.owner:
-          undo = target.assign(data, value);
-        case TaskField.status:
-          final change = target.applyStatus(data, value);
-          undo = () => undoTaskStatus(data, change);
-      }
-    }, () => undo());
   }
 
   static Color tone(BuildContext context, String rank) =>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
@@ -8,9 +10,16 @@ import '../../data/vector_document.dart';
 import '../../core/save_change.dart';
 import '../../data/workspace_store.dart';
 import 'list_tasks.dart';
+import '../../domain/daily_tasks.dart';
+import '../../shared/calendar_date.dart';
+import 'daily_view_state.dart';
+import 'task_due_picker.dart';
 import 'inline_task_fields.dart';
 import 'task_surface.dart';
 import '../../domain/task_center.dart';
+
+part 'daily_controls.dart';
+part 'daily_actions.dart';
 
 class TaskListPage extends StatefulWidget {
   const TaskListPage({
@@ -19,149 +28,169 @@ class TaskListPage extends StatefulWidget {
     required this.list,
     required this.onOpen,
     this.onDeleted,
+    this.view,
+    this.onViewChange,
     required this.revision,
     required this.onRowChange,
   });
   final WorkspaceStore store;
   final String list;
+  final DailyViewState? view;
+  final VoidCallback? onViewChange;
   final ValueChanged<JsonObject?> onOpen;
   final ValueChanged<JsonObject>? onDeleted;
   final int revision;
   final VoidCallback onRowChange;
   @override
-  State<TaskListPage> createState() => _TaskListPageState();
+  State<TaskListPage> createState() => TaskListPageState();
 }
 
-class _TaskListPageState extends State<TaskListPage> {
+class TaskListPageState extends State<TaskListPage>
+    with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _focus = FocusNode();
-  String? _memberFilter;
-  bool _byPriority = false;
+  late final _scroll = ScrollController(
+    initialScrollOffset: _view.scroll,
+    keepScrollOffset: false,
+  )..addListener(_rememberOffset);
+  void _rememberOffset() {
+    if (_scroll.hasClients) {
+      _view.scroll = _scroll.offset.clamp(0.0, double.infinity);
+    }
+  }
+
+  void focusNewTask() {
+    if (_canAdd) _focus.requestFocus();
+  }
+
+  late DailyViewState _view;
   bool _busy = false;
-  final _folded = <String>{'Выполнено'};
-  final _groups = <String, List<JsonObject>>{};
+  late DailyTasks _daily;
+  JsonObject? _next;
+  Timer? _midnight;
+  String? get _memberFilter => _view.member;
+  bool get _byPriority => _view.byPriority;
+  bool get _canAdd =>
+      TaskActionTarget.canWriteWorkspace(widget.store.document.data);
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _schedule();
+  }
+
+  void _load() {
+    _view = widget.view ?? DailyViewState();
+    _input.text = _view.draft;
     _refresh();
+  }
+
+  void _schedule() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        if (mounted) {
+          setState(_refresh);
+          _schedule();
+        }
+      },
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      setState(_refresh);
+      _schedule();
+    }
   }
 
   @override
   void didUpdateWidget(TaskListPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.list != oldWidget.list || widget.store != oldWidget.store) {
-      _folded
-        ..clear()
-        ..add('Выполнено');
-      _memberFilter = null;
-    }
-    if (widget.revision != oldWidget.revision ||
-        widget.list != oldWidget.list ||
-        widget.store != oldWidget.store) {
+    if (widget.list != oldWidget.list ||
+        widget.store != oldWidget.store ||
+        widget.view != oldWidget.view) {
+      _load();
+    } else if (widget.revision != oldWidget.revision) {
       _refresh();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
+    _scroll.dispose();
     _input.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  void _refresh({JsonObject? added}) {
-    final all = listTasks(widget.store.document, widget.list);
-    final now = DateTime.now();
-    final today = now.toIso8601String().substring(0, 10);
-    final week = DateTime(
-      now.year,
-      now.month,
-      now.day + 7,
-    ).toIso8601String().substring(0, 10);
-    final hideDone = widget.store.document.data['settings']['hideDone'] == true;
-    final archived = <JsonObject>[];
-    final visible = <JsonObject>[];
-    for (final task in all) {
-      if (_memberFilter != null && task['assignee'] != _memberFilter) continue;
-      final completed = task['completed'];
-      final inline =
-          !hideDone &&
-          completed is int &&
-          DateTime.fromMillisecondsSinceEpoch(completed)
-              .toIso8601String()
-              .startsWith(today);
-      if (task['status'] == 'done' && !inline) {
-        archived.add(task);
-      } else {
-        visible.add(task);
-      }
-    }
-    // In Home, today's completed chores belong below today's open tasks
-    // even if the original deadline has already passed.
-    bool justDone(JsonObject task) =>
-        widget.list == 'home' && !_byPriority && task['status'] == 'done';
-    String dateKey(JsonObject task) {
-      if (justDone(task)) return today;
-      final date = task['due']?.toString() ?? '';
-      return date.isEmpty ? '9999' : date;
-    }
+  void _draftChanged(VoidCallback change) => setState(change);
 
-    const priority = {'high': 0, 'med': 1, 'low': 2};
-    visible.sort((a, b) {
-      final rank = (priority[a['priority']] ?? 3).compareTo(
-        priority[b['priority']] ?? 3,
-      );
-      if (_byPriority && rank != 0) return rank;
-      final due = dateKey(a).compareTo(dateKey(b));
-      if (due != 0) return due;
-      if (justDone(a) != justDone(b)) return justDone(a) ? 1 : -1;
-      if (rank != 0) return rank;
-      return ((a['order'] is num ? a['order'] : 0) as num).compareTo(
-        b['order'] is num ? b['order'] : 0,
-      );
+  void _changeView(VoidCallback change, {bool reset = true}) {
+    if (reset && _scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      change();
+      _refresh();
     });
-    String group(JsonObject t) {
-      if (_byPriority) {
-        return const {
-              'high': 'Высокая',
-              'med': 'Средняя',
-              'low': 'Низкая',
-            }[t['priority']] ??
-            'Без приоритета';
-      }
-      if (justDone(t)) return 'Сегодня';
-      final due = t['due']?.toString() ?? '';
-      if (due.isEmpty) return 'Без срока';
-      if (due.compareTo(today) < 0) return 'Просрочено';
-      if (due == today) return 'Сегодня';
-      return due.compareTo(week) <= 0 ? 'На неделе' : 'Дальше';
-    }
+    widget.onViewChange?.call();
+  }
 
-    _groups.clear();
-    for (final task in visible) {
-      final label = group(task);
-      if (identical(task, added)) _folded.remove(label);
-      _groups.putIfAbsent(label, () => []).add(task);
+  void _refresh({JsonObject? added}) {
+    final doc = widget.store.document;
+    if (_memberFilter != null &&
+        (widget.list != 'home' ||
+            (doc.data['members'] as List)
+                    .whereType<JsonObject>()
+                    .where((m) => m['id'] == _memberFilter)
+                    .length !=
+                1)) {
+      _view.member = null;
     }
-    if (archived.isNotEmpty) {
-      _groups['Выполнено'] = archived;
-      if (!_folded.contains('Выполнено')) {
-        archived.sort(
-          (a, b) => ((b['completed'] as num?) ?? 0).compareTo(
-            (a['completed'] as num?) ?? 0,
-          ),
-        );
+    _daily = DailyTasks(
+      listTasks(doc, widget.list),
+      now: DateTime.now(),
+      hideDone: doc.data['settings']['hideDone'] == true,
+      byPriority: _byPriority,
+      filter: _view.filter,
+      member: _memberFilter,
+    );
+    _next = null;
+    for (final entry in _daily.groups.entries) {
+      if (added != null && entry.value.contains(added)) {
+        _view.folded.remove((_view.filter, entry.key));
       }
+      if (_view.isFolded(entry.key)) continue;
+      _next ??= entry.value
+          .where(
+            (task) =>
+                task['status'] != 'done' &&
+                TaskActionTarget(doc.data, task).writable,
+          )
+          .firstOrNull;
     }
   }
 
-  Widget _heading(String label, int count) {
-    final folded = _folded.contains(label);
+  Widget _heading(DailyGroup group, List<JsonObject> rows, double available) {
+    final label = group.label;
+    final finished = group == DailyGroup.today
+        ? rows.where((row) => row['status'] == 'done').length
+        : 0;
+    final count = rows.length - finished;
+    final narrow =
+        available < MediaQuery.textScalerOf(context).scale(13) * 23 + 50;
+    final folded = _view.isFolded(group);
     final appearance = context.appearance;
     final c = appearance.color;
-    final tone = switch (label) {
-      'Просрочено' => VectorColor.danger,
-      'Сегодня' => VectorColor.accent,
+    final tone = switch (group) {
+      DailyGroup.late => VectorColor.danger,
+      DailyGroup.today => VectorColor.accent,
       _ => VectorColor.text2,
     };
     final tinted = appearance.tintedGroups;
@@ -183,10 +212,10 @@ class _TaskListPageState extends State<TaskListPage> {
             key: ValueKey('list-group-$label'),
             borderRadius: BorderRadius.circular(5),
             focusColor: c(VectorColor.accentSoft),
-            onTap: () => setState(() {
-              if (!_folded.remove(label)) _folded.add(label);
-              if (label == 'Выполнено' && folded) _refresh();
-            }),
+            onTap: () => _changeView(() {
+              final key = (_view.filter, group);
+              if (!_view.folded.remove(key)) _view.folded.add(key);
+            }, reset: false),
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minHeight: appearance.compact ? 27 : 32,
@@ -213,6 +242,15 @@ class _TaskListPageState extends State<TaskListPage> {
                     '$count',
                     style: TextStyle(fontSize: 12, color: c(VectorColor.text3)),
                   ),
+                  if (finished > 0)
+                    Text(
+                      narrow ? ' · ✓ $finished' : ' · готово $finished',
+                      semanticsLabel: 'Готово $finished',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c(VectorColor.text3),
+                      ),
+                    ),
                   const SizedBox(width: 12),
                   if (!tinted)
                     Expanded(child: Divider(color: c(VectorColor.stroke2))),
@@ -251,27 +289,6 @@ class _TaskListPageState extends State<TaskListPage> {
           _refresh(added: added);
         });
       }
-    }
-  }
-
-  Future<void> _add(String text) async {
-    if (text.trim().isEmpty || _busy) return;
-    final task = createListTask(
-      widget.store.document,
-      widget.list,
-      text,
-      DateTime.now(),
-    );
-    final tasks = widget.store.document.data['tasks'] as List;
-    task['assignee'] ??= _memberFilter;
-    if (await _edit(
-          () => tasks.add(task),
-          () => tasks.remove(task),
-          added: task,
-        ) &&
-        mounted) {
-      if (_input.text == text) _input.clear();
-      _focus.requestFocus();
     }
   }
 
@@ -317,10 +334,7 @@ class _TaskListPageState extends State<TaskListPage> {
       enabled: !_busy,
       onSelected: (id) {
         final selected = id.isEmpty ? null : id;
-        setState(() {
-          _memberFilter = selected;
-          _refresh();
-        });
+        _changeView(() => _view.member = selected);
       },
       itemBuilder: (_) => [
         CheckedPopupMenuItem(
@@ -364,11 +378,16 @@ class _TaskListPageState extends State<TaskListPage> {
     );
   }
 
-  Widget _task(JsonObject task) {
+  Widget _task(JsonObject task, double available) {
     final done = task['status'] == 'done';
     final c = context.appearance.color;
     final title = task['title']?.toString() ?? '';
+    final writable = TaskActionTarget(
+      widget.store.document.data,
+      task,
+    ).writable;
     return TaskSurface(
+      quickActions: _quickActions(task),
       host: context,
       key: ValueKey(task['id']),
       task: task,
@@ -388,27 +407,9 @@ class _TaskListPageState extends State<TaskListPage> {
           children: [
             Checkbox(
               value: done,
-              onChanged:
-                  _busy ||
-                      !TaskActionTarget(
-                        widget.store.document.data,
-                        task,
-                      ).writable
+              onChanged: _busy || !writable
                   ? null
-                  : (v) {
-                      late bool Function() rollback;
-                      _edit(
-                        () => rollback = runTaskStatus(
-                          widget.store.document.data,
-                          (data) => toggleTaskStatus(
-                            data,
-                            spaceId: data['activeWs'] as String,
-                            taskId: task['id'] as String,
-                          ),
-                        ),
-                        () => rollback(),
-                      );
-                    },
+                  : (_) => _setStatus(task, done ? 'todo' : 'done'),
             ),
             Expanded(
               child: InkWell(
@@ -434,12 +435,24 @@ class _TaskListPageState extends State<TaskListPage> {
                 ),
               ),
             ),
+            if (identical(_next, task)) _nextAction(task, available),
+            if (_daily.completionTime(task) case final time?
+                when available >= 520)
+              Tooltip(
+                message: 'Выполнено сегодня в $time',
+                child: Text(
+                  'Готово в $time',
+                  style: TextStyle(fontSize: 12, color: c(VectorColor.text2)),
+                ),
+              ),
             InlineTaskFields(
               store: widget.store,
               task: task,
-              commit: _edit,
+              commit: (change, rollback) => _editFields(task, change, rollback),
               busy: _busy,
-              ownerLabel: MediaQuery.sizeOf(context).width >= 1000,
+              ownerLabel:
+                  available >= 740 && MediaQuery.sizeOf(context).width >= 1000,
+              dueWidth: available < 420 ? 76 : 96,
             ),
           ],
         ),
@@ -451,7 +464,8 @@ class _TaskListPageState extends State<TaskListPage> {
   Widget build(BuildContext context) {
     final color = context.appearance.color;
     final home = widget.list == 'home';
-    final filtered = _memberFilter != null;
+    final groups = _daily.groups;
+    final filtered = _memberFilter != null || _view.filter != DailyFilter.all;
     final hint = TextStyle(color: color(VectorColor.text3), fontSize: 13);
     return Align(
       alignment: Alignment.topCenter,
@@ -461,131 +475,128 @@ class _TaskListPageState extends State<TaskListPage> {
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 6,
-                children: [
-                  Text(
-                    home ? 'Дом' : 'Личные задачи',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (home)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 195),
-                      child: _memberPicker(),
-                    ),
-                  VectorViewToggle(
-                    first: 'По датам',
-                    second: 'По важности',
-                    showSecond: _byPriority,
-                    onChanged: (value) => setState(() {
-                      _byPriority = value;
-                      _refresh();
-                    }),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _input,
-                focusNode: _focus,
-                onSubmitted: _add,
-                style: const TextStyle(fontSize: 14),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: color(VectorColor.bg2),
-                  hintStyle: hint,
-                  hintText: 'Добавьте дело и нажмите Enter',
-                  prefixIcon: Icon(
-                    Icons.add,
-                    size: 17,
-                    color: color(VectorColor.accent),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: color(VectorColor.stroke2)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: color(VectorColor.accent)),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-                    for (final entry in _groups.entries) ...[
-                      SliverToBoxAdapter(
-                        child: _heading(entry.key, entry.value.length),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    Text(
+                      home ? 'Дом' : 'Личные задачи',
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w600,
                       ),
-                      if (!_folded.contains(entry.key))
-                        SliverList.builder(
-                          itemCount: entry.value.length,
-                          itemBuilder: (_, i) => _task(entry.value[i]),
-                        ),
-                    ],
-                    if (_groups.isEmpty ||
-                        (_groups.length == 1 &&
-                            _groups.containsKey('Выполнено') &&
-                            _folded.contains('Выполнено')))
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 54),
-                          child: Column(
-                            children: [
-                              Icon(
-                                filtered
-                                    ? Icons.filter_alt_outlined
-                                    : Icons.check_circle_outline,
-                                size: 23,
-                                color: color(VectorColor.text3),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                filtered
-                                    ? 'Нет активных дел у исполнителя'
-                                    : 'Активных дел нет',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              if (filtered)
-                                Center(
-                                  child: TextButton(
-                                    onPressed: () => setState(() {
-                                      _memberFilter = null;
-                                      _refresh();
-                                    }),
-                                    child: const Text('Сбросить фильтр'),
-                                  ),
-                                )
-                              else
-                                Text(
-                                  'Введите название в поле выше и нажмите Enter.',
-                                  textAlign: TextAlign.center,
-                                  style: hint,
-                                ),
-                            ],
-                          ),
-                        ),
+                    ),
+                    if (home)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 195),
+                        child: _memberPicker(),
                       ),
+                    VectorViewToggle(
+                      icons:
+                          box.maxWidth <
+                              MediaQuery.textScalerOf(context).scale(14) * 19 +
+                                  56
+                          ? (Icons.calendar_today_outlined, Icons.flag_outlined)
+                          : null,
+                      first: 'По датам',
+                      second: 'По важности',
+                      showSecond: _byPriority,
+                      onChanged: (value) =>
+                          _changeView(() => _view.byPriority = value),
+                    ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                _filters(),
+                const SizedBox(height: 10),
+                _composer(),
+                Expanded(
+                  child: CustomScrollView(
+                    controller: _scroll,
+                    slivers: [
+                      for (final entry in groups.entries) ...[
+                        SliverToBoxAdapter(
+                          child: _heading(entry.key, entry.value, box.maxWidth),
+                        ),
+                        if (!_view.isFolded(entry.key))
+                          SliverList.builder(
+                            itemCount: entry.value.length,
+                            itemBuilder: (_, i) =>
+                                _task(entry.value[i], box.maxWidth),
+                          ),
+                      ],
+                      if (groups.isEmpty ||
+                          (groups.length == 1 &&
+                              groups.containsKey(DailyGroup.archive) &&
+                              _view.isFolded(DailyGroup.archive)))
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 54),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  filtered
+                                      ? Icons.filter_alt_outlined
+                                      : Icons.check_circle_outline,
+                                  size: 23,
+                                  color: color(VectorColor.text3),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  filtered
+                                      ? switch (_view.filter) {
+                                          DailyFilter.all =>
+                                            'Нет активных дел у исполнителя',
+                                          DailyFilter.today =>
+                                            'На сегодня дел нет',
+                                          DailyFilter.late =>
+                                            'Просроченных дел нет',
+                                          DailyFilter.important =>
+                                            'Важных дел нет',
+                                          DailyFilter.finished =>
+                                            'Сегодня ещё нет выполненных дел',
+                                        }
+                                      : 'Активных дел нет',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (filtered)
+                                  Center(
+                                    child: TextButton(
+                                      onPressed: () => _changeView(() {
+                                        if (_view.filter == DailyFilter.all) {
+                                          _view.member = null;
+                                        }
+                                        _view.filter = DailyFilter.all;
+                                      }),
+                                      child: const Text('Сбросить фильтр'),
+                                    ),
+                                  )
+                                else
+                                  Text(
+                                    'Введите название в поле выше и нажмите Enter.',
+                                    textAlign: TextAlign.center,
+                                    style: hint,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

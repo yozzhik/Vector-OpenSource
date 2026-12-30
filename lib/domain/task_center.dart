@@ -56,7 +56,8 @@ int compareTaskDeadlines(JsonObject a, JsonObject b) {
     rank[b['priority']] ?? 3,
   );
   if (priority != 0) return priority;
-  return ((a['order'] as num?) ?? 0).compareTo((b['order'] as num?) ?? 0);
+  num order(JsonObject row) => row['order'] is num ? row['order'] as num : 0;
+  return order(a).compareTo(order(b));
 }
 
 int _recentFirst(JsonObject a, JsonObject b) {
@@ -191,11 +192,21 @@ class TaskActionTarget {
       row['readonly'] == true ||
       row['archived'] == true;
 
-  bool get writable {
-    if (_locked(data) || _locked(task)) return false;
+  static bool canWriteWorkspace(JsonObject data) {
+    if (_locked(data)) return false;
+    final space = data['activeWs'];
     final spaces = data['workspaces'];
     if (spaces is List &&
         spaces.whereType<Map>().any((w) => w['id'] == space && _locked(w))) {
+      return false;
+    }
+    return true;
+  }
+
+  bool get writable {
+    if (data['activeWs'] != space ||
+        !canWriteWorkspace(data) ||
+        _locked(task)) {
       return false;
     }
     if (project == null) return list == 'home' || list == 'personal';

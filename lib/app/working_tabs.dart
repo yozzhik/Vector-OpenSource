@@ -1,5 +1,6 @@
 import '../data/vector_document.dart' show JsonObject;
 import '../features/tasks/task_view_state.dart';
+import '../features/tasks/daily_view_state.dart';
 import '../shared/calendar_date.dart';
 import 'app_page.dart';
 import 'navigation_history.dart';
@@ -150,6 +151,9 @@ class WorkingTab {
   WorkingTab._(this.history, this.pinned, this._taskView);
   TaskViewState? _taskView;
   TaskViewState get taskView => _taskView ??= TaskViewState();
+  final _daily = <String, DailyViewState>{};
+  DailyViewState daily(String list) =>
+      _daily.putIfAbsent(list, DailyViewState.new);
   final NavigationHistory history;
   bool pinned = false;
   AppRoute get route => history.current;
@@ -157,6 +161,10 @@ class WorkingTab {
     'history': history.routes.map(_encode).toList(),
     'position': history.position,
     'pinned': pinned,
+    for (final entry in _daily.entries)
+      if (entry.value.encode() case final JsonObject prefs
+          when prefs.isNotEmpty)
+        entry.key: prefs,
     if (_taskView?.encode() case final JsonObject prefs when prefs.isNotEmpty)
       'taskView': prefs,
   };
@@ -173,13 +181,19 @@ class WorkingTab {
       routes.add(route);
     }
     if (routes.isEmpty) return null;
-    return WorkingTab._(
+    final tab = WorkingTab._(
       NavigationHistory.restore(routes, cursor),
       value['pinned'] == true,
       value['taskView'] is JsonObject
           ? TaskViewState.read(value['taskView'])
           : null,
     );
+    for (final list in ['home', 'personal']) {
+      if (value[list] case final JsonObject prefs) {
+        tab._daily[list] = DailyViewState.read(prefs, home: list == 'home');
+      }
+    }
+    return tab;
   }
 }
 
@@ -245,6 +259,15 @@ class WorkingTabs {
   }
   static const limit = 80;
   final tabs = <WorkingTab>[], closed = <WorkingTab>[];
+
+  void discardDailyDrafts() {
+    for (final tab in tabs.followedBy(closed)) {
+      tab._daily.updateAll(
+        (key, view) => DailyViewState.read(view.encode(), home: key == 'home'),
+      );
+    }
+  }
+
   final links = <QuickLink>[];
   final recentNotes = <String>[];
   void recordNote(String? path) {

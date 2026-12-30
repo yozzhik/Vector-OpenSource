@@ -407,6 +407,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           _source.data['activeWs'] == widget.store.document.data['activeWs']) {
         _clearDiary();
         _source = widget.store.document;
+        _session.discardDailyDrafts();
         _pages.removeWhere((tab, _) => tab != _session.active);
       } else {
         restoreTabs();
@@ -703,7 +704,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           openTask: (t) => setState(() => _selected = t),
         )
       : TaskListPage(
-          key: ValueKey(_route),
+          key: _page == AppPage.home ? _live.home : _live.personal,
+          view: _session.active.daily(_page.name),
+          onViewChange: _rememberTaskView,
           store: widget.store,
           list: _page.name,
           onDeleted: _closeRemoved,

@@ -21,6 +21,7 @@ class TaskSurface extends StatelessWidget {
     required this.commit,
     required this.child,
     this.deleted,
+    this.quickActions = const {},
     this.duplicate,
     this.move,
   });
@@ -30,6 +31,8 @@ class TaskSurface extends StatelessWidget {
   final bool busy;
   final VoidCallback open;
   final VoidCallback? deleted, duplicate;
+  final Map<String, ({String label, IconData icon, VoidCallback run})>
+  quickActions;
   final ValueChanged<Offset>? move;
   final Future<bool> Function(VoidCallback, VoidCallback) commit;
   final Widget child;
@@ -67,14 +70,28 @@ class TaskSurface extends StatelessWidget {
     if (!valid()) return;
     final action = where == null
         ? 'delete'
-        : await actionMenu(row, where, {
-            'open': 'Открыть',
-            'rename': 'Переименовать',
-            if (duplicate != null) 'duplicate': 'Дублировать',
-            if (move != null) 'move': 'Переместить…',
-            'delete': 'Удалить задачу',
-          });
+        : await actionMenu(
+            row,
+            where,
+            {
+              'open': 'Открыть',
+              for (final entry in quickActions.entries)
+                entry.key: entry.value.label,
+              'rename': 'Переименовать',
+              if (duplicate != null) 'duplicate': 'Дублировать',
+              if (move != null) 'move': 'Переместить…',
+              'delete': 'Удалить задачу',
+            },
+            icons: {
+              for (final entry in quickActions.entries)
+                entry.key: entry.value.icon,
+            },
+          );
     if (action == null || !row.mounted || !valid()) return;
+    if (quickActions[action] case final quick?) {
+      quick.run();
+      return;
+    }
     switch (action) {
       case 'open':
         open();

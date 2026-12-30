@@ -7,6 +7,8 @@ class _LivePage {
   final overview = GlobalKey<OverviewPageState>();
   final ideaDraft = OverviewDraft();
   final tasks = GlobalKey<MinePageState>();
+  final home = GlobalKey<TaskListPageState>();
+  final personal = GlobalKey<TaskListPageState>();
   final projects = <String, ProjectSession>{};
   final events = GlobalKey<EventsPageState>();
   final catalog = GlobalKey<ProjectsPageState>();
@@ -196,6 +198,11 @@ extension _ShellNavigation on _MyHomePageState {
     return {
       if (_drawer && _useRail)
         const SingleActivator(LogicalKeyboardKey.escape): toggleSidebar,
+      if ((_page == AppPage.personal || _page == AppPage.home) &&
+          _selected == null)
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+            (_page == AppPage.home ? _live.home : _live.personal).currentState
+                ?.focusNewTask(),
       if (_page == AppPage.mine && _selected == null)
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
             _live.tasks.currentState?.focusSearch(),

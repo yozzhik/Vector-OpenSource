@@ -9,6 +9,9 @@
 | Рамка Windows и системные команды | `lib/app/window_caption.dart`, `windows/runner/native_caption.cpp`, `windows/runner/flutter_window.cpp`, `test/windows/native_caption_test.cpp`, `test/windows/CMakeLists.txt` |
 | Запись и восстановление локальных предпочтений | `lib/data/workspace_store.dart` |
 | Экран настроек | `lib/features/settings/data_settings.dart`, `interface_settings.dart`, `task_appearance_settings.dart` в той же папке |
+| Сроки, местный день и счётчики дел | `lib/domain/daily_tasks.dart`, `lib/domain/task_center.dart`, `test/daily_tasks_test.dart` |
+| Дом и личные задачи, быстрый ввод, действия и отмена | `lib/features/tasks/task_list_page.dart`, `daily_controls.dart`, `daily_actions.dart`, `inline_task_fields.dart`, `task_surface.dart`, `test/daily_flow_test.dart` |
+| Настройки списков по вкладкам | `lib/app/working_tabs.dart`, `lib/features/tasks/daily_view_state.dart` |
 | Списки, строки и группы | `lib/features/tasks/mine_page.dart`, `task_row.dart`, `task_list_page.dart`, `lib/features/projects/project_roadmap.dart` |
 | Заметки и календарь | `lib/features/notes/lab_navigation.dart`, `lib/features/calendar/events_page.dart` |
 | Проверки оформления | `test/interface_settings_test.dart`, `test/secondary_views_test.dart` |
