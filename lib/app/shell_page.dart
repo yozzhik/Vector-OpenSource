@@ -24,6 +24,7 @@ import '../data/vector_document.dart';
 import '../data/workspace_store.dart';
 import '../domain/ai_context.dart' show contextProjects, contextCaptions;
 import '../domain/ideas.dart';
+import '../domain/ics_import.dart' show calendarProjects;
 import '../domain/task_source.dart';
 import '../domain/note_links.dart';
 import '../domain/project_metrics.dart' show descendantIds;
@@ -159,6 +160,38 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     _history.replaceCurrent((page: AppPage.planning, id: view.nodeId));
     if (visit(route, reuse: true) && task != null) {
       setState(() => _selected = task);
+    }
+  }
+
+  void _openCalendarTaskSource(JsonObject task) {
+    final data = widget.store.document.data;
+    final id = task['projectId'];
+    final project = id != null && id != '';
+    final row = (data['tasks'] as List)
+        .whereType<JsonObject>()
+        .where((r) => r['id'] == task['id'])
+        .singleOrNull;
+    if (task['id'] is! String ||
+        !identical(row, task) ||
+        task['hidden'] == true ||
+        task['archived'] == true ||
+        (project && !calendarProjects(data).any((p) => p['id'] == id)) ||
+        (!project && !const ['personal', 'home'].contains(task['list']))) {
+      unavailable();
+      return;
+    }
+    final route = project
+        ? (page: AppPage.project, id: id as String)
+        : (
+            page: task['list'] == 'home' ? AppPage.home : AppPage.personal,
+            id: null,
+          );
+    final calendar = _live;
+    if (visit(route, separate: true, reuse: true, validate: true)) {
+      setState(() {
+        calendar.task = null;
+        _selected = task;
+      });
     }
   }
 
@@ -445,6 +478,12 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         onOpenIdea: IdeaInbox(widget.store.document.data).sourceOf(task) == null
             ? null
             : () => _openIdeaSource(task),
+        onCalendarSource:
+            _page == AppPage.events ||
+                _page == AppPage.projectCalendar ||
+                (_page == AppPage.tab && activeTab?['type'] == 'calendar')
+            ? () => _openCalendarTaskSource(task)
+            : null,
         onOpenProject: projectList && _project?['id'] == task['projectId']
             ? null
             : () => _openIdeaProject(task),
@@ -568,6 +607,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       : _projectView != null && _project != null
       ? ProjectWorkspace(
           openDiary: openJournal,
+          calendarDay: _session.active.embeddedDay,
+          calendarReturn: _session.active.embeddedReturn,
+          onCalendarChanged: rememberEmbeddedCalendar,
           key: ValueKey(_project!['id']),
           store: widget.store,
           project: _project!,
@@ -723,11 +765,13 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           initialEventId: _route.id,
           initialDay: _session.active.calendarDay,
           initialAgenda: _session.active.agenda,
+          initialWeekReturn: _session.active.calendarReturn,
           onViewChanged: _route.id != null
               ? null
-              : (day, agenda) {
+              : (day, agenda, origin) {
                   if (_page != AppPage.events || _route.id != null) return;
                   _session.active.calendarDay = day;
+                  _session.active.calendarReturn = origin;
                   _session.active.agenda = agenda;
                   _rememberTaskView();
                 },
@@ -741,6 +785,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           onViewChange: _rememberTaskView,
           store: widget.store,
           list: _page.name,
+          inspectedTask: _selected,
           onDeleted: _closeRemoved,
           revision: revision,
           onOpen: (t) => setState(() => _selected = t),

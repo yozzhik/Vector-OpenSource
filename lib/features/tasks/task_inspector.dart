@@ -31,7 +31,9 @@ class TaskInspector extends StatefulWidget {
     this.onOpenQuote,
     this.onOpenChat,
     this.onOpenProject,
+    this.onCalendarSource,
   });
+  final VoidCallback? onCalendarSource;
   final Expando<TextEditingValue>? commentDrafts;
   final FocusNode? focusNode;
   final VoidCallback? onOpenIdea, onOpenQuote, onOpenChat, onOpenProject;
@@ -367,7 +369,22 @@ class _TaskInspectorState extends State<TaskInspector> {
                       ),
                     ),
                   ),
-                  if ((widget.onOpenIdea != null ||
+                  if (widget.onCalendarSource != null)
+                    IconButton(
+                      key: const ValueKey('calendar-task-source'),
+                      tooltip: project != null
+                          ? 'Открыть проект'
+                          : task['list'] == 'home'
+                          ? 'Открыть «Дом»'
+                          : 'Открыть личные задачи',
+                      onPressed: widget.onCalendarSource,
+                      icon: Icon(
+                        Icons.arrow_outward,
+                        size: 16,
+                        color: color(VectorColor.accent),
+                      ),
+                    )
+                  else if ((widget.onOpenIdea != null ||
                           widget.onOpenChat != null ||
                           widget.onOpenQuote != null) &&
                       widget.onOpenProject != null &&

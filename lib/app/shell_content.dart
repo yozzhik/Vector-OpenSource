@@ -415,6 +415,10 @@ extension _ShellContent on _MyHomePageState {
         content = project == null
             ? const Center(child: Text('Проект не найден'))
             : ProjectWorkspace(
+                openDiary: openJournal,
+                calendarDay: _session.active.embeddedDay,
+                calendarReturn: _session.active.embeddedReturn,
+                onCalendarChanged: rememberEmbeddedCalendar,
                 key: ValueKey(projectId),
                 store: widget.store,
                 project: project,
@@ -428,6 +432,9 @@ extension _ShellContent on _MyHomePageState {
               );
       case 'calendar':
         content = EventsPage(
+          initialDay: _session.active.embeddedDay,
+          initialWeekReturn: _session.active.embeddedReturn,
+          onViewChanged: rememberEmbeddedCalendar,
           openDiary: openJournal,
           key: ValueKey(tab['id']),
           store: widget.store,

@@ -29,7 +29,7 @@
 | Проверки обратных ссылок, доступа и переходов между проектами | `test/note_mentions_test.dart`, `test/lab_backlinks_flow_test.dart` |
 | Поиск в заметках и переход к совпадению | `lib/domain/note_search.dart`, `lib/features/notes/lab_search.dart`, `lib/features/notes/lab_matches.dart`, `lib/app/shell_content.dart`, `lib/app/shell_navigation.dart` |
 | Проверки поиска и сохранения заметок | `test/note_search_test.dart`, `test/lab_search_flow_test.dart` |
-| Календарь | `lib/features/calendar/events_page.dart` |
+| Неделя и нагрузка, список, переходы из календаря | `lib/domain/calendar_week.dart`, `lib/features/calendar/week_overview.dart`, `lib/features/calendar/events_page.dart`, `lib/app/shell_navigation.dart`, `lib/features/tasks/task_inspector.dart`, `test/calendar_week_test.dart` |
 | Проверки оформления | `test/interface_settings_test.dart`, `test/secondary_views_test.dart` |
 | Обновления | `lib/core/updates/`, `test/windows/test_update_handoff.py`, `tool/verify_previous_release_upgrade.ps1`, `tool/publish_update_manifest.ps1` |
 | Сборка и выпуск | `.github/workflows/ci.yml`, `.github/actions/windows-build/action.yml`, `docs/RELEASE_NOTES.md` |

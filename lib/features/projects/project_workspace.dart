@@ -57,6 +57,9 @@ class ProjectWorkspace extends StatefulWidget {
     required this.menu,
     required this.selected,
     this.openDiary,
+    this.calendarDay,
+    this.calendarReturn,
+    this.onCalendarChanged,
     this.openPlan,
     this.session,
     this.view,
@@ -75,6 +78,8 @@ class ProjectWorkspace extends StatefulWidget {
   final void Function(JsonObject, Offset) menu;
   final String? selected;
   final ValueChanged<String>? openPlan, openDiary;
+  final String? calendarDay, calendarReturn;
+  final void Function(String?, bool, String?)? onCalendarChanged;
   final ProjectSession? session;
   final ProjectView? view;
   final String? stageId;
@@ -715,6 +720,9 @@ class _WorkspaceState extends State<ProjectWorkspace> {
                   sender: avatar('me'),
                 ),
                 ProjectView.calendar => EventsPage(
+                  initialDay: widget.calendarDay,
+                  initialWeekReturn: widget.calendarReturn,
+                  onViewChanged: widget.onCalendarChanged,
                   openDiary: widget.openDiary,
                   store: widget.store,
                   revision: 0,

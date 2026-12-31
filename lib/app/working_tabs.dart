@@ -195,8 +195,14 @@ class WorkingTab {
   LabLayout get lab => _lab ??= LabLayout();
   TaskViewState? _taskView;
   TaskViewState get taskView => _taskView ??= TaskViewState();
-  // The global calendar belongs to its tab, not to the exported workspace.
-  String? calendarDay;
+  // Keep the most recent embedded calendar separate from the global one.
+  // Never apply one project's date when the history moves to another.
+  ({AppRoute owner, String day, String? origin})? embeddedCalendar;
+  String? get embeddedDay =>
+      embeddedCalendar?.owner == route ? embeddedCalendar?.day : null;
+  String? get embeddedReturn =>
+      embeddedCalendar?.owner == route ? embeddedCalendar?.origin : null;
+  String? calendarDay, calendarReturn;
   bool agenda = false;
   final _daily = <String, DailyViewState>{};
   DailyViewState daily(String list) =>
@@ -208,7 +214,15 @@ class WorkingTab {
     'history': history.routes.map(_encode).toList(),
     'position': history.position,
     'pinned': pinned,
+    if (embeddedCalendar case final cal?
+        when history.routes.contains(cal.owner))
+      'embeddedCalendar': <String, dynamic>{
+        'route': _encode(cal.owner),
+        'day': cal.day,
+        'origin': ?cal.origin,
+      },
     'calendarDay': ?calendarDay,
+    'calendarReturn': ?calendarReturn,
     if (agenda) 'agenda': true,
     if (_lab?.encode() case final JsonObject prefs when prefs.isNotEmpty)
       'lab': prefs,
@@ -242,6 +256,29 @@ class WorkingTab {
     if (value['calendarDay'] case final String day
         when shortCalendarDate(day, '') != day) {
       tab.calendarDay = day;
+      if (value['calendarReturn'] case final String origin
+          when shortCalendarDate(origin, '') != origin) {
+        tab.calendarReturn = origin;
+      }
+    }
+    if (value['embeddedCalendar']
+        case {'route': final Object rawRoute, 'day': final String day}
+        when shortCalendarDate(day, '') != day) {
+      final owner = index.decode(rawRoute);
+      final origin = value['embeddedCalendar']['origin'];
+      if (owner != null &&
+          routes.contains(owner) &&
+          (owner.page == AppPage.projectCalendar ||
+              owner.page == AppPage.tab) &&
+          index.trail(owner) != null) {
+        tab.embeddedCalendar = (
+          owner: owner,
+          day: day,
+          origin: origin is String && shortCalendarDate(origin, '') != origin
+              ? origin
+              : null,
+        );
+      }
     }
     tab.agenda = value['agenda'] == true;
     if (value['lab'] case final JsonObject prefs) {

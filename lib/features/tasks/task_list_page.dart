@@ -32,6 +32,7 @@ class TaskListPage extends StatefulWidget {
     required this.list,
     required this.onOpen,
     this.onDeleted,
+    this.inspectedTask,
     this.view,
     this.onViewChange,
     required this.revision,
@@ -39,6 +40,7 @@ class TaskListPage extends StatefulWidget {
   });
   final WorkspaceStore store;
   final String list;
+  final JsonObject? inspectedTask;
   final DailyViewState? view;
   final VoidCallback? onViewChange;
   final ValueChanged<JsonObject?> onOpen;
@@ -448,6 +450,12 @@ class TaskListPageState extends State<TaskListPage>
       widget.store.document.data,
       task,
     ).writable;
+    final selected = identical(widget.inspectedTask, task);
+    // Keep the quick action on the suggested task, but never mark a
+    // different row as active while a task inspector is open.
+    final accented = widget.inspectedTask == null
+        ? identical(_next, task)
+        : selected;
     return TaskSurface(
       quickActions: _quickActions(task),
       host: context,
@@ -463,16 +471,14 @@ class TaskListPageState extends State<TaskListPage>
           minHeight: context.appearance.compact ? 34 : 39,
         ),
         decoration: BoxDecoration(
-          color: identical(_next, task)
+          color: accented
               ? c(VectorColor.accentSoft).withValues(alpha: .065)
               : null,
           border: Border(
             bottom: BorderSide(color: c(VectorColor.stroke1)),
             left: BorderSide(
               width: 3,
-              color: identical(_next, task)
-                  ? c(VectorColor.accent)
-                  : Colors.transparent,
+              color: accented ? c(VectorColor.accent) : Colors.transparent,
             ),
           ),
         ),
@@ -494,18 +500,19 @@ class TaskListPageState extends State<TaskListPage>
                   padding: EdgeInsets.symmetric(
                     vertical: context.appearance.compact ? 5 : 9,
                   ),
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.35,
-                      fontWeight: identical(_next, task)
-                          ? FontWeight.w600
-                          : null,
-                      color: c(done ? VectorColor.text3 : VectorColor.text1),
-                      decoration: done ? TextDecoration.lineThrough : null,
+                  child: Semantics(
+                    selected: selected,
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.35,
+                        fontWeight: accented ? FontWeight.w600 : null,
+                        color: c(done ? VectorColor.text3 : VectorColor.text1),
+                        decoration: done ? TextDecoration.lineThrough : null,
+                      ),
                     ),
                   ),
                 ),

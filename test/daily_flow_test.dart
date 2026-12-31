@@ -66,6 +66,7 @@ Future<void> _show(
   String list = 'home',
   double? width,
   double scale = 1,
+  JsonObject? inspectedTask,
 }) async {
   await t.pumpWidget(
     MaterialApp(
@@ -80,6 +81,7 @@ Future<void> _show(
             child: TaskListPage(
               store: store,
               list: list,
+              inspectedTask: inspectedTask,
               onOpen: (_) => fail('Unexpected inspector'),
               revision: 0,
               onRowChange: () {},
@@ -93,6 +95,30 @@ Future<void> _show(
 }
 
 void main() {
+  testWidgets(
+    'Only the inspected row is accented after jumping from a calendar',
+    (t) async {
+      final store = _Store();
+      _add(store, 'Collect keys', list: 'personal')['due'] = taskDay(
+        DateTime.now(),
+      );
+      final later = _add(store, 'Return keys', list: 'personal')
+        ..['due'] = taskDay(DateTime.now(), offset: 4);
+      bool active(String title) =>
+          t.widget<Text>(find.text(title)).style?.fontWeight == FontWeight.w600;
+      await _show(t, store, list: 'personal');
+      expect(active('Collect keys'), isTrue);
+      expect(active('Return keys'), isFalse);
+      await _show(t, store, list: 'personal', inspectedTask: later);
+      expect(active('Collect keys'), isFalse);
+      expect(active('Return keys'), isTrue);
+      await _show(t, store, list: 'personal');
+      expect(active('Collect keys'), isTrue);
+      expect(active('Return keys'), isFalse);
+      expect(store.writes, 0);
+    },
+  );
+
   testWidgets(
     'Enter submits explicit fields, commands win and a failed save keeps the draft',
     (t) async {

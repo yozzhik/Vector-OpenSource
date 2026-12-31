@@ -1,8 +1,11 @@
 import 'package:flutter/services.dart';
 
 import '../../domain/day_plan.dart';
+import '../../domain/calendar_week.dart';
+import 'week_overview.dart';
 import '../../domain/ics_import.dart' show calendarProjects;
-import '../../domain/task_center.dart' show compareTaskDeadlines;
+import '../../domain/task_center.dart'
+    show compareTaskDeadlines, TaskActionTarget;
 import 'event_spans.dart';
 import 'event_dialog.dart';
 import 'task_block_dialog.dart';
@@ -33,6 +36,7 @@ class EventsPage extends StatefulWidget {
     this.initialEventId,
     this.initialDay,
     this.initialAgenda = false,
+    this.initialWeekReturn,
     this.onViewChanged,
     this.pickIcs,
     this.tabProjectId,
@@ -47,7 +51,8 @@ class EventsPage extends StatefulWidget {
   final Future<String?> Function()? pickIcs;
   final String? initialEventId, tabProjectId, initialDay;
   final bool initialAgenda;
-  final void Function(String?, bool)? onViewChanged;
+  final String? initialWeekReturn;
+  final void Function(String?, bool, String?)? onViewChanged;
   final Set<String>? tabTaskProjects;
   final bool tabMode, projectMode;
   final int revision;
@@ -61,12 +66,46 @@ class EventsPageState extends State<EventsPage> {
   final _pageScroll = ScrollController();
   final _sideScroll = ScrollController();
 
-  void _rememberView() => widget.onViewChanged?.call(selected, agenda);
+  String? _returnDay, _lastDay;
+  bool _more = false;
+  int _taskLimit = 12, _meetingLimit = 12;
+  void _resetLists() {
+    _taskLimit = _meetingLimit = 12;
+    _more = false;
+  }
+
+  void _rememberView() =>
+      widget.onViewChanged?.call(selected, agenda, _returnDay);
+
+  String _anchor(String today) {
+    if (selected != null) return selected!;
+    if (_lastDay != null) return _lastDay!;
+    final first = isoDay(DateTime.utc(month.year, month.month));
+    return first.substring(0, 7) == today.substring(0, 7) ? today : first;
+  }
+
+  void _changeRange(String today) {
+    final back = _returnDay;
+    _returnDay = back == null ? _anchor(today) : null;
+    _pickDay(back ?? today, reveal: true);
+  }
+
+  void _shiftMonth(int delta) {
+    setState(() {
+      _returnDay = null;
+      _lastDay = null;
+      _resetLists();
+      month = DateTime(month.year, month.month + delta);
+      _reveal = null;
+      selected = agenda ? isoDay(month) : null;
+    });
+    _rememberView();
+  }
 
   void showDay(String iso) {
     final date = DateTime.tryParse(iso);
     if (date == null || isoDay(date) != iso) return;
-    month = DateTime(date.year, date.month);
+    _returnDay = null;
     agenda = false;
     _pickDay(iso, reveal: true);
   }
@@ -76,10 +115,16 @@ class EventsPageState extends State<EventsPage> {
   void _pickDay(String? day, {bool goToday = false, bool reveal = false}) {
     setState(() {
       _reveal = null;
+      _resetLists();
+      _lastDay = day ?? selected ?? _lastDay;
       selected = day;
-      if (goToday) {
-        month = DateTime.now();
-        agenda = false;
+      if (day != null) {
+        month = DateTime.parse(day);
+        final today = isoDay(DateTime.now());
+        if (goToday ||
+            !inCalendarRange(day, today, shiftCalendarDay(today, 6))) {
+          _returnDay = null;
+        }
       }
     });
     _rememberView();
@@ -88,8 +133,7 @@ class EventsPageState extends State<EventsPage> {
       if (_sideScroll.hasClients) _sideScroll.jumpTo(0);
       if (_selectedScroll.hasClients) _selectedScroll.jumpTo(0);
       if (day != null &&
-          !widget.tabMode &&
-          (reveal || (context.size?.width ?? 1000) < 870) &&
+          (reveal || widget.tabMode || (context.size?.width ?? 1000) < 870) &&
           _pageScroll.hasClients) {
         _pageScroll.jumpTo(0);
       }
@@ -136,6 +180,7 @@ class EventsPageState extends State<EventsPage> {
       setState(() {
         agenda = false;
         _reveal = added.first['id'];
+        _returnDay = null;
         selected = added.first['start'];
         month = DateTime.parse(selected!);
       });
@@ -190,12 +235,24 @@ class EventsPageState extends State<EventsPage> {
     'Декабрь',
   ];
   List<JsonObject> get events =>
-      visibleCalendarEvents(widget.store.document.data).toList();
+      visibleCalendarEvents(widget.store.document.data)
+          .where(_visible)
+          .where((e) {
+            final start = eventDay(e['start']),
+                end = eventDay(e['end'] ?? e['start']);
+            return validCalendarDay(start) &&
+                validCalendarDay(end) &&
+                start.compareTo(end) <= 0;
+          })
+          .toList();
+  bool _visible(JsonObject row) =>
+      row['hidden'] != true && row['archived'] != true;
   List<JsonObject> get tasks {
     final data = widget.store.document.data;
     final accessible = {for (final p in calendarProjects(data)) p['id']};
     return (data['tasks'] as List)
         .whereType<JsonObject>()
+        .where(_visible)
         .where(
           (t) =>
               t['projectId'] == null ||
@@ -211,9 +268,16 @@ class EventsPageState extends State<EventsPage> {
     HardwareKeyboard.instance.addHandler(_importShortcut);
     final id = widget.initialEventId;
     if (id == null) {
-      selected = widget.initialDay;
+      selected = validCalendarDay(widget.initialDay ?? '')
+          ? widget.initialDay
+          : null;
       month = DateTime.tryParse(selected ?? '') ?? month;
       agenda = widget.initialAgenda;
+      final today = isoDay(DateTime.now());
+      if (selected != null &&
+          inCalendarRange(selected!, today, shiftCalendarDay(today, 6))) {
+        _returnDay = widget.initialWeekReturn;
+      }
       return;
     }
     final event = events.where((item) => item['id'] == id).firstOrNull;
@@ -230,7 +294,7 @@ class EventsPageState extends State<EventsPage> {
     final now = DateTime.now();
     // A month change clears selection. Stay in the displayed month
     // instead of silently creating an event in today's calendar.
-    if (!agenda && (month.year != now.year || month.month != now.month)) {
+    if (month.year != now.year || month.month != now.month) {
       return isoDay(DateTime(month.year, month.month));
     }
     return isoDay(now);
@@ -326,15 +390,7 @@ class EventsPageState extends State<EventsPage> {
           final day = result.event?['start'];
           if (day is String) {
             final date = eventDay(day);
-            if (!agenda || resume != null) {
-              showDay(date);
-            } else {
-              setState(() {
-                selected = date;
-                month = DateTime.tryParse(date) ?? month;
-              });
-              _rememberView();
-            }
+            _pickDay(date, reveal: true);
           } else {
             setState(() {});
           }
@@ -351,6 +407,7 @@ class EventsPageState extends State<EventsPage> {
         if (event == null) return;
         setState(() {
           if (existing['start'] != event['start']) agenda = false;
+          _returnDay = null;
           selected = event['start'];
           month = DateTime.parse(selected!);
         });
@@ -457,8 +514,16 @@ class EventsPageState extends State<EventsPage> {
               .where((t) => widget.tabTaskProjects!.contains(t['projectId']))
               .toList();
     final today = isoDay(DateTime.now()), color = context.appearance.color;
-    final first = DateTime(month.year, month.month);
-    final start = DateTime(first.year, first.month, 2 - first.weekday);
+    final anchor = _anchor(today);
+    final week = CalendarWeek(
+      anchor: anchor,
+      today: today,
+      rolling: _returnDay != null,
+      events: events,
+      tasks: tasks,
+    );
+    final first = DateTime.utc(month.year, month.month);
+    final start = DateTime.utc(first.year, first.month, 2 - first.weekday);
     final days = DateTime(month.year, month.month + 1, 0).day;
     final count = ((first.weekday - 1 + days + 6) ~/ 7) * 7;
     final byDay = <String, List<JsonObject>>{};
@@ -471,7 +536,7 @@ class EventsPageState extends State<EventsPage> {
     final eventsByDay = <String, List<JsonObject>>{};
     final visibleDays = [
       for (int i = 0; i < count; i++)
-        DateTime(start.year, start.month, start.day + i),
+        DateTime.utc(start.year, start.month, start.day + i),
     ];
     final from = isoDay(visibleDays.first), to = isoDay(visibleDays.last);
     for (final e in events) {
@@ -501,7 +566,7 @@ class EventsPageState extends State<EventsPage> {
     Widget entry(JsonObject item, {required bool event, String? date}) {
       final title = item['title']?.toString() ?? '';
       final time = item['time']?.toString() ?? '';
-      final done = !event && item['status'] == 'done';
+      final done = !event && (item['status'] == 'done' || item['done'] == true);
       final planned = event && item['taskPlan'] != null;
       final tint = event
           ? color(VectorColor.accent)
@@ -600,6 +665,7 @@ class EventsPageState extends State<EventsPage> {
       List<Widget> children, {
       Key? key,
       Widget? action,
+      Widget? tools,
       String? subtitle,
     }) => Container(
       key: key,
@@ -609,29 +675,54 @@ class EventsPageState extends State<EventsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: WorkspaceTitle(
-                  title,
-                  title == 'Дела на неделю'
-                      ? Icons.check_circle_outline
-                      : Icons.calendar_month_outlined,
-                  small: true,
-                ),
-              ),
-              ?action,
-            ],
+          LayoutBuilder(
+            builder: (ctx, bounds) {
+              final inline =
+                  tools != null &&
+                  bounds.maxWidth >=
+                      390 * MediaQuery.textScalerOf(ctx).scale(1);
+              final heading = WorkspaceTitle(
+                title,
+                key == const ValueKey('calendar-week-tasks')
+                    ? Icons.check_circle_outline
+                    : Icons.calendar_month_outlined,
+                small: true,
+              );
+              final counts = subtitle == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: color(VectorColor.text2),
+                        ),
+                      ),
+                    );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: inline
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [heading, ?counts],
+                              )
+                            : heading,
+                      ),
+                      if (inline) tools,
+                      ?action,
+                    ],
+                  ),
+                  if (!inline) ...[?counts, const SizedBox(height: 8), ?tools],
+                ],
+              );
+            },
           ),
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                subtitle,
-                style: TextStyle(fontSize: 12, color: color(VectorColor.text3)),
-              ),
-            ),
-          const SizedBox(height: 8),
           ...children,
         ],
       ),
@@ -643,28 +734,6 @@ class EventsPageState extends State<EventsPage> {
         style: TextStyle(fontSize: 12, color: color(VectorColor.text3)),
       ),
     );
-    final upcoming =
-        events
-            .where(
-              (e) => eventDay(e['end'] ?? e['start']).compareTo(today) >= 0,
-            )
-            .toList()
-          ..sort(compareCalendarEvents);
-    final nowForWeek = DateTime.now();
-    final week = isoDay(
-      DateTime(nowForWeek.year, nowForWeek.month, nowForWeek.day + 7),
-    );
-    final soon =
-        tasks
-            .where(
-              (t) =>
-                  t['status'] != 'done' &&
-                  t['due'] != null &&
-                  t['due'].toString().compareTo(today) >= 0 &&
-                  t['due'].toString().compareTo(week) <= 0,
-            )
-            .toList()
-          ..sort(compareTaskDeadlines);
     final picked = selected;
     final dayEvents = picked == null
         ? <JsonObject>[]
@@ -672,12 +741,18 @@ class EventsPageState extends State<EventsPage> {
     final dayTasks = picked == null
         ? <JsonObject>[]
         : byDay[picked] ?? <JsonObject>[];
+    final closed = dayTasks
+        .where((t) => t['status'] == 'done' || t['done'] == true)
+        .length;
     Widget journal(String day) => Tooltip(
       message: 'Открыть личный дневник за ${shortCalendarDate(day, today)}',
       child: TextButton.icon(
         key: ValueKey('calendar-journal:$day'),
         style: vectorActionStyle(appearance: context.appearance),
-        onPressed: () => widget.openDiary?.call(day),
+        onPressed: () {
+          if (selected != day) _pickDay(day, reveal: true);
+          widget.openDiary?.call(day);
+        },
         icon: VectorIcon(
           Icons.menu_book_outlined,
           size: 16,
@@ -693,24 +768,6 @@ class EventsPageState extends State<EventsPage> {
                 ? 'Сегодня, ${shortCalendarDate(picked, today)}'
                 : shortCalendarDate(picked, today),
             [
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  if (widget.openDiary != null && picked.compareTo(today) <= 0)
-                    journal(picked),
-                  TextButton.icon(
-                    key: const ValueKey('calendar-add-selected'),
-                    onPressed: busy || _importing ? null : () => edit(),
-                    style: vectorActionStyle(appearance: context.appearance),
-                    icon: const VectorIcon(Icons.add, size: 15),
-                    label: Text(
-                      widget.openDiary != null && picked.compareTo(today) <= 0
-                          ? 'Событие'
-                          : 'Добавить событие',
-                    ),
-                  ),
-                ],
-              ),
               Divider(height: 12, color: color(VectorColor.stroke2)),
               if (dayEvents.isEmpty && dayTasks.isEmpty)
                 empty('На этот день ничего не запланировано.'),
@@ -738,9 +795,27 @@ class EventsPageState extends State<EventsPage> {
                   ),
                 ),
             ],
+            tools: Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                if (widget.openDiary != null && picked.compareTo(today) <= 0)
+                  journal(picked),
+                TextButton.icon(
+                  key: const ValueKey('calendar-add-selected'),
+                  onPressed: busy || _importing ? null : () => edit(),
+                  style: vectorActionStyle(appearance: context.appearance),
+                  icon: const VectorIcon(Icons.add, size: 15),
+                  label: Text(
+                    widget.openDiary != null && picked.compareTo(today) <= 0
+                        ? 'Событие'
+                        : 'Добавить событие',
+                  ),
+                ),
+              ],
+            ),
             key: const ValueKey('calendar-selected-day'),
             subtitle:
-                'События: ${dayEvents.length}  ·  Задачи: ${dayTasks.length}',
+                'События · ${dayEvents.length}    Открытые задачи · ${dayTasks.length - closed}${closed == 0 ? '' : '    Готово · $closed'}',
             action: IconButton(
               key: const ValueKey('calendar-clear-day'),
               tooltip: 'Сбросить выбор дня',
@@ -750,55 +825,126 @@ class EventsPageState extends State<EventsPage> {
               onPressed: () => _pickDay(null),
             ),
           );
-    final upcomingPanel = box('Ближайшие события', [
-      if (upcoming.isEmpty) empty('Событий пока нет.'),
-      for (final e in upcoming.take(12))
-        entry(e, event: true, date: eventDay(e['start'])),
-      if (upcoming.length > 12)
-        empty('Ещё ${upcoming.length - 12} · в календаре'),
-    ], subtitle: 'Сегодня и дальше');
-    final weekPanel = box(
-      'Дела на неделю',
-      [
-        if (soon.isEmpty) empty('Нет открытых задач со сроком.'),
-        for (final t in soon.take(12))
-          entry(t, event: false, date: t['due'].toString()),
-        if (soon.length > 12)
-          empty('Ещё ${soon.length - 12} · откройте список'),
-      ],
-      key: const ValueKey('calendar-week-tasks'),
-      subtitle:
-          '${shortCalendarDate(today, today)} – ${shortCalendarDate(week, today)}  ·  ${soon.length}',
+    // Don't repeat the day inspector in the weekly lists.
+    Widget showMore(int remaining, {required bool event}) => TextButton(
+      key: ValueKey(event ? 'week-more-meetings' : 'week-more-tasks'),
+      style: vectorActionStyle(appearance: context.appearance),
+      onPressed: () => setState(() {
+        if (event) {
+          _meetingLimit += 12;
+        } else {
+          _taskLimit += 12;
+        }
+      }),
+      child: Text('Показать ещё · ${remaining.clamp(1, 12)}'),
     );
+    final others = week.openTasks.where((t) => t['due'] != picked).toList();
+    final taskPanel = others.isEmpty
+        ? null
+        : box(picked == null ? 'Задачи недели' : 'Другие сроки недели', [
+            for (final t in others.take(_taskLimit))
+              entry(t, event: false, date: t['due']),
+            if (others.length > _taskLimit)
+              showMore(others.length - _taskLimit, event: false),
+          ], key: const ValueKey('calendar-week-tasks'));
+    final meetings = week.meetings;
+    final eventPanel = meetings.isEmpty
+        ? null
+        : box('События недели', [
+            for (final e in meetings.take(_meetingLimit))
+              entry(e, event: true, date: eventDay(e['start'])),
+            if (meetings.length > _meetingLimit)
+              showMore(meetings.length - _meetingLimit, event: true),
+          ]);
     final side = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [pickedPanel ?? upcomingPanel, weekPanel],
+      children: [
+        ?pickedPanel,
+        if (!agenda && taskPanel != null) taskPanel,
+        if (picked == null && eventPanel != null) eventPanel,
+      ],
     );
-    final now = DateTime.now();
-    final agendaFrom = isoDay(DateTime(now.year, now.month, now.day - 7)),
-        agendaTo = isoDay(DateTime(now.year, now.month, now.day + 60));
+    final laterStart = shiftCalendarDay(week.last, 1);
+    final laterEnd = shiftCalendarDay(week.last, 60);
+    final List<CalendarEntry> later = agenda && _more
+        ? calendarEntries(
+            laterStart,
+            laterEnd,
+            events,
+            tasks,
+            includeContinuations: false,
+          )
+        : const [];
     final entries = agenda
-        ? [
-            for (final e in events)
-              if (eventDay(e['start']).compareTo(agendaTo) <= 0 &&
-                  eventDay(e['end'] ?? e['start']).compareTo(agendaFrom) >= 0)
-                (day: eventDay(e['start']), item: e, event: true),
-            for (final t in tasks)
-              if (t['status'] != 'done' &&
-                  t['due'] != null &&
-                  t['due'].toString().compareTo(agendaFrom) >= 0 &&
-                  t['due'].toString().compareTo(agendaTo) <= 0)
-                (day: t['due'].toString(), item: t, event: false),
-          ]
-        : <({String day, JsonObject item, bool event})>[];
-    entries.sort((a, b) {
-      final dates = a.day.compareTo(b.day);
-      if (dates != 0) return dates;
-      if (a.event != b.event) return a.event ? -1 : 1;
-      return a.event
-          ? compareCalendarEvents(a.item, b.item)
-          : compareTaskDeadlines(a.item, b.item);
-    });
+        ? week.entries
+              .where(
+                (r) =>
+                    r.day != picked &&
+                    (!r.event || !dayEvents.contains(r.item)),
+              )
+              .toList()
+        : <CalendarEntry>[];
+    Widget agendaRows(List<CalendarEntry> rows) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i == 0 || rows[i - 1].day != rows[i].day)
+            Container(
+              key: ValueKey('calendar-agenda-day:${rows[i].day}'),
+              padding: const EdgeInsets.only(top: 6),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: color(VectorColor.stroke2)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: ValueKey('agenda-select:${rows[i].day}'),
+                        style: vectorActionStyle(
+                          appearance: context.appearance,
+                        ),
+                        onPressed: () => _pickDay(rows[i].day, reveal: true),
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 15,
+                        ),
+                        label: Text(
+                          shortCalendarDate(rows[i].day, today),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (widget.openDiary != null &&
+                      rows[i].day.compareTo(today) <= 0)
+                    journal(rows[i].day),
+                ],
+              ),
+            ),
+          entry(rows[i].item, event: rows[i].event),
+        ],
+      ],
+    );
+    final nextDay = week.entries.isEmpty
+        ? week.nextPlannedDay(events, tasks)
+        : null;
+    final overview = WeekOverview(
+      week: week,
+      today: today,
+      selected: picked,
+      returnDay: _returnDay,
+      choose: (day) => _pickDay(day, reveal: true),
+      move: (delta) =>
+          _pickDay(shiftCalendarDay(anchor, delta * 7), reveal: true),
+      switchRange: () => _changeRange(today),
+    );
     final weeks = calendarWeeks(visibleDays.map(isoDay).toList(), events);
     final projectColors = {
       for (final p in widget.store.document.data['projects'])
@@ -815,8 +961,8 @@ class EventsPageState extends State<EventsPage> {
     // Busy weeks still grow to fit all event lanes and the existing task rows.
     final minWeekHeight = widget.tabMode
         ? 112.0
-        : ((MediaQuery.sizeOf(context).height - 248) / weeks.length - 6).clamp(
-            66.0,
+        : ((MediaQuery.sizeOf(context).height - 368) / weeks.length - 6).clamp(
+            54.0,
             112.0,
           );
     double weekHeight(int week) {
@@ -834,17 +980,26 @@ class EventsPageState extends State<EventsPage> {
       return height;
     }
 
+    bool canMove(JsonObject task) =>
+        task['id'] is String &&
+        task['hidden'] != true &&
+        TaskActionTarget(widget.store.document.data, task).writable;
     Widget taskLine(JsonObject task) {
       final line = InkWell(
         onTap: () => widget.openTask(task),
         child: Text(
           task['title'].toString(),
+          style: TextStyle(
+            fontSize: 11,
+            decoration: task['status'] == 'done' || task['done'] == true
+                ? TextDecoration.lineThrough
+                : null,
+          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11),
         ),
       );
-      if (!widget.tabMode) return line;
+      if (!widget.tabMode || !canMove(task)) return line;
       return Tooltip(
         message: 'Изменить срок · перетащите на дату',
         child: Draggable<JsonObject>(
@@ -878,11 +1033,8 @@ class EventsPageState extends State<EventsPage> {
       final tile = Material(
         color: iso == selected
             ? context.surfaceTint(color(VectorColor.accent), amount: .18)
-            : iso == today && selected == null
-            ? Color.alphaBlend(
-                color(VectorColor.accentSoft),
-                color(VectorColor.bg2),
-              )
+            : week.contains(iso)
+            ? context.surfaceTint(color(VectorColor.accent), amount: .065)
             : outside
             ? color(VectorColor.bg0)
             : i % 7 >= 5
@@ -960,9 +1112,18 @@ class EventsPageState extends State<EventsPage> {
       return DragTarget<JsonObject>(
         key: ValueKey('calendar-day:$iso'),
         onWillAcceptWithDetails: (d) =>
-            widget.tabMode && !busy && tasks.contains(d.data),
+            widget.tabMode &&
+            !busy &&
+            tasks.contains(d.data) &&
+            canMove(d.data),
         onAcceptWithDetails: (d) async {
-          if (!widget.tabMode || busy || !this.tasks.contains(d.data)) return;
+          if (!widget.tabMode ||
+              busy ||
+              !tasks.contains(d.data) ||
+              !canMove(d.data) ||
+              !TaskActionTarget(widget.store.document.data, d.data).current) {
+            return;
+          }
           final t = d.data, old = t['due'];
           setState(() => t['due'] = iso);
           try {
@@ -1134,7 +1295,13 @@ class EventsPageState extends State<EventsPage> {
     );
     return LayoutBuilder(
       builder: (ctx, bounds) {
-        final wide = bounds.maxWidth >= 870;
+        final wide =
+            !widget.tabMode &&
+            bounds.maxWidth >= 870 &&
+            (pickedPanel != null ||
+                !agenda && (eventPanel != null || taskPanel != null));
+        final pinned =
+            wide && bounds.hasBoundedHeight && bounds.maxHeight > 520;
         final book = widget.store.recovery;
         final drafts = book == null
             ? const SizedBox.shrink()
@@ -1157,13 +1324,7 @@ class EventsPageState extends State<EventsPage> {
                       ? const BoxConstraints.tightFor(width: 28, height: 28)
                       : null,
                   padding: widget.projectMode ? EdgeInsets.zero : null,
-                  onPressed: () => setState(() {
-                    month = DateTime(month.year, month.month - 1);
-                    _reveal = null;
-                    selected = null;
-                    agenda = false;
-                    _rememberView();
-                  }),
+                  onPressed: () => _shiftMonth(-1),
                   icon: const VectorIcon(Icons.chevron_left, size: 16),
                 ),
                 Expanded(
@@ -1196,13 +1357,7 @@ class EventsPageState extends State<EventsPage> {
                               )
                             : null,
                         padding: widget.projectMode ? EdgeInsets.zero : null,
-                        onPressed: () => setState(() {
-                          month = DateTime(month.year, month.month + 1);
-                          _reveal = null;
-                          selected = null;
-                          agenda = false;
-                          _rememberView();
-                        }),
+                        onPressed: () => _shiftMonth(1),
                         icon: const VectorIcon(Icons.chevron_right, size: 16),
                       ),
                     ],
@@ -1233,10 +1388,7 @@ class EventsPageState extends State<EventsPage> {
                         month.month != DateTime.now().month ||
                         month.year != DateTime.now().year))
                   TextButton(
-                    onPressed: () => setState(() {
-                      month = DateTime.now();
-                      selected = null;
-                    }),
+                    onPressed: () => _pickDay(today, goToday: true),
                     child: const Text('Сегодня'),
                   )
                 else if (!widget.tabMode) ...[
@@ -1251,17 +1403,33 @@ class EventsPageState extends State<EventsPage> {
                     showSecond: agenda,
                     onChanged: (value) => setState(() {
                       agenda = value;
-                      if (value) {
-                        selected = null;
-                        _reveal = null;
-                      }
+                      _reveal = null;
+                      _resetLists();
                       _rememberView();
                     }),
                   ),
                 ],
               ],
             ),
-            if (widget.tabMode && byDay.isNotEmpty)
+            if (!pinned) overview,
+            if (nextDay != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('week-next-planned'),
+                  onPressed: () => _pickDay(nextDay, reveal: true),
+                  style: vectorActionStyle(appearance: context.appearance),
+                  icon: const Icon(Icons.arrow_forward, size: 15),
+                  label: Text(
+                    'Ближайший день с планами · ${shortCalendarDate(nextDay, today)}',
+                  ),
+                ),
+              ),
+            if (!wide && pickedPanel != null && _reveal == null) pickedPanel,
+            if (widget.tabMode &&
+                visibleDays.any(
+                  (day) => byDay[isoDay(day)]?.any(canMove) == true,
+                ))
               Padding(
                 padding: const EdgeInsets.only(top: 3, bottom: 7),
                 child: Row(
@@ -1286,54 +1454,63 @@ class EventsPageState extends State<EventsPage> {
               )
             else if (widget.projectMode)
               const SizedBox(height: 13),
-            if (((!wide && !widget.tabMode) ||
-                    (widget.tabMode && !widget.projectMode)) &&
-                pickedPanel != null &&
-                _reveal == null)
-              pickedPanel,
             if (!agenda)
               calendar()
-            else if (entries.isEmpty)
-              const Center(child: Text('Нет запланированных событий и дел'))
-            else
-              for (var i = 0; i < entries.length; i++) ...[
-                if (i == 0 || entries[i - 1].day != entries[i].day)
-                  Container(
-                    key: ValueKey('calendar-agenda-day:${entries[i].day}'),
-                    padding: const EdgeInsets.fromLTRB(6, 14, 6, 5),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            shortCalendarDate(entries[i].day, today),
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: color(VectorColor.text2),
-                            ),
-                          ),
-                        ),
-                        if (widget.openDiary != null &&
-                            entries[i].day.compareTo(today) <= 0)
-                          journal(entries[i].day),
-                      ],
+            else ...[
+              if (entries.isEmpty && nextDay == null && picked == null)
+                empty('На эти семь дней ничего не запланировано.')
+              else if (entries.isNotEmpty) ...[
+                if (picked != null)
+                  Text(
+                    'Остальные события и задачи',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: color(VectorColor.text2),
                     ),
                   ),
-                entry(entries[i].item, event: entries[i].event),
+                agendaRows(entries),
               ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('calendar-later'),
+                  style: vectorActionStyle(appearance: context.appearance),
+                  icon: Icon(
+                    _more ? Icons.expand_less : Icons.expand_more,
+                    size: 17,
+                  ),
+                  label: Text(
+                    _more
+                        ? 'Свернуть следующие 60 дней'
+                        : 'Показать следующие 60 дней',
+                  ),
+                  onPressed: () => setState(() => _more = !_more),
+                ),
+              ),
+              if (_more) ...[
+                Text(
+                  '${shortCalendarDate(laterStart, laterEnd)} — ${shortCalendarDate(laterEnd, '')}',
+                ),
+                if (later.isEmpty)
+                  empty('Нет событий и открытых задач.')
+                else
+                  agendaRows(later),
+              ],
+            ],
+            if (!wide && pickedPanel != null && _reveal != null) pickedPanel,
+            if (!wide && picked == null && !agenda) ...[
+              ?taskPanel,
+              ?eventPanel,
+            ],
           ],
         );
         if (widget.tabMode) {
           return SingleChildScrollView(
+            controller: _pageScroll,
             padding: widget.projectMode
                 ? EdgeInsets.zero
                 : const EdgeInsets.symmetric(horizontal: 32),
-            child: widget.projectMode
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [body, if (picked != null) side],
-                  )
-                : body,
+            child: body,
           );
         }
         final heading = Row(
@@ -1372,7 +1549,7 @@ class EventsPageState extends State<EventsPage> {
               children: [
                 heading,
                 drafts,
-                const SizedBox(height: 12),
+                if (pinned) overview else const SizedBox(height: 12),
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1400,23 +1577,17 @@ class EventsPageState extends State<EventsPage> {
         }
         return SingleChildScrollView(
           controller: _pageScroll,
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.symmetric(
+            horizontal: bounds.maxWidth < 580 ? 12 : 24,
+            vertical: bounds.maxWidth < 580 || bounds.maxHeight < 700 ? 12 : 24,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               heading,
               drafts,
-              const SizedBox(height: 12),
-              if (wide) ...[
-                body,
-                side,
-              ] else ...[
-                body,
-                const SizedBox(height: 12),
-                if (pickedPanel == null) upcomingPanel,
-                if (pickedPanel != null && _reveal != null) pickedPanel,
-                weekPanel,
-              ],
+              SizedBox(height: bounds.maxWidth < 580 ? 4 : 12),
+              if (wide) ...[body, side] else body,
             ],
           ),
         );

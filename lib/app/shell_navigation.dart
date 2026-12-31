@@ -175,6 +175,31 @@ extension _ShellNavigation on _MyHomePageState {
     }
   }
 
+  void rememberEmbeddedCalendar(String? day, bool agenda, String? origin) {
+    if (_page != AppPage.projectCalendar && _page != AppPage.tab) return;
+    _session.active.embeddedCalendar = day == null
+        ? null
+        : (owner: _route, day: day, origin: origin);
+    _rememberTaskView();
+  }
+
+  bool _canReturnToCalendar(WorkingTab tab, String day) {
+    final route = tab.route;
+    final data = widget.store.document.data;
+    final index = RouteIndex(data);
+    if (!index.exists(route) || index.trail(route) == null) return false;
+    if (route.page == AppPage.events) {
+      return route.id != null || tab.calendarDay == day;
+    }
+    if (tab.embeddedDay != day) return false;
+    final id = route.page == AppPage.tab
+        ? (index.custom[route.id]?['projectId'])
+        : route.id;
+    return id == null ||
+        id == '' ||
+        calendarProjects(data).any((p) => p['id'] == id);
+  }
+
   void openJournal(String day) {
     final origin = (tab: _session.active, route: _route, day: day);
     if (!visit(
@@ -195,11 +220,7 @@ extension _ShellNavigation on _MyHomePageState {
         day == origin.day &&
         _session.tabs.contains(origin.tab) &&
         origin.tab.route == origin.route &&
-        (origin.route.page != AppPage.events ||
-            origin.route.id != null ||
-            origin.tab.agenda ||
-            origin.tab.calendarDay == day) &&
-        RouteIndex(widget.store.document.data).exists(origin.route)) {
+        _canReturnToCalendar(origin.tab, day)) {
       activateTab(origin.tab);
       return;
     }
