@@ -3,6 +3,7 @@ import 'package:vector/shared/workspace_ui.dart';
 
 import 'vector_dialog.dart';
 import 'vector_palette.dart';
+import 'vector_icon.dart';
 
 /// Two alternative ways to display the same data.
 class VectorViewToggle extends StatelessWidget {
@@ -52,7 +53,7 @@ class VectorViewToggle extends StatelessWidget {
           },
           child: icons == null
               ? Text(label)
-              : Icon(index ? icons!.$2 : icons!.$1, size: 18),
+              : VectorIcon(index ? icons!.$2 : icons!.$1, size: 16),
         ),
       );
       return icons == null ? button : Tooltip(message: label, child: button);

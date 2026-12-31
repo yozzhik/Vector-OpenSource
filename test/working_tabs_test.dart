@@ -13,6 +13,7 @@ import 'package:vector/features/projects/projects.dart' show createProject;
 import 'package:vector/main.dart';
 import 'package:vector/features/tasks/mine_page.dart';
 import 'package:vector/domain/task_center.dart';
+import 'package:vector/shared/vector_icon.dart';
 
 void main() {
   const planning = (page: AppPage.planning, id: null);
@@ -424,7 +425,10 @@ void main() {
         final y = scroll.offset;
         expect(y, greaterThan(0));
         final tiles = find.byTooltip('Плашки');
-        final icon = find.descendant(of: tiles, matching: find.byType(Icon));
+        final icon = find.descendant(
+          of: tiles,
+          matching: find.byType(VectorIcon),
+        );
         Focus.of(t.element(icon)).requestFocus();
         await t.pump();
         await t.sendKeyEvent(LogicalKeyboardKey.enter);

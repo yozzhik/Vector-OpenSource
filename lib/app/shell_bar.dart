@@ -681,13 +681,15 @@ class _TabChipState extends State<_TabChip> {
             color: widget.active
                 ? context.surfaceTint(c(VectorColor.accent), amount: .18)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: VectorTab.round,
             clipBehavior: Clip.antiAlias,
             child: Semantics(
               selected: widget.active,
               button: true,
               child: InkWell(
-                hoverColor: c(VectorColor.text1).withValues(alpha: .035),
+                borderRadius: VectorTab.round,
+                splashFactory: NoSplash.splashFactory,
+                hoverColor: c(VectorColor.text1).withValues(alpha: .055),
                 focusNode: widget.focusNode,
                 onFocusChange: (value) {
                   if (!mounted) return;
@@ -710,6 +712,7 @@ class _TabChipState extends State<_TabChip> {
                     maxWidth: widget.width,
                   ),
                   foregroundDecoration: BoxDecoration(
+                    borderRadius: focused ? VectorTab.round : null,
                     border: focused
                         ? Border.all(color: c(VectorColor.accent), width: 1.5)
                         : widget.active

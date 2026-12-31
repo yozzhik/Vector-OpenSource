@@ -215,63 +215,40 @@ extension _ProjectHeader on _WorkspaceState {
                         () => navigate(ProjectView.chat),
                       ),
                     ])
-                  InkWell(
+                  VectorTab(
+                    selected: active,
+                    tint: context.appearance.compactTabs,
                     onTap: action,
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 75),
-                      curve: Curves.easeOutCubic,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: compact ? 6 : 11,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: active && context.appearance.compactTabs
-                            ? color(VectorColor.accentSoft)
-                            : Colors.transparent,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(8),
-                        ),
-                        border: Border(
-                          bottom: BorderSide(
-                            width: 2,
-                            color: active
-                                ? color(VectorColor.accent)
-                                : Colors.transparent,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!compact)
-                            VectorIcon(
-                              title == 'Задачи'
-                                  ? Icons.list
-                                  : title == 'Чат'
-                                  ? Icons.chat_bubble_outline
-                                  : Icons.description_outlined,
-                              size: 16,
-                              color: color(
-                                active ? VectorColor.accent : VectorColor.text3,
-                              ),
-                            ),
-                          if (!compact) const SizedBox(width: 6),
-                          Text(
-                            context.ui(title),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: active
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: color(
-                                active ? VectorColor.accent : VectorColor.text2,
-                              ),
+                    height: compact ? 32 : 36,
+                    padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 11),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!compact) ...[
+                          VectorIcon(
+                            title == 'Задачи'
+                                ? Icons.list
+                                : title == 'Чат'
+                                ? Icons.chat_bubble_outline
+                                : Icons.description_outlined,
+                            size: 16,
+                            color: color(
+                              active ? VectorColor.accent : VectorColor.text2,
                             ),
                           ),
+                          const SizedBox(width: 7),
                         ],
-                      ),
+                        Text(
+                          context.ui(title),
+                          style: TextStyle(
+                            fontSize: compact ? 13 : 14,
+                            fontWeight: FontWeight.w500,
+                            color: color(
+                              active ? VectorColor.accent : VectorColor.text2,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],

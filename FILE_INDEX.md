@@ -6,6 +6,8 @@
 | Палитры, контраст, размеры и настройки отображения | `lib/shared/vector_palette.dart` |
 | Заголовки, поверхности, счётчики, пустые состояния, кнопки и диалоги | `lib/shared/workspace_ui.dart`, `lib/shared/vector_dialog.dart`, `lib/shared/vector_view_toggle.dart` |
 | Сводка сроков и адаптация рабочего окна | `lib/domain/daily_tasks.dart`, `lib/features/tasks/daily_controls.dart`, `lib/features/tasks/task_list_page.dart`, `test/workspace_design_test.dart` |
+| Вкладки разделов, групп и фильтров, общий контур списка | `lib/shared/vector_tab.dart`, `lib/features/projects/project_roadmap.dart`, `test/interface_settings_test.dart` |
+| Источники и локальная проверка запроса | `lib/features/ai/ai_page.dart`, `test/ai_context_test.dart` |
 | Панели и вкладки | `lib/app/shell_page.dart`, `lib/app/shell_sidebar.dart`, `lib/app/shell_bar.dart`, `lib/app/shell_tabs.dart` |
 | Окно события, даты, часовой пояс, отложенные правки | `lib/features/calendar/event_dialog.dart`, `event_schedule.dart`, `event_recovery.dart`, `lib/domain/event_time.dart`, `lib/domain/event_access.dart`, `lib/data/event_draft.dart`, `lib/data/draft_book.dart`, `test/event_editor_test.dart`, `test/event_time_test.dart`, `test/draft_book_test.dart` |
 | Дата календаря, записи дня и поиск по истории | `lib/features/calendar/events_page.dart`, `lib/features/diary/diary_page.dart`, `lib/features/diary/diary_browser.dart`, `lib/features/diary/diary_notes.dart`, `lib/app/working_tabs.dart`, `test/diary_test.dart` |

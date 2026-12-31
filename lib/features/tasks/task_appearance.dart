@@ -153,7 +153,7 @@ class TaskDueLabel extends StatelessWidget {
             children: [
               VectorIcon(
                 Icons.calendar_today_outlined,
-                size: 14,
+                size: 16,
                 color: dateTone,
               ),
               const SizedBox(width: 5),

@@ -271,6 +271,7 @@ extension _Roadmap on _WorkspaceState {
                 child: Semantics(
                   selected: selected,
                   child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
                     onTap: select,
                     child: AnimatedContainer(
                       duration: MediaQuery.disableAnimationsOf(context)
@@ -595,7 +596,8 @@ extension _Roadmap on _WorkspaceState {
         desc = p['taskSort']?['desc'] == true;
     return PopupMenuButton<String>(
       tooltip: 'Сортировка задач',
-      icon: const VectorIcon(Icons.sort, size: 16),
+      style: smallTool,
+      icon: const VectorIcon(Icons.sort, size: 17),
       itemBuilder: (_) => [
         for (final e in projectSorts.entries)
           CheckedPopupMenuItem(
@@ -672,70 +674,72 @@ extension _Roadmap on _WorkspaceState {
     final tinted = context.appearance.tintedGroups;
     final chips = context.appearance.compactTabs;
     final dense = context.appearance.compact;
+    final sheet = !chips && !context.appearance.separateTasks;
+    final counts = <String, int>{};
+    for (final task in scoped) {
+      final id = task['groupId'];
+      if (id is String) counts[id] = (counts[id] ?? 0) + 1;
+    }
+    void selectGroup(JsonObject? item) {
+      if (!mounted || item != null && !groups.contains(item)) return;
+      widget.revealTask?.dismiss();
+      refresh(() {
+        if (item == null) {
+          selectedGroups.remove(current);
+        } else {
+          selectedGroups[current] = item['id'];
+        }
+      });
+    }
+
     Widget tab(JsonObject? g) {
       final id = g?['id'];
-      final n = g == null
-          ? scoped.length
-          : scoped.where((t) => t['groupId'] == id).length;
-      final button = Semantics(
-        selected: group == g,
-        button: true,
-        child: GestureDetector(
-          onSecondaryTapDown: g == null
-              ? null
-              : (e) => nodeMenu(g, false, e.globalPosition),
-
-          child: InkWell(
-            onDoubleTap: g == null ? null : () => rename(g, 'Название группы'),
-            onTap: () {
-              widget.revealTask?.dismiss();
-              refresh(() {
-                if (g == null) {
-                  selectedGroups.remove(current);
-                } else {
-                  selectedGroups[current] = id;
-                }
-              });
-            },
-            child: Container(
-              key: ValueKey('project-group-$id'),
-              height: dense ? 30 : 34,
-              margin: chips ? const EdgeInsets.only(right: 4, bottom: 5) : null,
-              padding: EdgeInsets.symmetric(horizontal: dense ? 8 : 11),
-              decoration: BoxDecoration(
-                color: color(
-                  group == g
-                      ? (tinted || chips
-                            ? VectorColor.accentSoft
-                            : VectorColor.bg1)
-                      : VectorColor.bg2,
-                ),
-                borderRadius: chips
-                    ? BorderRadius.circular(7)
-                    : const BorderRadius.vertical(top: Radius.circular(9)),
-                border: Border.all(
-                  color: color(
-                    tinted && group == g
-                        ? VectorColor.accentLine
-                        : VectorColor.stroke1,
-                  ),
-                ),
-              ),
-              child: Center(
-                widthFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 200),
-                  child: Text(
-                    '${g?['title'] ?? context.ui('Все')}  $n',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: color(
-                        group == g ? VectorColor.accent : VectorColor.text2,
+      final n = g == null ? scoped.length : counts[id] ?? 0;
+      final active = group == g;
+      final title = (g?['title'] ?? context.ui('Все')).toString();
+      final button = GestureDetector(
+        onSecondaryTapDown: g == null
+            ? null
+            : (e) => nodeMenu(g, false, e.globalPosition),
+        child: VectorTab(
+          key: ValueKey('project-group-$id'),
+          height: dense ? 30 : 37,
+          selected: active,
+          tint: tinted,
+          kind: sheet
+              ? TabKind.sheet
+              : chips
+              ? TabKind.compact
+              : TabKind.section,
+          padding: EdgeInsets.symmetric(horizontal: dense ? 9 : 13),
+          onDoubleTap: g == null ? null : () => rename(g, 'Название группы'),
+          onTap: () => selectGroup(g),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width < 600 ? 140 : 210),
+            child: Tooltip(
+              message: '$title · $n',
+              waitDuration: const Duration(milliseconds: 500),
+              child: Text.rich(
+                TextSpan(
+                  text: title,
+                  children: [
+                    TextSpan(
+                      text: '  $n',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: color(VectorColor.text2),
                       ),
                     ),
-                  ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: dense ? 12.5 : 13.5,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color: color(active ? VectorColor.accent : VectorColor.text2),
                 ),
               ),
             ),
@@ -859,7 +863,7 @@ extension _Roadmap on _WorkspaceState {
                                     ? 'Задача возвращена в работу'
                                     : 'Задача выполнена',
                               ),
-                        icon: Icon(
+                        icon: VectorIcon(
                           completed
                               ? Icons.check_circle_outline
                               : Icons.radio_button_unchecked,
@@ -1093,92 +1097,146 @@ extension _Roadmap on _WorkspaceState {
       );
     }
 
-    final inlineComposer = width >= 620 && active.length <= 12;
+    final inlineComposer =
+        active.isEmpty || width >= 620 && active.length <= 12;
+    final destination = group?['title'] ?? stageName;
+    final double inset = width < 530 ? 10 : 29;
+    final frame = color(VectorColor.stroke1);
+    final tiles = context.appearance.separateTasks;
     final composer = Row(
       children: [
         Expanded(
-          child: ProjectQuickField(
-            key: ObjectKey(input),
-            controller: input,
-            bindings: picks(null),
-            targets: quickTargets,
-            submit: addTask,
-            busy: busy,
-            showButton: true,
-            decoration: InputDecoration(
-              hintText: stageName == null
-                  ? 'Добавить задачу'
-                  : 'Добавить задачу в «$stageName»',
-              hintMaxLines: 1,
-              hintStyle: TextStyle(
-                color: color(VectorColor.text2),
-                fontSize: 13,
-              ),
-              prefixIconConstraints: const BoxConstraints.tightFor(width: 36),
-              prefixIcon: VectorIcon(
-                Icons.add,
-                size: 18,
-                color: color(VectorColor.accent),
-              ),
-              isDense: true,
-              filled: true,
-              fillColor: color(VectorColor.bg1),
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              border: InputBorder.none,
-              focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: color(VectorColor.accent)),
+          child: ColoredBox(
+            color: color(VectorColor.bg1),
+            child: Padding(
+              padding: EdgeInsets.only(left: inset),
+              child: ProjectQuickField(
+                key: ObjectKey(input),
+                controller: input,
+                bindings: picks(null),
+                targets: quickTargets,
+                submit: addTask,
+                busy: busy,
+                showButton: true,
+                decoration: InputDecoration(
+                  hintText: destination == null
+                      ? 'Добавить задачу'
+                      : 'Добавить задачу в «$destination»',
+                  hintMaxLines: 1,
+                  hintStyle: TextStyle(
+                    color: color(VectorColor.text2),
+                    fontSize: 13,
+                  ),
+                  prefixIconConstraints: const BoxConstraints.tightFor(
+                    width: 40,
+                  ),
+                  prefixIcon: VectorIcon(
+                    Icons.add,
+                    size: 17,
+                    color: color(VectorColor.text2),
+                  ),
+                  isDense: true,
+                  filled: true,
+                  fillColor: color(VectorColor.bg1),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  border: InputBorder.none,
+                  focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: color(VectorColor.accent)),
+                  ),
+                ),
               ),
             ),
           ),
         ),
-        if (width < 620) ...[
-          if (members.length > 1) peopleFilter(),
-          sortButton(),
+      ],
+    );
+    final stage = current != 'all';
+    final split = width < (stage ? 710 : 485);
+    final iconsOnly = width < (stage ? 995 : 760);
+    final groupTabs = _ProjectGroupStrip(
+      key: ValueKey((p['id'], current)),
+      available: available,
+      selected: group,
+      counts: counts,
+      total: scoped.length,
+      onSelect: selectGroup,
+      buildTab: tab,
+    );
+    Widget actions() => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (stage) ...[
+          if (!iconsOnly && width >= 1090)
+            Tooltip(
+              message: 'Новая группа',
+              child: TextButton.icon(
+                onPressed: _canEditStages ? () => createNode(false) : null,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: color(VectorColor.text2),
+                ),
+                icon: const VectorIcon(Icons.add, size: 16),
+                label: const Text('Группа'),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: 'Новая группа',
+              onPressed: _canEditStages ? () => createNode(false) : null,
+              style: smallTool,
+              icon: const VectorIcon(Icons.add, size: 17),
+            ),
+          if (ref != null && !linked)
+            IconButton(
+              key: const ValueKey('stage-dependencies'),
+              tooltip: 'Зависимости этапа',
+              style: smallTool,
+              onPressed: busy ? null : () => inspectStage(ref),
+              icon: const VectorIcon(Icons.link, size: 17),
+            ),
+          const SizedBox(width: 6),
         ],
+        modes(labels: !iconsOnly),
+        if (members.length > 1) ...[
+          const SizedBox(width: 6),
+          peopleFilter(brief: width < (stage ? 890 : 640)),
+        ],
+        sortButton(),
       ],
     );
     return Column(
       children: [
-        const SizedBox(height: 12),
-        if (current != 'all') ...[
-          Row(
+        SizedBox(height: dense ? 8 : 12),
+        if (ref != null && linked) dependencySummary(ref, graph!),
+        if (split)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: actions(),
+              ),
+            ),
+          ),
+        SheetBaseline(
+          attached: sheet,
+          child: Row(
+            key: const ValueKey('project-groups-bar'),
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [tab(null), for (final g in available) tab(g)],
-                  ),
+              Expanded(child: groupTabs),
+              if (!split)
+                Padding(
+                  padding: EdgeInsets.only(left: 8, bottom: sheet ? 4 : 0),
+                  child: actions(),
                 ),
-              ),
-              Tooltip(
-                message: 'Новая группа',
-                child: TextButton.icon(
-                  onPressed: _canEditStages ? () => createNode(false) : null,
-                  icon: const VectorIcon(Icons.add, size: 15),
-                  label: const Text('Группа', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              if (ref != null && !linked) dependencyButton(ref),
             ],
           ),
-          if (ref != null && linked) dependencySummary(ref, graph!),
-        ],
-        Row(
-          children: [
-            if (current == 'all')
-              SizedBox(
-                width: 85,
-                child: Align(alignment: Alignment.centerLeft, child: tab(null)),
-              ),
-            const Spacer(),
-            modes(labels: width >= 830),
-            if (width >= 620) ...[
-              if (members.length > 1) peopleFilter(),
-              sortButton(),
-            ],
-          ],
         ),
+        if (!sheet) const SizedBox(height: 8),
         Expanded(
           child: TaskColumnList(
             store: widget.store,
@@ -1191,105 +1249,138 @@ extension _Roadmap on _WorkspaceState {
                   : null,
               child: Column(
                 children: [
-                  if (!inlineComposer) composer,
+                  if (!inlineComposer)
+                    DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: sheet
+                          ? SheetOutline(frame, end: false)
+                          : const BoxDecoration(),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.only(
+                          topRight: Radius.circular(10),
+                        ),
+                        child: composer,
+                      ),
+                    ),
                   Expanded(
-                    child: CustomScrollView(
-                      key: PageStorageKey((
-                        'project-list',
-                        p['id'],
-                        current,
-                        group?['id'],
-                      )),
-                      slivers: [
-                        DecoratedSliver(
-                          decoration: BoxDecoration(
-                            border: context.appearance.separateTasks
-                                ? null
-                                : Border.all(color: color(VectorColor.stroke1)),
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          position: DecorationPosition.foreground,
-                          sliver: SliverMainAxisGroup(
-                            slivers: [
-                              SliverList.builder(
-                                addRepaintBoundaries: true,
-                                itemCount: active.length,
-                                itemBuilder: (_, i) => row(active[i], active),
-                              ),
-                              if (inlineComposer)
-                                SliverToBoxAdapter(child: composer),
-                              if (active.isEmpty && done.isEmpty)
-                                SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 24,
-                                    ),
-                                    child: Center(
-                                      child: Text(
-                                        person != 'all'
-                                            ? 'Нет задач для этого исполнителя'
-                                            : group != null
-                                            ? 'В группе пока нет задач'
-                                            : current == 'none'
-                                            ? 'Нет общих задач'
-                                            : ref != null
-                                            ? 'В этапе пока нет задач'
-                                            : 'В проекте пока нет задач',
-                                        style: TextStyle(
-                                          color: color(VectorColor.text3),
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ),
+                    child: ClipRRect(
+                      borderRadius: sheet && inlineComposer
+                          ? const BorderRadius.only(
+                              topRight: Radius.circular(10),
+                            )
+                          : BorderRadius.zero,
+                      child: CustomScrollView(
+                        key: PageStorageKey((
+                          'project-list',
+                          p['id'],
+                          current,
+                          group?['id'],
+                        )),
+                        slivers: [
+                          DecoratedSliver(
+                            decoration: sheet
+                                ? SheetOutline(frame, start: inlineComposer)
+                                : BoxDecoration(
+                                    border: tiles
+                                        ? null
+                                        : Border.all(color: frame),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                ),
-                              if (done.isNotEmpty)
-                                SliverToBoxAdapter(
-                                  child: Container(
-                                    height: 40,
-                                    decoration: BoxDecoration(
-                                      border: Border.all(
-                                        color: color(VectorColor.stroke1),
-                                      ),
-                                      borderRadius: expanded
-                                          ? null
-                                          : const BorderRadius.vertical(
-                                              bottom: Radius.circular(12),
-                                            ),
-                                    ),
-                                    alignment: Alignment.centerLeft,
-                                    child: TextButton.icon(
-                                      onPressed: () =>
-                                          refresh(() => expanded = !expanded),
-                                      icon: VectorIcon(
-                                        expanded
-                                            ? Icons.expand_more
-                                            : Icons.chevron_right,
-                                        size: 14,
-                                      ),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: color(
-                                          VectorColor.text3,
-                                        ),
-                                        textStyle: const TextStyle(
-                                          fontFamily: 'Segoe UI',
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      label: Text('Выполнено  ${done.length}'),
-                                    ),
-                                  ),
-                                ),
-                              if (expanded)
+                            position: DecorationPosition.foreground,
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
                                 SliverList.builder(
                                   addRepaintBoundaries: true,
-                                  itemCount: done.length,
-                                  itemBuilder: (_, i) => row(done[i], done),
+                                  itemCount: active.length,
+                                  itemBuilder: (_, i) => row(active[i], active),
                                 ),
-                            ],
+                                if (inlineComposer)
+                                  SliverToBoxAdapter(child: composer),
+                                if (active.isEmpty && done.isEmpty)
+                                  SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 24,
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          person != 'all'
+                                              ? 'Нет задач для этого исполнителя'
+                                              : group != null
+                                              ? 'В группе пока нет задач'
+                                              : current == 'none'
+                                              ? 'Нет общих задач'
+                                              : ref != null
+                                              ? 'В этапе пока нет задач'
+                                              : 'В проекте пока нет задач',
+                                          style: TextStyle(
+                                            color: color(VectorColor.text3),
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (done.isNotEmpty)
+                                  SliverToBoxAdapter(
+                                    child: Material(
+                                      color: color(VectorColor.bg0),
+                                      clipBehavior: Clip.antiAlias,
+                                      borderRadius: expanded
+                                          ? BorderRadius.zero
+                                          : const BorderRadius.vertical(
+                                              bottom: Radius.circular(10),
+                                            ),
+                                      child: InkWell(
+                                        onTap: () =>
+                                            refresh(() => expanded = !expanded),
+                                        child: Container(
+                                          height: dense ? 36 : 42,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            border: Border(
+                                              top: BorderSide(color: frame),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              VectorIcon(
+                                                expanded
+                                                    ? Icons.expand_more
+                                                    : Icons.chevron_right,
+                                                size: 15,
+                                                color: color(VectorColor.text2),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(
+                                                'Выполнено  ${done.length}',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: color(
+                                                    VectorColor.text2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (expanded)
+                                  SliverList.builder(
+                                    addRepaintBoundaries: true,
+                                    itemCount: done.length,
+                                    itemBuilder: (_, i) => row(done[i], done),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -1297,6 +1388,129 @@ extension _Roadmap on _WorkspaceState {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Show a picker only if the tabs genuinely overflow. Keep the chosen group
+/// in the viewport when the user resizes or creates a group off screen.
+class _ProjectGroupStrip extends StatefulWidget {
+  const _ProjectGroupStrip({
+    super.key,
+    required this.available,
+    required this.selected,
+    required this.counts,
+    required this.total,
+    required this.onSelect,
+    required this.buildTab,
+  });
+  final List<JsonObject> available;
+  final JsonObject? selected;
+  final Map<String, int> counts;
+  final int total;
+  final ValueChanged<JsonObject?> onSelect;
+  final Widget Function(JsonObject?) buildTab;
+  @override
+  State<_ProjectGroupStrip> createState() => _ProjectGroupStripState();
+}
+
+class _ProjectGroupStripState extends State<_ProjectGroupStrip> {
+  final controller = ScrollController();
+  final keys = <Object?, GlobalKey>{};
+  bool overflow = false;
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_ProjectGroupStrip old) {
+    super.didUpdateWidget(old);
+    if (widget.available.length != old.available.length) {
+      final live = widget.available.map((e) => e['id']).toSet();
+      keys.removeWhere((key, _) => key != null && !live.contains(key));
+    }
+    if (widget.selected != old.selected) reveal();
+  }
+
+  void reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients) return;
+      final box = keys[widget.selected?['id']]?.currentContext
+          ?.findRenderObject();
+      if (box == null || !box.attached) return;
+      final pos = controller.position;
+      final start = pos.pixels;
+      final dx = (box as RenderBox)
+          .localToGlobal(Offset.zero, ancestor: context.findRenderObject())
+          .dx;
+      if (dx < 0 || dx + box.size.width > pos.viewportDimension) {
+        final desired =
+            start + dx - (pos.viewportDimension - box.size.width) / 2;
+        pos.jumpTo(desired.clamp(0, pos.maxScrollExtent));
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const menuWidth = 34.0;
+    final entries = <JsonObject?>[null, ...widget.available];
+    return Row(
+      children: [
+        Expanded(
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (event) {
+              final next =
+                  event.metrics.maxScrollExtent >
+                  (overflow ? menuWidth : 0) + .5;
+              if (overflow != next) {
+                setState(() => overflow = next);
+              }
+              reveal();
+              return false;
+            },
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              controller: controller,
+              child: Row(
+                spacing: VectorTab.gap,
+                children: [
+                  for (final item in entries)
+                    KeyedSubtree(
+                      key: keys.putIfAbsent(item?['id'], () => GlobalKey()),
+                      child: widget.buildTab(item),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (overflow)
+          SizedBox(
+            width: menuWidth,
+            child: PopupMenuButton<int>(
+              key: const ValueKey('all-project-groups'),
+              tooltip: 'Все группы этапа',
+              icon: const VectorIcon(Icons.expand_more, size: 17),
+              padding: EdgeInsets.zero,
+              onSelected: (i) => widget.onSelect(entries[i]),
+              itemBuilder: (_) => [
+                for (final (i, g) in entries.indexed)
+                  CheckedPopupMenuItem<int>(
+                    value: i,
+                    checked: g == widget.selected,
+                    child: Text(
+                      '${g?['title'] ?? context.ui('Все')}   ${g == null ? widget.total : widget.counts[g['id']] ?? 0}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }

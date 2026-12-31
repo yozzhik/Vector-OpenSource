@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'vector_icon.dart';
 import 'vector_palette.dart';
 
+export 'vector_tab.dart';
+
 /// Navigation, inset work panels and floating controls share one set of
 /// surfaces. Derive tints from the workspace theme, including high contrast.
 extension WorkspaceUI on BuildContext {

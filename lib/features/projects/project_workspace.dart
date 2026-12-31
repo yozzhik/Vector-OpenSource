@@ -583,6 +583,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     bool brief = false,
   }) => PopupMenuButton<String>(
     tooltip: label,
+    borderRadius: VectorTab.round,
     onSelected: choose,
     itemBuilder: (_) => [
       for (final e in values.entries)
@@ -657,56 +658,69 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     },
     brief: brief,
   );
-  Widget modes({bool labels = false}) => Row(
-    spacing: 3,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final (mode, label, icon) in [
-        (ProjectView.list, 'Список', Icons.list),
-        (ProjectView.board, 'Доска', Icons.view_kanban_outlined),
-        (
-          ProjectView.calendar,
-          'Календарь проекта',
-          Icons.calendar_month_outlined,
-        ),
-      ])
-        IconButton(
-          tooltip: context.ui(label),
-          style: IconButton.styleFrom(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(5),
-            ),
-            backgroundColor: view == mode
-                ? color(VectorColor.accentSoft)
-                : null,
-            foregroundColor: color(
-              view == mode ? VectorColor.accent : VectorColor.text3,
-            ),
-            minimumSize: const Size(30, 30),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
+  ButtonStyle get smallTool => IconButton.styleFrom(
+    minimumSize: const Size(32, 32),
+    padding: EdgeInsets.zero,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    foregroundColor: color(VectorColor.text2),
+    shape: const RoundedRectangleBorder(borderRadius: VectorTab.round),
+  );
+  Widget modes({bool labels = false}) => Container(
+    padding: const EdgeInsets.all(2),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: color(VectorColor.stroke1)),
+      color: color(VectorColor.bg1),
+    ),
+    child: Row(
+      spacing: 2,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (mode, label, icon) in [
+          (ProjectView.list, 'Список', Icons.list),
+          (ProjectView.board, 'Доска', Icons.view_kanban_outlined),
+          (
+            ProjectView.calendar,
+            'Календарь проекта',
+            Icons.calendar_month_outlined,
           ),
-          onPressed: () => navigate(mode),
-          icon: labels
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      VectorIcon(icon, size: 15),
-                      const SizedBox(width: 6),
-                      Text(
-                        context.ui(
-                          mode == ProjectView.calendar ? 'Календарь' : label,
+        ])
+          IconButton(
+            tooltip: context.ui(label),
+            style: IconButton.styleFrom(
+              shape: RoundedRectangleBorder(borderRadius: VectorTab.round),
+              backgroundColor: view == mode
+                  ? color(VectorColor.accentSoft)
+                  : null,
+              foregroundColor: color(
+                view == mode ? VectorColor.accent : VectorColor.text3,
+              ),
+              minimumSize: const Size(30, 30),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: EdgeInsets.zero,
+            ),
+            onPressed: () => navigate(mode),
+            icon: labels
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        VectorIcon(icon, size: 15),
+                        const SizedBox(width: 6),
+                        Text(
+                          context.ui(
+                            mode == ProjectView.calendar ? 'Календарь' : label,
+                          ),
+                          style: const TextStyle(fontSize: 13),
                         ),
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ],
-                  ),
-                )
-              : VectorIcon(icon, size: 16),
-        ),
-    ],
+                      ],
+                    ),
+                  )
+                : VectorIcon(icon, size: 16),
+          ),
+      ],
+    ),
   );
   @override
   Widget build(BuildContext context) {

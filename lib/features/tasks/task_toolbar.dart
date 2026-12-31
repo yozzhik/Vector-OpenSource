@@ -12,6 +12,7 @@ extension _TaskToolbar on MinePageState {
   }) {
     final color = _c(active ? VectorColor.accent : VectorColor.text2);
     return PopupMenuButton<T>(
+      borderRadius: VectorTab.round,
       tooltip: hint,
       onSelected: select,
       position: PopupMenuPosition.under,
@@ -163,52 +164,35 @@ extension _TaskToolbar on MinePageState {
             TaskWindow.today when count > 0 => VectorColor.accent,
             _ => VectorColor.text3,
           };
-    return Semantics(
+    return VectorTab(
+      key: ValueKey('period-${p.name}'),
       selected: active,
-      button: true,
-      child: InkWell(
-        onTap: () => filter(() => state.period = p),
-        splashFactory: MediaQuery.disableAnimationsOf(context)
-            ? NoSplash.splashFactory
-            : null,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            vertical: 8,
-            horizontal: compact ? 9 : 12,
-          ),
-          decoration: BoxDecoration(
-            color: active ? _c(VectorColor.accentSoft) : null,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-            border: Border(
-              bottom: BorderSide(
-                width: 2,
-                color: active ? _c(VectorColor.accent) : Colors.transparent,
-              ),
+      tint: true,
+      kind: compact ? TabKind.compact : TabKind.section,
+      height: compact ? 32 : 36,
+      onTap: () => filter(() => state.period = p),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            p.title,
+            style: TextStyle(
+              fontSize: compact ? 13 : 14,
+              fontWeight: FontWeight.w600,
+              color: _c(active ? VectorColor.accent : VectorColor.text2),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                p.title,
-                style: TextStyle(
-                  fontSize: compact ? 13 : 14,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  color: _c(active ? VectorColor.accent : VectorColor.text2),
-                ),
-              ),
-              SizedBox(width: compact ? 6 : 9),
-              Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: compact ? 14 : 16,
-                  fontWeight: FontWeight.w600,
-                  color: _c(color),
-                ),
-              ),
-            ],
+          SizedBox(width: compact ? 6 : 8),
+          Text(
+            '$count',
+            style: TextStyle(
+              fontSize: compact ? 12 : 13,
+              fontWeight: FontWeight.w600,
+              color: _c(color),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -511,7 +495,8 @@ extension _TaskToolbar on MinePageState {
                   Expanded(
                     child: Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: width >= roomyPeriodsWidth ? 12 : 4,
+                      spacing: VectorTab.gap,
+                      runSpacing: 4,
                       children: [
                         for (final p in TaskWindow.values)
                           periodButton(p, width < roomyPeriodsWidth),

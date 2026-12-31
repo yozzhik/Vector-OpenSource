@@ -32,7 +32,7 @@ const inlinePriorities = {
   '': 'Без приоритета',
 };
 
-Widget statusGlyph(BuildContext context, String? status) => Icon(
+Widget statusGlyph(BuildContext context, String? status) => VectorIcon(
   switch (status) {
     'doing' => Icons.timelapse_outlined,
     'done' => Icons.task_alt,
@@ -227,7 +227,7 @@ class TaskFieldMenu {
         _ => VectorColor.text3,
       });
   static Widget priorityGlyph(BuildContext context, String rank) => CustomPaint(
-    size: const Size(15, 12),
+    size: const Size(16, 16),
     painter: _PriorityBars(
       switch (rank) {
         'high' => 3,
@@ -236,7 +236,9 @@ class TaskFieldMenu {
         _ => 0,
       },
       tone(context, rank),
-      context.appearance.color(VectorColor.stroke4),
+      context.appearance.color(
+        rank.isEmpty ? VectorColor.text3 : VectorColor.stroke4,
+      ),
     ),
   );
 }
@@ -300,9 +302,7 @@ class InlineTaskFields extends StatelessWidget {
                   ).pick(ctx, target, field, value, values),
             style:
                 TextButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: field == TaskField.due ? 2 : 4,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   minimumSize: const Size(34, 32),
                   alignment: field == TaskField.due
                       ? Alignment.centerLeft
@@ -312,7 +312,7 @@ class InlineTaskFields extends StatelessWidget {
                   animationDuration: Duration.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                 ).copyWith(
                   side: WidgetStateProperty.resolveWith(
@@ -430,11 +430,11 @@ class _EmptyOwner extends StatelessWidget {
   final Color color;
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _OwnerRing(color.withValues(alpha: .45)),
+    painter: _OwnerRing(color.withValues(alpha: .62)),
     child: SizedBox.square(
       dimension: 24,
       child: Center(
-        child: VectorIcon(Icons.person_outline, size: 15, color: color),
+        child: VectorIcon(Icons.person_outline, size: 16, color: color),
       ),
     ),
   );
@@ -468,11 +468,11 @@ class _PriorityBars extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint();
     for (var i = 0; i < 3; i++) {
-      final height = 4.0 * (i + 1);
+      final height = 3.0 + 4.5 * i;
       paint.color = i < level ? active : inactive;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(5.5 * i, size.height - height, 3, height),
+          Rect.fromLTWH(.5 + 5.8 * i, 14 - height, 3.2, height),
           const Radius.circular(.8),
         ),
         paint,

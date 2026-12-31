@@ -233,6 +233,39 @@ void main() {
     return store;
   }
 
+  testWidgets('Narrow source search preserves the selection and prompt', (
+    t,
+  ) async {
+    final store = await open(t);
+    final before = store.document.encode();
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(510, 450);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpAndSettle();
+    final request = find.byKey(const ValueKey('ai-request'));
+    await t.tap(request);
+    await t.pumpAndSettle();
+    expect(find.text('Что дальше?'), findsOneWidget);
+    await t.tap(find.byType(TextField));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    final field = find.byType(TextField);
+    expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    await t.enterText(field, 'нет совпадений');
+    await t.pumpAndSettle();
+    expect(find.text('Поля'), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Поля'), findsOneWidget);
+    await t.tap(request);
+    await t.pumpAndSettle();
+    expect(find.text('Запрос · 1'), findsOneWidget);
+    expect(find.text('Что дальше?'), findsOneWidget);
+    expect(store.document.encode(), before);
+  });
   testWidgets('Keyboard review, remove and clear without persistence', (
     t,
   ) async {

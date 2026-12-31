@@ -122,65 +122,42 @@ extension _LabToolbar on _ProjectNotesState {
                       'Файлы',
                       'Карта связей',
                     ].indexed)
-                      Semantics(
+                      VectorTab(
+                        kind: TabKind.compact,
                         selected: section == i,
-                        button: true,
-                        child: InkWell(
-                          onTap: () {
-                            if (section == i) return;
-                            if (editing && section == 0) _flushDraft();
-                            if (editing && i == 0 && !live) {
-                              final note = editingNote;
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted &&
-                                    _visible &&
-                                    editing &&
-                                    section == 0 &&
-                                    identical(editingNote, note)) {
-                                  (lastEditorFocus ?? bodyFocus).requestFocus();
-                                }
-                              });
-                            }
-                            _refresh(() {
-                              section = i;
-                              _drawer = false;
+                        height: 32,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: _narrow ? 6 : 10,
+                        ),
+                        onTap: () {
+                          if (section == i) return;
+                          if (editing && section == 0) _flushDraft();
+                          if (editing && i == 0 && !live) {
+                            final note = editingNote;
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted &&
+                                  _visible &&
+                                  editing &&
+                                  section == 0 &&
+                                  identical(editingNote, note)) {
+                                (lastEditorFocus ?? bodyFocus).requestFocus();
+                              }
                             });
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: context.appearance.compactTabs
-                                  ? BorderRadius.circular(7)
-                                  : const BorderRadius.vertical(
-                                      top: Radius.circular(7),
-                                    ),
-                              border: Border.all(
-                                color: section == i
-                                    ? color(VectorColor.stroke2)
-                                    : Colors.transparent,
-                              ),
-                              color: section == i
-                                  ? color(VectorColor.accentSoft)
-                                  : null,
-                            ),
-                            padding: EdgeInsets.only(
-                              left: _narrow ? 5 : 10,
-                              right: _narrow ? 5 : 10,
-                              top: 7,
-                              bottom: 7,
-                            ),
-                            child: Text(
-                              context.ui(label),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: section == i
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: color(
-                                  section == i
-                                      ? VectorColor.accent
-                                      : VectorColor.text3,
-                                ),
-                              ),
+                          }
+                          _refresh(() {
+                            section = i;
+                            _drawer = false;
+                          });
+                        },
+                        child: Text(
+                          context.ui(label),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: color(
+                              section == i
+                                  ? VectorColor.accent
+                                  : VectorColor.text2,
                             ),
                           ),
                         ),

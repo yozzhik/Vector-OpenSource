@@ -6,6 +6,7 @@ import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../domain/ai_context.dart';
 import '../../shared/vector_dialog.dart';
+import '../../shared/workspace_layout.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
@@ -52,6 +53,9 @@ class _DraftState extends State<_Draft> {
   late ContextSelection available;
   final selected = <ContextKey, ContextLine>{};
   final query = TextEditingController(), prompt = TextEditingController();
+  final sourceFocus = FocusNode();
+  final promptFocus = FocusNode();
+  final sourceScroll = ScrollController();
   String? notice;
   bool success = false;
   int generation = 0;
@@ -66,6 +70,9 @@ class _DraftState extends State<_Draft> {
 
   @override
   void dispose() {
+    sourceScroll.dispose();
+    sourceFocus.dispose();
+    promptFocus.dispose();
     query.dispose();
     prompt.dispose();
     super.dispose();
@@ -172,6 +179,7 @@ class _DraftState extends State<_Draft> {
   }) => TextField(
     key: ValueKey((search, generation)),
     controller: controller,
+    focusNode: search ? sourceFocus : promptFocus,
     enableIMEPersonalizedLearning: false,
     autocorrect: false,
     enableSuggestions: false,
@@ -180,6 +188,17 @@ class _DraftState extends State<_Draft> {
     cursorColor: _c(VectorColor.accent),
     style: TextStyle(fontSize: 14, color: _c(VectorColor.text1)),
     decoration: InputDecoration(
+      suffixIcon: search && query.text.isNotEmpty
+          ? IconButton(
+              tooltip: 'Сбросить поиск источников',
+              icon: const VectorIcon(Icons.close, size: 16),
+              onPressed: resetSearch,
+            )
+          : null,
+      suffixIconConstraints: const BoxConstraints.tightFor(
+        width: 30,
+        height: 30,
+      ),
       prefixIcon: search
           ? VectorIcon(Icons.search, size: 16, color: _c(VectorColor.text3))
           : null,
@@ -190,7 +209,7 @@ class _DraftState extends State<_Draft> {
       hintText: hint,
       hintStyle: TextStyle(color: _c(VectorColor.text3), fontSize: 13),
       filled: true,
-      fillColor: _c(VectorColor.bg2),
+      fillColor: _c(search ? VectorColor.bg2 : VectorColor.bg1),
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       enabledBorder: OutlineInputBorder(
@@ -204,6 +223,7 @@ class _DraftState extends State<_Draft> {
     ),
     onChanged: (_) => setState(() {
       if (!search) notice = null;
+      if (search && sourceScroll.hasClients) sourceScroll.jumpTo(0);
     }),
   );
 
@@ -224,7 +244,7 @@ class _DraftState extends State<_Draft> {
     final label = [
       item.kind.label,
       ?item.status,
-      if (!preview && !project && query.text.isNotEmpty) ?parent?.title,
+      if ((preview || query.text.isNotEmpty) && !project) ?parent?.title,
     ].join(' · ');
     final action = preview || active ? 'Убрать' : 'Добавить';
     return Semantics(
@@ -235,15 +255,22 @@ class _DraftState extends State<_Draft> {
         color: active && !preview
             ? _c(VectorColor.accentSoft)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: VectorTab.round,
         clipBehavior: Clip.antiAlias,
         animationDuration: Duration.zero,
         child: InkWell(
+          key: ValueKey((preview, key)),
+          borderRadius: VectorTab.round,
           onTap: () => toggle(key),
           focusColor: _c(VectorColor.accentLine),
           hoverColor: _c(VectorColor.hover),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(project || preview ? 9 : 24, 9, 9, 9),
+            padding: EdgeInsets.fromLTRB(
+              project || preview ? 9 : 19,
+              context.appearance.compact ? 5 : 7,
+              8,
+              context.appearance.compact ? 5 : 7,
+            ),
             child: Row(
               children: [
                 VectorIcon(
@@ -260,11 +287,17 @@ class _DraftState extends State<_Draft> {
                     children: [
                       line(
                         item.title,
-                        size: 14,
-                        bold: project,
+                        size: preview ? 14 : 13.5,
+                        bold: project || active,
                         lines: preview ? null : 2,
                       ),
-                      line(label, size: 12, tone: VectorColor.text3, lines: 1),
+                      if (preview || !project)
+                        line(
+                          label,
+                          size: 12,
+                          tone: VectorColor.text3,
+                          lines: 1,
+                        ),
                     ],
                   ),
                 ),
@@ -288,7 +321,20 @@ class _DraftState extends State<_Draft> {
     );
   }
 
-  Widget sources() {
+  void resetSearch() {
+    setState(query.clear);
+    if (sourceScroll.hasClients) sourceScroll.jumpTo(0);
+    sourceFocus.requestFocus();
+  }
+
+  void findSource() {
+    setState(() => _request = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) sourceFocus.requestFocus();
+    });
+  }
+
+  Widget sources({bool narrow = false}) {
     final filter = query.text.trim().toLowerCase();
     final entries = available.entries
         .where((e) => e.value.title.toLowerCase().contains(filter))
@@ -296,46 +342,54 @@ class _DraftState extends State<_Draft> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: line('Источники', size: 17, bold: true)),
-            Text(
-              '${entries.length}',
-              style: TextStyle(
-                fontSize: 13,
-                color: context.appearance.color(VectorColor.text3),
-              ),
+        if (!narrow) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 3, 7, 13),
+            child: Row(
+              children: [
+                Expanded(child: line('Источники', size: 17, bold: true)),
+                line('${entries.length}', tone: VectorColor.text3),
+              ],
             ),
-            if (query.text.isNotEmpty)
-              IconButton(
-                tooltip: 'Сбросить поиск источников',
-                icon: const Icon(Icons.close, size: 15),
-                onPressed: () => setState(query.clear),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
+          ),
+          Divider(height: 1, color: _c(VectorColor.stroke1)),
+          const SizedBox(height: 12),
+        ],
         field(query, 'Найти по названию', search: true),
         const SizedBox(height: 10),
-        if (entries.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: line(
-              filter.isEmpty
-                  ? 'Нет доступных материалов проекта'
-                  : 'Ничего не найдено',
-              tone: VectorColor.text3,
-            ),
-          ),
         Expanded(
-          child: ListView.builder(
-            primary: false,
-            itemCount: entries.length,
-            itemBuilder: (_, i) {
-              final e = entries[i];
-              return row(e.key, e.value, preview: false);
-            },
-          ),
+          child: entries.isEmpty
+              ? SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: line(
+                      filter.isEmpty
+                          ? 'Нет доступных материалов проекта'
+                          : 'Ничего не найдено',
+                      tone: VectorColor.text3,
+                    ),
+                  ),
+                )
+              : Scrollbar(
+                  controller: sourceScroll,
+                  child: ListView.builder(
+                    key: const PageStorageKey('ai-sources'),
+                    controller: sourceScroll,
+                    padding: const EdgeInsets.only(right: 4, bottom: 12),
+                    itemCount: entries.length,
+                    itemBuilder: (_, i) {
+                      final e = entries[i];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          top: i > 0 && e.key.kind == ContextKind.project
+                              ? 14
+                              : 2,
+                        ),
+                        child: row(e.key, e.value, preview: false),
+                      );
+                    },
+                  ),
+                ),
         ),
       ],
     );
@@ -349,7 +403,7 @@ class _DraftState extends State<_Draft> {
       Row(
         children: [
           Expanded(
-            child: line('В запросе · ${selected.length}', size: 17, bold: true),
+            child: line('В запросе · ${selected.length}', size: 16, bold: true),
           ),
           TextButton(
             style: vectorActionStyle(appearance: context.appearance),
@@ -378,10 +432,15 @@ class _DraftState extends State<_Draft> {
       ] else
         Expanded(
           child: selected.isEmpty
-              ? const WorkspaceEmpty(
+              ? WorkspaceEmpty(
                   Icons.layers_outlined,
-                  'Добавьте материалы слева',
-                  hint: 'Выберите проект или отдельные задачи. Здесь появится состав запроса.',
+                  'Выберите материалы',
+                  hint: 'Добавьте проект, задачу или заметку из списка слева.',
+                  action: TextButton.icon(
+                    onPressed: findSource,
+                    icon: const VectorIcon(Icons.search, size: 16),
+                    label: const Text('Найти источник · Ctrl+F'),
+                  ),
                 )
               : ListView(
                   primary: false,
@@ -402,6 +461,7 @@ class _DraftState extends State<_Draft> {
             ),
           ),
         ),
+      const SizedBox(height: 12),
       field(prompt, 'Что нужно уточнить по выбранным материалам?'),
       const SizedBox(height: 12),
       Row(
@@ -428,110 +488,150 @@ class _DraftState extends State<_Draft> {
     ],
   );
 
+  Widget _heading(bool narrow) {
+    return Row(
+      children: [
+        Expanded(
+          child: WorkspaceTitle(
+            'Контекст для ИИ',
+            Icons.auto_awesome_outlined,
+            small: narrow,
+          ),
+        ),
+        Tooltip(
+          message: 'Демо / внешние запросы выключены',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              VectorIcon(
+                Icons.shield_outlined,
+                size: 16,
+                color: _c(VectorColor.text2),
+              ),
+              const SizedBox(width: 7),
+              line(
+                narrow ? 'Локально' : 'Демо / внешние запросы выключены',
+                size: 12.5,
+                tone: VectorColor.text2,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.enter, control: true): check,
-    },
-    child: Material(
-      color: _c(VectorColor.bg1),
-      child: LayoutBuilder(
-        builder: (_, box) {
-          final pad = box.maxWidth < 860 ? 16.0 : 26.0;
-          if (box.maxWidth < 680 ||
-              box.maxHeight < 480 ||
-              MediaQuery.textScalerOf(context).scale(14) > 18) {
-            return Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  line(
-                    'Демо / внешние запросы выключены',
-                    tone: VectorColor.accent,
-                    bold: true,
-                    size: 12,
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      final narrow =
+          box.maxWidth < 725 ||
+          box.maxHeight < 490 ||
+          MediaQuery.textScalerOf(context).scale(14) > 18;
+      final pad = box.maxWidth >= 930 ? 28.0 : 16.0;
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+            if (narrow &&
+                selected.isNotEmpty &&
+                prompt.text.trim().isNotEmpty) {
+              setState(() => _request = true);
+            }
+            check();
+          },
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+              findSource,
+          if (query.text.isNotEmpty)
+            const SingleActivator(LogicalKeyboardKey.escape): resetSearch,
+        },
+        child: Material(
+          color: _c(VectorColor.bg0),
+          child: narrow
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final request in [false, true])
-                        TextButton(
-                          onPressed: () => setState(() => _request = request),
-                          style: vectorActionStyle(
-                            appearance: context.appearance,
-                            primary: request == _request,
-                          ),
-                          child: Text(
-                            request
-                                ? 'Запрос · ${selected.length}'
-                                : 'Источники',
-                          ),
-                        ),
+                      _heading(true),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: VectorTab.gap,
+                        children: [
+                          for (final value in [false, true])
+                            VectorTab(
+                              key: ValueKey(
+                                value ? 'ai-request' : 'ai-sources',
+                              ),
+                              kind: TabKind.section,
+                              tint: true,
+                              selected: _request == value,
+                              height: 33,
+                              onTap: () => setState(() => _request = value),
+                              child: line(
+                                value
+                                    ? 'Запрос · ${selected.length}'
+                                    : 'Источники',
+                                tone: _request == value
+                                    ? VectorColor.accent
+                                    : VectorColor.text2,
+                                bold: true,
+                              ),
+                            ),
+                        ],
+                      ),
+                      Divider(height: 1, color: _c(VectorColor.stroke1)),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: _request
+                            ? SingleChildScrollView(
+                                primary: false,
+                                child: preview(stacked: true),
+                              )
+                            : sources(narrow: true),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Expanded(
-                    child: _request
-                        ? SingleChildScrollView(
-                            primary: false,
-                            child: preview(stacked: true),
-                          )
-                        : sources(),
-                  ),
-                ],
-              ),
-            );
-          }
-          return Padding(
-            padding: EdgeInsets.all(pad),
-            child: Column(
-              children: [
-                Row(
+                )
+              : Row(
                   children: [
-                    Expanded(
-                      child: WorkspaceTitle(
-                        'Контекст для ИИ',
-                        Icons.auto_awesome_outlined,
-                        small: box.maxWidth < 700,
-                      ),
-                    ),
-                    line(
-                      'Демо / внешние запросы выключены',
-                      tone: VectorColor.accent,
-                      bold: true,
-                    ),
-                  ],
-                ),
-                SizedBox(height: pad),
-                Expanded(
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: (box.maxWidth * .38).clamp(220, 430),
-                        child: Container(
-                          decoration: context.workPanel(base: VectorColor.bg1),
-                          padding: EdgeInsets.all(pad * .6),
+                    WorkspacePane(
+                      maximum: box.maxWidth - 490,
+                      child: ColoredBox(
+                        color: _c(VectorColor.bg1),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 15, 12, 0),
                           child: sources(),
                         ),
                       ),
-                      SizedBox(width: pad * .7),
-                      Expanded(
-                        child: Container(
-                          decoration: context.workPanel(base: VectorColor.bg1),
-                          padding: EdgeInsets.all(pad * .6),
-                          child: preview(),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(pad, 20, pad, 16),
+                        child: Column(
+                          children: [
+                            _heading(box.maxWidth < 850),
+                            const SizedBox(height: 14),
+                            Divider(height: 1, color: _c(VectorColor.stroke1)),
+                            const SizedBox(height: 12),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 920,
+                                  ),
+                                  child: preview(),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
-      ),
-    ),
+        ),
+      );
+    },
   );
 }

@@ -262,7 +262,7 @@ void main() {
         false,
       );
       await tap(t, key('projects-filter'));
-      await tap(t, find.text('В работе').last);
+      await tap(t, find.widgetWithText(CheckedPopupMenuItem<int>, 'В работе'));
       expect(find.text('1 / 80'), findsOneWidget);
     },
   );

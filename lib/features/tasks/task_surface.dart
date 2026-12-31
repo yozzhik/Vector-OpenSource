@@ -282,7 +282,7 @@ class TaskDeleteButton extends StatelessWidget {
           fixedSize: const Size.square(30),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        icon: const VectorIcon(Icons.delete_outline, size: 17),
+        icon: const VectorIcon(Icons.delete_outline, size: 16),
         onPressed:
             surface.busy ||
                 !TaskActionTarget(

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/vector_palette.dart';
+import '../../shared/vector_tab.dart';
+import '../../shared/vector_icon.dart';
 import '../tasks/task_appearance.dart';
 
 typedef _Option = (String, String, bool, VoidCallback);
@@ -531,36 +533,55 @@ class _Sample extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: box.copyWith(
-                    color: c(
-                      v.compactTabs || v.tintedGroups
-                          ? VectorColor.accentSoft
-                          : VectorColor.bg1,
-                    ),
-                    borderRadius: v.compactTabs
-                        ? BorderRadius.circular(8)
-                        : const BorderRadius.vertical(top: Radius.circular(8)),
-                  ),
-                  child: Text(
-                    '${context.ui("Все")}   2',
-                    style: TextStyle(color: c(VectorColor.accent)),
-                  ),
+            SheetBaseline(
+              appearance: v,
+              attached: !tiles && !v.compactTabs,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: VectorTab.gap,
+                  children: [
+                    for (final (title, active) in [
+                      (context.ui('Все'), true),
+                      (v.english ? 'Development' : 'Разработка', false),
+                    ])
+                      VectorTab(
+                        appearance: v,
+                        selected: active,
+                        tint: v.tintedGroups,
+                        onTap: null,
+                        height: v.compact ? 30 : 37,
+                        kind: v.compactTabs
+                            ? TabKind.compact
+                            : tiles
+                            ? TabKind.section
+                            : TabKind.sheet,
+                        child: Text(
+                          '$title   2',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: c(
+                              active ? VectorColor.accent : VectorColor.text2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (v.alwaysAdd) const VectorIcon(Icons.add, size: 16),
+                  ],
                 ),
-                Text(v.english ? '   Development   2' : '   Разработка   2'),
-                if (v.alwaysAdd) const Icon(Icons.add, size: 16),
-              ],
+              ),
             ),
-            if (v.compactTabs) const SizedBox(height: 8),
+            if (v.compactTabs || tiles) const SizedBox(height: 8),
             Container(
-              decoration: tiles ? null : box,
+              decoration: tiles
+                  ? null
+                  : v.compactTabs
+                  ? box
+                  : BoxDecoration(color: c(VectorColor.bg1)),
+              foregroundDecoration: tiles || v.compactTabs
+                  ? null
+                  : SheetOutline(c(VectorColor.stroke1)),
               child: Column(
                 children: [
                   for (var i = 0; i < 2; i++)
@@ -584,7 +605,7 @@ class _Sample extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            Icon(
+                            VectorIcon(
                               Icons.radio_button_unchecked,
                               color: c(VectorColor.text3),
                               size: 18,

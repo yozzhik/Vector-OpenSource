@@ -1,7 +1,10 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
+import 'package:vector/shared/vector_tab.dart';
+import 'package:vector/features/projects/project_quick_field.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/app/app_page.dart';
@@ -44,6 +47,147 @@ Future<void> choose(WidgetTester t, String id) async {
 }
 
 void main() {
+  test(
+    'Tab text remains legible across all themes and temperature presets',
+    () {
+      var minimum = double.infinity;
+      for (final theme in VectorTheme.values) {
+        for (final warm in [true, false]) {
+          for (final contrast in [false, true]) {
+            final c = VectorAppearance(
+              theme: theme,
+              warm: warm,
+              contrast: contrast,
+            ).color;
+            for (final (ink, paper) in [
+              (c(VectorColor.accent), c(VectorColor.bg1)),
+              (c(VectorColor.text2), c(VectorColor.bg2)),
+              (c(VectorColor.text2), c(VectorColor.bg1)),
+            ]) {
+              final a = ink.computeLuminance(), b = paper.computeLuminance();
+              final ratio = (math.max(a, b) + .05) / (math.min(a, b) + .05);
+              minimum = math.min(minimum, ratio);
+              expect(
+                ratio,
+                greaterThanOrEqualTo(4.5),
+                reason: '$theme warm=$warm contrast=$contrast',
+              );
+            }
+          }
+        }
+      }
+      debugPrint('Tab label minimum contrast ${minimum.toStringAsFixed(2)}:1');
+    },
+  );
+  for (final (width, scale) in [(800, 150), (1440, 100), (1919, 100)]) {
+    testWidgets(
+      'Stage tabs join the sheet without a toolbar gap $width at $scale%',
+      (t) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = Size(width.toDouble(), 840);
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        final s = _Store(), data = s.document.data;
+        final p = createProject(
+          title: 'Студия',
+          color: '#9dccb8',
+          stages: true,
+        );
+        final id = p['stages'].first['id'];
+        p['stages'].first['title'] = 'Дизайн';
+        p['groups'] = [
+          for (final entry in ['Direction', 'Interface'])
+            <String, dynamic>{'id': entry, 'title': entry, 'stageId': id},
+        ];
+        data['projects'].add(p);
+        s.localTabs[data['activeWs']] = <String, dynamic>{
+          ...(WorkingTabs()..visit(stageRoute(p['id'], id))).encode(),
+          'appearance': {'scale': scale},
+        };
+        await t.pumpWidget(MyApp(store: s, enableAutomaticUpdates: false));
+        await t.pumpAndSettle();
+        final first = find.byKey(const ValueKey('project-group-null'));
+        final next = find.byKey(const ValueKey('project-group-Direction'));
+        final input = find.byType(ProjectQuickField);
+        final rect = t.getRect(next);
+        expect(t.getBottomLeft(first).dy, closeTo(t.getTopLeft(input).dy, .01));
+        expect(
+          t.getTopLeft(first).dx,
+          closeTo(
+            t.getTopLeft(find.byKey(const ValueKey('project-groups-bar'))).dx,
+            .01,
+          ),
+        );
+        expect(
+          rect.left - t.getRect(first).right,
+          closeTo(VectorTab.gap * scale / 100, .01),
+        );
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(rect.center);
+        await t.pumpAndSettle();
+        expect(t.getRect(next), rect);
+        await mouse.down(rect.center);
+        await t.pump(const Duration(milliseconds: 110));
+        expect(t.getRect(next), rect);
+        await mouse.up();
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pumpAndSettle();
+        expect(t.widget<VectorTab>(next).selected, isTrue);
+        expect(t.getBottomLeft(next).dy, closeTo(t.getTopLeft(input).dy, .01));
+        expect(find.text('Добавить задачу в «Direction»'), findsOneWidget);
+        await mouse.removePointer();
+        await t.enterText(
+          find.descendant(of: input, matching: find.byType(TextField)).first,
+          'Правка',
+        );
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await t.pumpAndSettle();
+        expect(data['tasks'].single['groupId'], 'Direction');
+        expect(data['tasks'].single['stageId'], id);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+  testWidgets(
+    'Group picker reveals a selected group outside the current viewport',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(800, 820);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final s = _Store(), data = s.document.data;
+      final p = createProject(title: 'Студия', color: '#9dccb8', stages: true);
+      final id = p['stages'].first['id'];
+      p['groups'] = [
+        for (var i = 0; i < 22; i++)
+          <String, dynamic>{'id': 'g$i', 'title': 'Монтаж $i', 'stageId': id},
+      ];
+      data['projects'].add(p);
+      s.localTabs[data['activeWs']] = <String, dynamic>{
+        ...(WorkingTabs()..visit(stageRoute(p['id'], id))).encode(),
+        'appearance': {'scale': 150},
+      };
+      await t.pumpWidget(MyApp(store: s, enableAutomaticUpdates: false));
+      await t.pumpAndSettle();
+      final tab = find.byKey(const ValueKey('project-group-g9'));
+      expect(tab.hitTestable(), findsNothing);
+      await t.tap(find.byKey(const ValueKey('all-project-groups')));
+      await t.pumpAndSettle();
+      final choice = find.widgetWithText(
+        CheckedPopupMenuItem<int>,
+        'Монтаж 9   0',
+      );
+      await Scrollable.ensureVisible(t.element(choice), alignment: .5);
+      await t.pumpAndSettle();
+      await t.tap(choice);
+      await t.pumpAndSettle();
+      expect(t.widget<VectorTab>(tab).selected, isTrue);
+      expect(tab.hitTestable(), findsOneWidget);
+      expect(find.text('Добавить задачу в «Монтаж 9»'), findsOneWidget);
+    },
+  );
+
   test(
     'Only known settings are decoded. Defaults keep the original widths',
     () {

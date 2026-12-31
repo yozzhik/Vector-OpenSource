@@ -67,6 +67,20 @@ class VectorIcon extends StatelessWidget {
         '<path d="M4 3h12l5 5v13H3V3zm3 1v6h9V4M7 21v-7h10v7"/>',
     Icons.account_tree_outlined: '<rect x="3" y="8" width="6" height="7" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 12h3M15 6h-3v12h3"/>',
     Icons.delete_forever_outlined: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    Icons.sort: '<path d="M5 4v15m-3-3 3 3 3-3M11 6h11M11 12h8m-8 6h5"/>',
+    Icons.play_circle_outline:
+        '<circle cx="12" cy="12" r="9.5"/><path d="m10 8 6 4-6 4Z"/>',
+    Icons.timelapse_outlined:
+        '<circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/>',
+    Icons.task_alt:
+        '<circle cx="12" cy="12" r="9.5"/><path d="m7 12 3 3 7-7"/>',
+    Icons.view_headline_rounded: '<path d="M3 5h18M3 12h18M3 19h18"/>',
+    Icons.view_agenda_outlined: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>',
+    Icons.filter_list: '<path d="M3 5h18M6 12h12m-9 7h6"/>',
+    Icons.shield_outlined: '<path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z"/><path d="m8 12 3 3 5-6"/>',
+    Icons.bookmark_add_outlined: '<path d="M6 21V5c0-1 .9-2 2-2h8c1 0 2 1 2 2v16l-6-4-6 4Z"/><path d="M9 10h6m-3-3v6"/>',
+    Icons.menu_open: '<path d="M3 6h18M3 12h10M3 18h18M21 9l-3 3 3 3"/>',
+    Icons.notifications_none: '<path d="M18 10a6 6 0 1 0-12 0c0 5-2 6-2 7h16c0-1-2-2-2-7zm-8 10q2 3 4 0"/>',
   };
   @override
   Widget build(BuildContext context) {
