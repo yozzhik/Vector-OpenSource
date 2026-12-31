@@ -740,7 +740,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           onContext: projectMenu,
           store: widget.store,
           onChanged: () => setState(() {}),
-          open: (id) => _go(AppPage.project, id),
+          open: (id) => visit(
+            _session.projectEntry(id, RouteIndex(widget.store.document.data)),
+          ),
         )
       : _projectView != null && _project != null
       ? ProjectWorkspace(

@@ -225,6 +225,7 @@ extension _ShellNavigation on _MyHomePageState {
       return false;
     }
     var accepted = false;
+    final closingDrawer = _drawer;
     if (!background) _drawer = false;
     changeTabs(
       () => accepted = _session.visit(
@@ -238,7 +239,7 @@ extension _ShellNavigation on _MyHomePageState {
           !reuse &&
           !separate &&
           !background &&
-          !_useRail &&
+          !closingDrawer &&
           _selected == null &&
           target != _route &&
           (_page == AppPage.project || _page == AppPage.stage) &&
@@ -407,8 +408,12 @@ extension _ShellNavigation on _MyHomePageState {
 
   void sidebarGo(AppPage page, [String? id]) {
     final keys = HardwareKeyboard.instance;
+    final target =
+        page == AppPage.project && id != null && !keys.isControlPressed
+        ? _session.projectEntry(id, RouteIndex(widget.store.document.data))
+        : (page: page, id: id);
     visit(
-      (page: page, id: id),
+      target,
       reuse: !keys.isControlPressed,
       separate: keys.isControlPressed,
       background: keys.isControlPressed && !keys.isShiftPressed,

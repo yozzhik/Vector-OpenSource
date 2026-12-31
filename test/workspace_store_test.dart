@@ -342,6 +342,8 @@ void main() {
     final reopened = await WorkspaceStore.open(directory);
     addTearDown(reopened.close);
     expect(reopened.localTabs[first]['stageRail'], ['b']);
+    expect(reopened.localTabs[first]['stageStrip'], ['a']);
+    expect(reopened.localTabs['second']['stageStrip'], isEmpty);
     expect(reopened.localTabs[first]['taskAppearance'], {'lines': false});
     expect(reopened.localTabs['second']['stageRail'], ['a']);
   });
@@ -368,6 +370,7 @@ void main() {
       await block.delete();
       await store.saveStageRail('a', false);
       expect(store.localTabs[space]['stageRail'], isEmpty);
+      expect(store.localTabs[space]['stageStrip'], ['a']);
     },
   );
 

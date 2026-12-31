@@ -202,7 +202,14 @@ extension _Roadmap on _WorkspaceState {
         done: c.done + (t['status'] == 'done' ? 1 : 0),
       );
     }
-    Widget node(String id, String title, String count, [JsonObject? item]) {
+    final stageIndex = {for (final (i, s) in stages.indexed) s['id']: i};
+    Widget node(
+      String id,
+      String title,
+      String count, [
+      JsonObject? item,
+      bool iconOnly = false,
+    ]) {
       final selected = scope == id;
       final c = counts[id];
       final complete = c != null && stageComplete(c.total, c.done);
@@ -220,11 +227,12 @@ extension _Roadmap on _WorkspaceState {
       final date = item?['deadline'];
       final label = Text(
         title,
-        maxLines: 1,
+        maxLines: item == null ? 1 : 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: color(selected ? VectorColor.accent : VectorColor.text1),
           fontWeight: FontWeight.w600,
+          height: 1.18,
           fontSize: 13,
         ),
       );
@@ -234,16 +242,25 @@ extension _Roadmap on _WorkspaceState {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: color(VectorColor.text3), fontSize: 12),
       );
-      void select() {
-        final next = selected ? 'all' : id;
-        if (widget.onStage != null) {
-          widget.onStage!(next);
-        } else {
-          refresh(() {
-            scope = next;
-            expanded = false;
-          });
-        }
+      final index = id == 'all'
+          ? -2
+          : id == 'none'
+          ? -1
+          : stageIndex[id]!;
+      final focus = _stageFocus.putIfAbsent(
+        id,
+        () => FocusNode(debugLabel: 'Stage $id'),
+      );
+      void select() => _selectStage(selected ? 'all' : id);
+      void move(int next) {
+        if (next < -2 || next >= stages.length) return;
+        _selectStage(
+          next == -2
+              ? 'all'
+              : next == -1
+              ? 'none'
+              : stages[next]['id'],
+        );
       }
 
       final hint = item == null
@@ -261,36 +278,36 @@ extension _Roadmap on _WorkspaceState {
               blocked: blocked,
               item: item,
               onTap: select,
+              focus: focus,
             )
           : GestureDetector(
-              onSecondaryTapDown: item == null
+              onSecondaryTapDown: item == null || !_canEditStages
                   ? null
                   : (e) => nodeMenu(item, true, e.globalPosition),
               child: Tooltip(
-                message: hint,
+                message: iconOnly ? '$title · $count' : hint,
                 child: Semantics(
                   selected: selected,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: select,
+                    focusNode: focus,
                     child: AnimatedContainer(
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
                           : const Duration(milliseconds: 100),
-                      width: item == null
-                          ? null
-                          : 184 *
-                                MediaQuery.textScalerOf(context)
-                                    .scale(1)
-                                    .clamp(1, 1.5),
                       constraints: const BoxConstraints(minHeight: 54),
                       padding: EdgeInsets.only(
-                        left: 10,
-                        right: item == null ? 10 : 4,
+                        left: iconOnly ? 8 : 10,
+                        right: iconOnly
+                            ? 8
+                            : item == null
+                            ? 10
+                            : 4,
                         top: 4,
                         bottom: 5,
                       ),
-                      margin: const EdgeInsets.only(right: 5),
+                      margin: EdgeInsets.only(right: iconOnly ? 0 : 5),
                       decoration: context.workPanel(
                         selected: selected,
                         radius: 10,
@@ -301,7 +318,17 @@ extension _Roadmap on _WorkspaceState {
                             ? color(VectorColor.warn)
                             : null,
                       ),
-                      child: item == null
+                      child: iconOnly
+                          ? VectorIcon(
+                              id == 'all' ? Icons.list : Icons.layers_outlined,
+                              size: 16,
+                              color: color(
+                                selected
+                                    ? VectorColor.accent
+                                    : VectorColor.text2,
+                              ),
+                            )
+                          : item == null
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -311,7 +338,7 @@ extension _Roadmap on _WorkspaceState {
                               ],
                             )
                           : Column(
-                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Row(
                                   children: [
@@ -395,7 +422,7 @@ extension _Roadmap on _WorkspaceState {
                                         blocked == null)
                                       ConstrainedBox(
                                         constraints: const BoxConstraints(
-                                          maxWidth: 56,
+                                          maxWidth: 78,
                                         ),
                                         child: Text(
                                           maxLines: 1,
@@ -428,80 +455,125 @@ extension _Roadmap on _WorkspaceState {
           ? tile
           : dropScope(stage: id == 'none' ? null : id, child: tile);
       return Builder(
+        key: ValueKey(('stage', id)),
         builder: (ctx) {
-          if (selected) _selectedStage = ctx;
-          return target;
+          void menu() {
+            final box = ctx.findRenderObject() as RenderBox;
+            nodeMenu(
+              item!,
+              true,
+              box.localToGlobal(Offset(box.size.width - 22, box.size.height)),
+            );
+          }
+
+          return CallbackShortcuts(
+            bindings: {
+              SingleActivator(
+                vertical
+                    ? LogicalKeyboardKey.arrowUp
+                    : LogicalKeyboardKey.arrowLeft,
+              ): () =>
+                  move(index - 1),
+              SingleActivator(
+                vertical
+                    ? LogicalKeyboardKey.arrowDown
+                    : LogicalKeyboardKey.arrowRight,
+              ): () =>
+                  move(index + 1),
+              if (item != null && _canEditStages) ...{
+                const SingleActivator(LogicalKeyboardKey.f10, shift: true):
+                    menu,
+                const SingleActivator(LogicalKeyboardKey.contextMenu): menu,
+              },
+            },
+            child: target,
+          );
         },
       );
     }
 
-    final stageRows = <Widget>[
-      for (final s in stages)
-        node(
-          s['id'],
-          s['title'],
-          counts[s['id']]!.total == 0
-              ? 'Нет задач'
-              : '${counts[s['id']]!.done}/${counts[s['id']]!.total}',
-          s,
-        ),
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+    final filters = [
+      node('all', context.ui('Все задачи'), '$total'),
+      node('none', context.ui('Общие'), '$common'),
     ];
-    if (vertical) {
-      _stripWidth = null;
-      return _rail([
-        node('all', context.ui('Все задачи'), '$total'),
-        node('none', context.ui('Общие'), '$common'),
-        ...stageRows,
-      ]);
-    }
+    Widget list(double extent) => LayoutBuilder(
+      builder: (context, bounds) {
+        final size = vertical ? bounds.maxHeight : bounds.maxWidth;
+        final viewport = (vertical, extent, size);
+        if (_stageViewport != viewport) {
+          _stageViewport = viewport;
+          _revealStage();
+        }
+        return ListView.builder(
+          controller: _stageScroll,
+          key: PageStorageKey(('stages', p['id'], vertical)),
+          scrollDirection: vertical ? Axis.vertical : Axis.horizontal,
+          padding: EdgeInsets.zero,
+          itemExtent: extent,
+          itemCount: stages.length,
+          itemBuilder: (_, index) {
+            final s = stages[index];
+            final stat = counts[s['id']]!;
+            return node(
+              s['id'],
+              s['title'],
+              stat.total == 0 ? 'Нет задач' : '${stat.done}/${stat.total}',
+              s,
+            );
+          },
+        );
+      },
+    );
+    if (vertical) return _rail(filters, list(56 * scale));
+
     return Padding(
       padding: const EdgeInsets.only(top: 9, bottom: 4),
       child: LayoutBuilder(
         builder: (_, bounds) {
-          if (_stripWidth != bounds.maxWidth) {
-            _revealStage();
-            _stripWidth = bounds.maxWidth;
-          }
-          final fixed =
-              bounds.maxWidth >=
-              540 * MediaQuery.textScalerOf(context).scale(1);
-          final controls = [
-            node('all', context.ui('Все задачи'), '$total'),
-            node('none', context.ui('Общие'), '$common'),
-            if (stages.isNotEmpty)
-              Container(
-                width: 1,
-                height: 54,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                color: color(VectorColor.stroke2),
-              ),
-          ];
-          final strip = _stageStrip(
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              spacing: 6,
-              children: [
-                if (!fixed) ...controls,
-                ...stageRows,
-                IconButton(
-                  tooltip: 'Новый этап',
-                  onPressed: _canEditStages ? () => createNode(true) : null,
-                  icon: const VectorIcon(Icons.add, size: 15),
-                ),
-              ],
-            ),
-          );
+          final fixed = bounds.maxWidth >= 540 * scale;
+          final room = bounds.maxWidth >= 390;
+          final empty = stages.isEmpty && room;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
-            spacing: 6,
+            spacing: 5,
             children: [
-              if (fixed) ...controls,
-              Expanded(child: strip),
-              _orientation(
-                vertical: false,
-                fits: fitsRail,
-                label: bounds.maxWidth > 920,
+              if (fixed)
+                ...filters
+              else ...[
+                node('all', context.ui('Все задачи'), '$total', null, true),
+                node('none', context.ui('Общие'), '$common', null, true),
+              ],
+              Expanded(
+                child: SizedBox(
+                  height: 66 * scale,
+                  child: empty
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: _canEditStages
+                              ? TextButton.icon(
+                                  onPressed: () => createNode(true),
+                                  icon: const VectorIcon(Icons.add, size: 16),
+                                  label: const Text('Новый этап'),
+                                )
+                              : const Text('Нет этапов'),
+                        )
+                      : _stageStrip(list(242 * scale)),
+                ),
               ),
+              if (!empty && _canEditStages)
+                IconButton(
+                  tooltip: 'Новый этап',
+                  style: smallTool,
+                  onPressed: () => createNode(true),
+                  icon: const VectorIcon(Icons.add, size: 15),
+                ),
+              if (room || fitsRail)
+                _orientation(
+                  vertical: false,
+                  fits: fitsRail,
+                  label: fitsRail && bounds.maxWidth > 720,
+                ),
             ],
           );
         },
@@ -546,31 +618,27 @@ extension _Roadmap on _WorkspaceState {
           onNotification: (event) => edges(event.metrics),
           child: NotificationListener<ScrollNotification>(
             onNotification: (event) => edges(event.metrics),
-            child: SingleChildScrollView(
+            child: Listener(
               key: const ValueKey('stage-strip'),
-              scrollDirection: Axis.horizontal,
-              child: Builder(
-                builder: (context) => Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerSignal: (event) {
-                    if (event is! PointerScrollEvent ||
-                        event.scrollDelta.dx != 0) {
-                      return;
-                    }
-                    final pos = Scrollable.of(context).position;
-                    final dy = event.scrollDelta.dy;
-                    if (dy < 0 && pos.extentBefore == 0 ||
-                        dy > 0 && pos.extentAfter == 0) {
-                      return;
-                    }
-                    GestureBinding.instance.pointerSignalResolver.register(
-                      event,
-                      (_) => pos.pointerScroll(dy),
-                    );
-                  },
-                  child: row,
-                ),
-              ),
+              behavior: HitTestBehavior.opaque,
+              onPointerSignal: (event) {
+                if (event is! PointerScrollEvent ||
+                    event.scrollDelta.dx != 0 ||
+                    !_stageScroll.hasClients) {
+                  return;
+                }
+                final pos = _stageScroll.position;
+                final dy = event.scrollDelta.dy;
+                if (dy < 0 && pos.extentBefore == 0 ||
+                    dy > 0 && pos.extentAfter == 0) {
+                  return;
+                }
+                GestureBinding.instance.pointerSignalResolver.register(
+                  event,
+                  (_) => pos.pointerScroll(dy),
+                );
+              },
+              child: row,
             ),
           ),
         ),
@@ -1153,7 +1221,11 @@ extension _Roadmap on _WorkspaceState {
       ],
     );
     final stage = current != 'all';
-    final split = width < (stage ? 710 : 485);
+    final split =
+        width <
+        (available.isEmpty && members.length <= 1
+            ? (stage ? 365 : 300)
+            : (stage ? 710 : 485));
     final iconsOnly = width < (stage ? 995 : 760);
     final groupTabs = _ProjectGroupStrip(
       key: ValueKey((p['id'], current)),

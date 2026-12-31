@@ -27,6 +27,38 @@ void main() {
     'customTabs': [],
   });
 
+  test(
+    'Project entry resumes the last valid stage up to the history cursor',
+    () {
+      final stages = [
+        <String, dynamic>{'id': 'one', 'title': 'Монтаж'},
+      ];
+      final data = RouteIndex({
+        'projects': [
+          {'id': 'p', 'stagesOn': true, 'stages': stages},
+          {'id': 'q'},
+        ],
+        'customTabs': [],
+      });
+      final target = stageRoute('p', 'one');
+      final tabs = WorkingTabs()
+        ..visit(project)
+        ..visit(target)
+        ..visit((page: AppPage.project, id: 'q'));
+      expect(tabs.projectEntry('p', data), target);
+      final restored = WorkingTabs(saved: tabs.encode(), index: data);
+      expect(restored.projectEntry('p', data), target);
+      tabs.visit(project);
+      expect(tabs.projectEntry('p', data), project);
+      tabs.active.history.back();
+      expect(tabs.projectEntry('p', data), target);
+      tabs.visit(home, separate: true);
+      expect(tabs.projectEntry('p', data), project);
+      stages.clear();
+      expect(restored.projectEntry('p', data), project);
+    },
+  );
+
   test('pinned views stay together and retain independent histories', () {
     final s = WorkingTabs();
     final first = s.active;

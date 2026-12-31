@@ -148,7 +148,8 @@ class _WorkspaceState extends State<ProjectWorkspace> {
   bool expanded = false, busy = false;
   ProjectView localView = ProjectView.list;
   ProjectView get view => widget.view ?? localView;
-  BuildContext? _selectedStage;
+  final _stageScroll = ScrollController();
+  final _stageFocus = <String, FocusNode>{};
   final _boardScroll = ScrollController();
   final _stageEdges = ValueNotifier((left: false, right: false));
 
@@ -181,36 +182,64 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     _revealStage(animate: animate);
   }
 
-  double? _stripWidth;
+  (bool, double, double)? _stageViewport;
   bool _savingLayout = false;
   final _layoutButton = FocusNode(debugLabel: 'Stage orientation');
+
+  // The target may be far outside the lazy viewport and have no element yet.
   void _revealStage({bool animate = false}) {
-    final id = widget.stageId;
+    final id = scope;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || view != ProjectView.list || widget.stageId != id) return;
-      final ctx = _selectedStage;
-      if (ctx == null || !ctx.mounted) return;
-      final scroller = Scrollable.maybeOf(ctx);
-      final box = ctx.findRenderObject();
-      final viewport = scroller?.context.findRenderObject();
-      if (scroller == null || box is! RenderBox || viewport is! RenderBox) {
+      if (!mounted ||
+          view != ProjectView.list ||
+          scope != id ||
+          !_stageScroll.hasClients ||
+          _stageViewport == null) {
         return;
       }
-      final pos = box.localToGlobal(Offset.zero, ancestor: viewport);
-      final horizontal = scroller.axisDirection == AxisDirection.right;
-      if (horizontal
-          ? pos.dx >= 0 && pos.dx + box.size.width <= viewport.size.width
-          : pos.dy >= 0 && pos.dy + box.size.height <= viewport.size.height) {
+      final index = stages.indexWhere((s) => s['id'] == id);
+      if (index < 0) return;
+      final extent = _stageViewport!.$2;
+      final pos = _stageScroll.position;
+      final start = index * extent;
+      final end = start + extent;
+      if (start >= pos.pixels && end <= pos.pixels + pos.viewportDimension) {
         return;
       }
-      scroller.position.ensureVisible(
-        box,
-        alignment: .5,
-        duration: animate && !MediaQuery.disableAnimationsOf(context)
-            ? const Duration(milliseconds: 150)
-            : Duration.zero,
-        curve: Curves.easeOutCubic,
+      final target = (start + (extent - pos.viewportDimension) / 2).clamp(
+        0.0,
+        pos.maxScrollExtent,
       );
+      if (animate &&
+          !MediaQuery.disableAnimationsOf(context) &&
+          (pos.pixels - target).abs() < pos.viewportDimension) {
+        pos.animateTo(
+          target,
+          duration: const Duration(milliseconds: 125),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        pos.jumpTo(target);
+      }
+    });
+  }
+
+  void _selectStage(String id) {
+    if (widget.onStage != null) {
+      widget.onStage!(id);
+    } else {
+      refresh(() {
+        scope = id;
+        expanded = false;
+      });
+      _revealStage();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || scope != id || !TickerMode.valuesOf(context).enabled) {
+        return;
+      }
+      final node = _stageFocus[id];
+      if (node?.context != null) node!.requestFocus();
     });
   }
 
@@ -300,6 +329,10 @@ class _WorkspaceState extends State<ProjectWorkspace> {
       saved.boardFilter = boardFilter;
       saved.expandedScope = expanded ? scope : null;
     }
+    for (final node in _stageFocus.values) {
+      node.dispose();
+    }
+    _stageScroll.dispose();
     _layoutButton.dispose();
     _boardScroll.dispose();
     _stageEdges.dispose();
@@ -793,6 +826,21 @@ class _WorkspaceState extends State<ProjectWorkspace> {
               : width > 600
               ? 16.0
               : 10.0;
+          // A normal list fits a short window. Giving it a 640 px canvas
+          // hides its last rows below a second, independent scrollbar.
+          final shortList = view == ProjectView.list && size.maxHeight < 520;
+          final needsCanvas =
+              shortList &&
+              (size.maxHeight < 420 ||
+                  width < 380 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1 ||
+                  widget.revealTask != null ||
+                  (doc.data['planning'] as List?)?.whereType<JsonObject>().any(
+                        (node) =>
+                            node['projectId'] == id &&
+                            isPlanningProjectBranch(node),
+                      ) ==
+                      true);
           final content = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -848,9 +896,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
               margin,
               0,
             ),
-            child:
-                (view == ProjectView.list && size.maxHeight < 520 ||
-                    size.maxHeight < 330)
+            child: needsCanvas || size.maxHeight < 330
                 ? SingleChildScrollView(
                     child: SizedBox(height: 640, child: content),
                   )

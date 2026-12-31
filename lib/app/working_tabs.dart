@@ -410,6 +410,22 @@ class WorkingTabs {
       ? active
       : tabs.where((tab) => tab.route == target).firstOrNull;
 
+  /// Resume a project's last list in this tab without reviving a deleted
+  /// stage, an abandoned Forward route or a stage from another workspace.
+  AppRoute projectEntry(String id, RouteIndex index) {
+    final root = (page: AppPage.project, id: id);
+    final history = active.history;
+    final routes = history.routes;
+    for (var i = history.position; i >= 0; i--) {
+      final route = routes[i];
+      if (route == root) return root;
+      if (stageOf(route)?.project == id) {
+        return index.exists(route) ? route : root;
+      }
+    }
+    return root;
+  }
+
   bool _atJump(List<_Jump> jumps) =>
       jumps.isNotEmpty &&
       jumps.last.at == active &&

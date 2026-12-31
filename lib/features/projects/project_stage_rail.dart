@@ -6,9 +6,12 @@ extension _StageRail on _WorkspaceState {
         .store
         .localTabs[widget.store.document.data['activeWs'].toString()];
     final ids = session is Map ? session['stageRail'] : null;
-    return ids is List
-        ? ids.contains(p['id'])
-        : MediaQuery.sizeOf(context).width >= 1180;
+    if (ids is List) {
+      if (ids.contains(p['id'])) return true;
+      final strips = session['stageStrip'];
+      if (strips is! List || strips.contains(p['id'])) return false;
+    }
+    return MediaQuery.sizeOf(context).width >= 1180;
   }
 
   bool get _canEditStages {
@@ -120,7 +123,10 @@ extension _StageRail on _WorkspaceState {
             ),
             if (label) ...[
               const SizedBox(width: 5),
-              Text(text, style: const TextStyle(fontSize: 12)),
+              Text(
+                vertical ? 'Сверху' : text,
+                style: const TextStyle(fontSize: 12),
+              ),
             ],
           ],
         ),
@@ -128,7 +134,7 @@ extension _StageRail on _WorkspaceState {
     );
   }
 
-  Widget _rail(List<Widget> rows) {
+  Widget _rail(List<Widget> filters, Widget list) {
     final line = color(VectorColor.stroke2);
     final add = TextButton.icon(
       onPressed: _canEditStages ? () => createNode(true) : null,
@@ -166,26 +172,20 @@ extension _StageRail on _WorkspaceState {
                           ),
                         ),
                       ),
-                      _orientation(vertical: true),
+                      _orientation(
+                        vertical: true,
+                        label: MediaQuery.textScalerOf(context).scale(1) < 1.2,
+                      ),
                     ],
                   ),
                 ),
                 Divider(height: 1, color: line),
-                Expanded(
-                  child: SingleChildScrollView(
-                    primary: false,
-                    key: PageStorageKey(('stage-rail', p['id'])),
-                    padding: const EdgeInsets.only(top: 6, bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ...rows,
-                        if (_canEditStages)
-                          stages.isEmpty ? add : AddAction(child: add),
-                      ],
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 4),
+                ...filters,
+                Divider(height: 9, color: line),
+                Expanded(child: list),
+                if (_canEditStages)
+                  Align(alignment: Alignment.centerLeft, child: add),
               ],
             ),
           ),
@@ -205,11 +205,21 @@ extension _StageRail on _WorkspaceState {
     required String? blocked,
     required JsonObject? item,
     required VoidCallback onTap,
+    required FocusNode focus,
   }) {
     final muted = color(VectorColor.text3);
     final accent = color(VectorColor.accent);
     final ring = complete ? color(VectorColor.success) : accent;
     final edit = item != null && _canEditStages;
+    final detail =
+        blocked ??
+        (complete
+            ? 'Готово'
+            : item?['deadline'] != null
+            ? _shortDate(item!['deadline'])
+            : count == '—'
+            ? 'Нет задач'
+            : 'Доступен');
     return Builder(
       builder: (ctx) {
         void menu([Offset? point]) {
@@ -225,126 +235,157 @@ extension _StageRail on _WorkspaceState {
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 1),
           child: ActionReveal(
-            child: CallbackShortcuts(
-              bindings: {
-                if (edit) ...{
-                  const SingleActivator(LogicalKeyboardKey.f10, shift: true):
-                      menu,
-                  const SingleActivator(LogicalKeyboardKey.contextMenu): menu,
-                },
-              },
-              child: GestureDetector(
-                onSecondaryTapUp: edit ? (d) => menu(d.globalPosition) : null,
-                child: Material(
-                  color: selected
-                      ? context.surfaceTint(accent, amount: .18)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  animationDuration: Duration.zero,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 3,
-                        height: 28,
-                        color: selected ? accent : Colors.transparent,
-                      ),
-                      Expanded(
-                        child: Tooltip(
-                          message: hint,
-                          waitDuration: const Duration(milliseconds: 550),
-                          triggerMode: TooltipTriggerMode.manual,
-                          child: Semantics(
-                            selected: selected,
-                            button: true,
-                            child: InkWell(
-                              key: ValueKey('rail-$id'),
-                              onTap: onTap,
-                              onLongPress: edit ? menu : null,
-                              borderRadius: BorderRadius.circular(5),
-                              focusColor: color(VectorColor.active),
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minHeight: 34,
-                                ),
-                                padding: const EdgeInsets.fromLTRB(7, 5, 0, 5),
-                                child: Row(
-                                  children: [
-                                    if (item == null)
-                                      VectorIcon(
-                                        id == 'all'
-                                            ? Icons.list
-                                            : Icons.layers_outlined,
-                                        size: 17,
-                                        color: selected ? accent : muted,
-                                      )
-                                    else
-                                      SizedBox.square(
-                                        dimension: 17,
-                                        child: Center(
-                                          child: Stack(
-                                            alignment: Alignment.center,
-                                            children: [
-                                              SizedBox.square(
-                                                dimension: 15,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      value: progress,
-                                                      strokeWidth: 1.6,
-                                                      color: ring,
-                                                      backgroundColor: color(
-                                                        VectorColor.stroke3,
-                                                      ),
-                                                    ),
-                                              ),
-                                              if (complete)
-                                                VectorIcon(
-                                                  Icons.check,
-                                                  size: 11,
-                                                  color: ring,
+            child: GestureDetector(
+              onSecondaryTapUp: edit ? (d) => menu(d.globalPosition) : null,
+              child: Material(
+                color: selected
+                    ? context.surfaceTint(accent, amount: .18)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(6),
+                animationDuration: Duration.zero,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 28,
+                      color: selected ? accent : Colors.transparent,
+                    ),
+                    Expanded(
+                      child: Tooltip(
+                        message: hint,
+                        waitDuration: const Duration(milliseconds: 550),
+                        triggerMode: TooltipTriggerMode.manual,
+                        child: Semantics(
+                          selected: selected,
+                          button: true,
+                          child: InkWell(
+                            key: ValueKey('rail-$id'),
+                            focusNode: focus,
+                            onTap: onTap,
+                            onLongPress: edit ? menu : null,
+                            borderRadius: BorderRadius.circular(5),
+                            focusColor: selected
+                                ? Colors.transparent
+                                : color(VectorColor.active),
+                            hoverColor: selected ? Colors.transparent : null,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 34),
+                              padding: const EdgeInsets.fromLTRB(7, 1, 4, 1),
+                              child: Row(
+                                children: [
+                                  if (item == null)
+                                    VectorIcon(
+                                      id == 'all'
+                                          ? Icons.list
+                                          : Icons.layers_outlined,
+                                      size: 17,
+                                      color: selected ? accent : muted,
+                                    )
+                                  else
+                                    SizedBox.square(
+                                      dimension: 17,
+                                      child: Center(
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            SizedBox.square(
+                                              dimension: 15,
+                                              child: CircularProgressIndicator(
+                                                value: progress,
+                                                strokeWidth: 1.6,
+                                                color: ring,
+                                                backgroundColor: color(
+                                                  VectorColor.stroke3,
                                                 ),
-                                            ],
-                                          ),
+                                              ),
+                                            ),
+                                            if (complete)
+                                              VectorIcon(
+                                                Icons.check,
+                                                size: 11,
+                                                color: ring,
+                                              ),
+                                          ],
                                         ),
                                       ),
-                                    const SizedBox(width: 7),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            title,
-                                            maxLines: 2,
+                                    ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            height: 1.18,
+                                            fontWeight: selected
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: color(VectorColor.text1),
+                                          ),
+                                        ),
+                                        if (item != null)
+                                          DefaultTextStyle(
+                                            maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 13,
-                                              height: 1.22,
-                                              fontWeight: selected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w400,
-                                              color: color(VectorColor.text1),
+                                              fontSize: 11,
+                                              height: 1.2,
+                                              color: blocked != null
+                                                  ? color(VectorColor.warn)
+                                                  : complete
+                                                  ? ring
+                                                  : selected
+                                                  ? accent
+                                                  : muted,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                if (count != '—') ...[
+                                                  Text(count),
+                                                  const Text(' · '),
+                                                ],
+                                                Expanded(child: Text(detail)),
+                                                if (edit)
+                                                  RevealedAction(
+                                                    child: IconButton(
+                                                      tooltip:
+                                                          'Действия с этапом',
+                                                      onPressed: menu,
+                                                      style: IconButton.styleFrom(
+                                                        tapTargetSize:
+                                                            MaterialTapTargetSize
+                                                                .shrinkWrap,
+                                                        padding:
+                                                            EdgeInsets.zero,
+                                                        minimumSize: const Size(
+                                                          27,
+                                                          18,
+                                                        ),
+                                                        maximumSize: const Size(
+                                                          27,
+                                                          18,
+                                                        ),
+                                                      ),
+                                                      icon: VectorIcon(
+                                                        Icons.more_horiz,
+                                                        color: muted,
+                                                        size: 16,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
                                           ),
-                                          if (blocked != null ||
-                                              item?['deadline'] != null &&
-                                                  !complete)
-                                            Text(
-                                              blocked ??
-                                                  _shortDate(item!['deadline']),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: blocked != null
-                                                    ? color(VectorColor.warn)
-                                                    : muted,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 3),
+                                  ),
+                                  if (item == null)
                                     SizedBox(
                                       width: 32,
                                       child: FittedBox(
@@ -361,34 +402,14 @@ extension _StageRail on _WorkspaceState {
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       ),
-                      if (edit)
-                        RevealedAction(
-                          child: IconButton(
-                            tooltip: 'Действия с этапом',
-                            onPressed: menu,
-                            style: IconButton.styleFrom(
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(27, 32),
-                            ),
-                            icon: VectorIcon(
-                              Icons.more_horiz,
-                              color: muted,
-                              size: 16,
-                            ),
-                          ),
-                        )
-                      else
-                        const SizedBox(width: 27),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

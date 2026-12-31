@@ -76,14 +76,25 @@ class WorkspaceStore {
   // A personal view setting. Merge inside the same queue as navigation writes
   // so two open projects cannot overwrite each other's choice.
   Future<void> saveStageRail(String projectId, bool visible) =>
-      _changeView('stageRail', () {
+      _changeViews(() {
         final session = localTabs[document.data['activeWs'].toString()];
         final previous = session is Map ? session['stageRail'] : null;
+        final horizontal = session is Map ? session['stageStrip'] : null;
         final ids = <String>{
           if (previous is List) ...previous.whereType<String>(),
         };
         visible ? ids.add(projectId) : ids.remove(projectId);
-        return ids.toList();
+        // Legacy lists already imply a horizontal choice for every absent
+        // project. New workspaces distinguish explicit choices from auto.
+        final strips = <String>{
+          if (horizontal is List) ...horizontal.whereType<String>(),
+        };
+        visible ? strips.remove(projectId) : strips.add(projectId);
+        return {
+          'stageRail': ids.toList(),
+          if (previous is! List || horizontal is List)
+            'stageStrip': strips.toList(),
+        };
       });
 
   Future<void> saveTaskColumnRatio(double value) =>
@@ -98,31 +109,33 @@ class WorkspaceStore {
   /// Explicit preferences require an acknowledged write. Serialize with
   /// autosaves, publish only on success and preserve navigation during I/O.
   Future<void> _changeView(String key, Object Function() next) =>
-      _ioZone.run(() {
-        if (_closed) throw StateError('Closed');
-        final space = document.data['activeWs'].toString();
-        final source = document;
-        final write = _writingTabs.then((_) async {
-          if (!identical(document, source) ||
-              document.data['activeWs'].toString() != space) {
-            throw StateError('Workspace changed');
-          }
-          final value = next();
-          JsonObject session() => {
-            if (localTabs[space] case final JsonObject saved) ...saved,
-            key: value,
-          };
-          final snapshot = jsonEncode({...localTabs, space: session()});
-          if (snapshot != _savedTabs) {
-            await _replace(_file('local-tabs.json'), utf8.encode(snapshot));
-            _savedTabs = snapshot;
-          }
-          localTabs[space] = session();
-        });
-        // Report failure to the control, keep subsequent tab saves operational.
-        _writingTabs = write.catchError((Object _) {});
-        return write;
-      });
+      _changeViews(() => {key: next()});
+
+  Future<void> _changeViews(JsonObject Function() next) => _ioZone.run(() {
+    if (_closed) throw StateError('Closed');
+    final space = document.data['activeWs'].toString();
+    final source = document;
+    final write = _writingTabs.then((_) async {
+      if (!identical(document, source) ||
+          document.data['activeWs'].toString() != space) {
+        throw StateError('Workspace changed');
+      }
+      final value = next();
+      JsonObject session() => {
+        if (localTabs[space] case final JsonObject saved) ...saved,
+        ...value,
+      };
+      final snapshot = jsonEncode({...localTabs, space: session()});
+      if (snapshot != _savedTabs) {
+        await _replace(_file('local-tabs.json'), utf8.encode(snapshot));
+        _savedTabs = snapshot;
+      }
+      localTabs[space] = session();
+    });
+    // Report failure to the control, keep subsequent tab saves operational.
+    _writingTabs = write.catchError((Object _) {});
+    return write;
+  });
 
   String? _lastSaved;
   Future<void> _pending = Future.value();
@@ -643,6 +656,7 @@ extension SidebarPreferences on WorkspaceStore {
         'appearance',
         'taskAppearance',
         'stageRail',
+        'stageStrip',
         'diaryView',
         'taskColumnRatio',
       ]) {

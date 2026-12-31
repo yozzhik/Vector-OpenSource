@@ -2,6 +2,7 @@
 
 | Область | Файлы |
 | --- | --- |
+| Возврат к этапу, положение колонки, клавиатура и длинные списки | `lib/app/working_tabs.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_page.dart`, `lib/data/workspace_store.dart`, `lib/features/projects/project_stage_rail.dart`, `lib/features/projects/project_roadmap.dart`, `test/project_workspace_test.dart`, `integration_test/stage_switch_windows_test.dart` |
 | Дневник после полуночи, вторая запись и возврат из поиска | `lib/features/diary/diary_page.dart`, `lib/features/diary/diary_notes.dart`, `lib/features/diary/diary_browser.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_page.dart`, `lib/app/vector_app.dart`, `test/diary_test.dart`, `integration_test/diary_midnight_windows_test.dart`, `integration_test/support/workspace_probe.dart` |
 | Фокус вкладок, панели и поиск | `lib/app/shell_page.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_bar.dart`, `lib/app/search/search_palette.dart`, `lib/features/tasks/task_inspector.dart`, `lib/features/notes/lab_navigation.dart`, `lib/features/diary/diary_page.dart` |
 | Доступность полей списка Windows | `lib/shared/field_hint.dart`, `lib/features/tasks/inline_task_fields.dart`, `test/field_hint_test.dart` |

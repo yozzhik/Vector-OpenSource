@@ -113,7 +113,11 @@ void main() {
       },
     ];
   });
-  Future<void> mount(WidgetTester t, {bool narrow = false}) async {
+  Future<void> mount(
+    WidgetTester t, {
+    bool narrow = false,
+    int scale = 100,
+  }) async {
     t.view.devicePixelRatio = narrow ? 1.5 : 1;
     t.view.physicalSize = narrow
         ? const Size(1200, 975)
@@ -125,6 +129,7 @@ void main() {
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     store.localTabs[store.space] =
         (WorkingTabs()..visit((page: AppPage.project, id: 'p'))).encode()
+          ..['appearance'] = {'scale': scale}
           ..['stageRail'] = <String>[]; // Existing horizontal preference
     await t.pumpWidget(MyApp(store: store, enableAutomaticUpdates: false));
     await t.pumpAndSettle();
@@ -145,6 +150,113 @@ void main() {
   final layout = find.byKey(const ValueKey('stage-layout'));
   final rail = find.byKey(const ValueKey('stage-rail'));
   Finder node(String id) => find.byKey(ValueKey('rail-$id'));
+
+  testWidgets(
+    '150%: the last task is reachable without scrolling a second viewport',
+    (t) async {
+      data['planning'] = [];
+      for (var i = 0; i < 50; i++) {
+        data['tasks'].add(<String, dynamic>{
+          'id': 'track$i',
+          'title': 'Дорожка $i',
+          'projectId': 'p',
+          'stageId': 'a',
+          'order': 3 + i,
+          'status': 'todo',
+        });
+      }
+      await mount(t, scale: 150);
+      t.view.physicalSize = const Size(800, 740);
+      await t.pumpAndSettle();
+      await tap(t, find.text('Звук').first);
+      final list = find.descendant(
+        of: workspace,
+        matching: find.byType(CustomScrollView),
+      );
+      final pos = t
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first,
+          )
+          .position;
+      pos.jumpTo(pos.maxScrollExtent);
+      await t.pumpAndSettle();
+      expect(find.text('Дорожка 49').hitTestable(), findsOneWidget);
+      expect(input.hitTestable(), findsOneWidget);
+      expect(t.getRect(list).bottom, lessThanOrEqualTo(740));
+    },
+  );
+
+  testWidgets('Stage keys, context menu and draft across both layouts', (
+    t,
+  ) async {
+    await mount(t);
+    await tap(t, layout);
+    await tap(t, node('a'));
+    await t.enterText(input, 'Не отправлять');
+    const selection = TextSelection(baseOffset: 3, extentOffset: 7);
+    t.widget<TextField>(input).controller!.selection = selection;
+    await tap(t, node('b'));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await t.pumpAndSettle();
+    expect(t.widget<ProjectWorkspace>(workspace).stageId, 'a');
+    expect(t.widget<TextField>(input).controller!.selection, selection);
+    await tap(t, layout);
+    await tap(t, find.text('Сведение'));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pumpAndSettle();
+    expect(t.widget<ProjectWorkspace>(workspace).stageId, 'a');
+    expect(t.widget<TextField>(input).controller!.text, 'Не отправлять');
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.f10);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pumpAndSettle();
+    expect(find.text('Переименовать'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(t.widget<ProjectWorkspace>(workspace).stageId, 'b');
+    await tap(t, input);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pumpAndSettle();
+    expect(t.widget<ProjectWorkspace>(workspace).stageId, 'b');
+  });
+
+  testWidgets('A far stage stays visible in lazy views and after resize', (
+    t,
+  ) async {
+    for (var i = 0; i < 180; i++) {
+      data['projects'][0]['stages'].add(<String, dynamic>{
+        'id': 's$i',
+        'title': 'Монтаж $i',
+      });
+    }
+    await mount(t);
+    expect(find.byTooltip('Действия с этапом').evaluate().length, lessThan(30));
+    final list = find.byKey(const ValueKey('stage-strip'));
+    final scroll = t.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)).first,
+    );
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Монтаж 179'));
+    await tap(t, layout);
+    expect(node('s179').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Действия с этапом').evaluate().length, lessThan(30));
+    t.view.physicalSize = const Size(650, 630);
+    await t.pumpAndSettle();
+    expect(rail, findsNothing);
+    expect(
+      find
+          .descendant(of: list, matching: find.text('Монтаж 179'))
+          .hitTestable(),
+      findsOneWidget,
+    );
+    t.view.physicalSize = const Size(1440, 900);
+    await t.pumpAndSettle();
+    expect(node('s179').hitTestable(), findsOneWidget);
+    expect(t.widget<ProjectWorkspace>(workspace).stageId, 's179');
+  });
 
   Finder property(String name) => find.byKey(ValueKey('property-$name'));
   Finder editor(String hint) => find.descendant(
