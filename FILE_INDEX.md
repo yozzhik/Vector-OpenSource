@@ -2,6 +2,7 @@
 
 | Область | Файлы |
 | --- | --- |
+| Алиса, перенос вопроса в ChatGPT и OpenAI Responses API | `lib/features/ai/chatgpt.dart`, `lib/features/ai/model_picker.dart`, `test/ai_context_test.dart` |
 | Помощник проекта, проверка источников и Ollama | `lib/features/ai/ai_page.dart`, `lib/features/ai/local_model.dart`, `lib/features/ai/model_picker.dart`, `lib/domain/ai_context.dart`, `test/ollama_test.dart`, `test/ai_context_test.dart` |
 | Запуск и тема окна | `lib/main.dart`, `lib/app/vector_app.dart` |
 | Анимация нажатия, меню, диалоги и боковые панели | `lib/shared/vector_motion.dart`, `lib/app/vector_app.dart`, `test/interface_feedback_test.dart` |

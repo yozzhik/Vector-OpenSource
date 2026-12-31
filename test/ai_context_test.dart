@@ -10,6 +10,7 @@ import 'package:vector/data/vector_document.dart';
 import 'package:vector/data/workspace_store.dart';
 import 'package:vector/domain/ai_context.dart';
 import 'package:vector/features/ai/ai_page.dart';
+import 'package:vector/features/ai/chatgpt.dart';
 import 'package:vector/features/ai/local_model.dart';
 
 class _Local implements LocalModel {
@@ -141,6 +142,89 @@ class _Store extends Fake implements WorkspaceStore {
 }
 
 void main() {
+  const sample = (
+    prompt: 'Что дальше?',
+    context: [(kind: ContextKind.task, title: 'Поля', status: 'В работе')],
+  );
+  test('ChatGPT direct links only, no query or third party host', () {
+    for (final path in ['/c/abc-123', '/g/g-ABC-alice', '/g/g-ABC/c/abc-123']) {
+      final url = 'https://chatgpt.com$path';
+      expect(chatAddress(url), url);
+    }
+    for (final url in [
+      'https://chatgpt.com.example/c/abc',
+      'http://chatgpt.com/',
+      'https://chatgpt.com/?q=test',
+      'https://chatgpt.com/share/abc',
+      'https://chatgpt.com@site.test/',
+      'file:///test',
+    ]) {
+      expect(chatAddress(url), isNull);
+    }
+  });
+  test(
+    'Transfer keeps the prompt out of the URL and checks fresh access',
+    () async {
+      final copied = <String>[], opened = <String>[];
+      final client = ChatTransfer(
+        'https://chatgpt.com/c/abc',
+        copy: (v) async {
+          copied.add(v);
+        },
+        launch: (v) async {
+          opened.add(v);
+        },
+      );
+      await client.ask('chat', () => sample);
+      expect(opened, ['https://chatgpt.com/c/abc']);
+      expect(copied.single, contains('В работе'));
+      expect(copied.single, contains('Что дальше?'));
+      await expectLater(
+        client.ask('chat', () => throw StateError('stale')),
+        throwsStateError,
+      );
+      expect(copied, hasLength(1));
+      expect(opened, hasLength(1));
+    },
+  );
+  test('Responses payload, errors and output with mixed items', () {
+    final body = OpenAIClient.body(sample);
+    expect(body['store'], false);
+    expect(body['input'], contains('Поля'));
+    expect(body['input'], isNot(contains('projectId')));
+    expect(
+      OpenAIClient.parse(
+        200,
+        jsonEncode({
+          'status': 'completed',
+          'output': [
+            {'type': 'reasoning'},
+            {
+              'type': 'message',
+              'role': 'assistant',
+              'content': [
+                {'type': 'output_text', 'text': 'Идея'},
+              ],
+            },
+          ],
+        }),
+      ),
+      'Идея',
+    );
+    for (final status in [302, 401, 403, 429, 500]) {
+      expect(
+        () => OpenAIClient.parse(status, 'SECRET'),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.hint,
+            'generic',
+            isNot(contains('SECRET')),
+          ),
+        ),
+      );
+    }
+  });
+
   testWidgets('Compact review keeps a long plan and submit in reach', (
     t,
   ) async {
@@ -312,6 +396,42 @@ void main() {
     return store;
   }
 
+  for (final useApi in [true, false]) {
+    testWidgets('External handoff always requires confirmation · api=$useApi', (
+      t,
+    ) async {
+      final store = await open(t, create: _Local.new);
+      final initial = store.document.encode();
+      await t.tap(find.text('Подключить ИИ'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(useApi ? 'OpenAI API' : 'Алиса · ChatGPT'));
+      await t.pumpAndSettle();
+      final field = find.byKey(ValueKey(useApi ? 'ai-api-key' : 'ai-chat-url'));
+      expect(t.widget<TextField>(field).obscureText, useApi);
+      await t.enterText(
+        field,
+        useApi ? 'sk-${'0' * 24}' : 'https://chatgpt.com/g/g-alice',
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text(useApi ? 'Использовать API' : 'Выбрать чат'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(useApi ? 'В OpenAI' : 'В ChatGPT'));
+      await t.pumpAndSettle();
+      expect(
+        find.text(useApi ? 'Отправить в OpenAI' : 'Скопировать и открыть'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Отмена'));
+      await t.pumpAndSettle();
+      expect(store.document.encode(), initial);
+      expect(find.text('Что дальше?'), findsOneWidget);
+      await t.tap(find.text(useApi ? 'Алиса · OpenAI API' : 'Алиса · ChatGPT'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Отключить модель'));
+      await t.pumpAndSettle();
+      expect(find.text('Проверить локально'), findsOneWidget);
+    });
+  }
   for (final revoked in [true, false]) {
     testWidgets(
       'Ollama explicit send, project plan and access revoked=$revoked',

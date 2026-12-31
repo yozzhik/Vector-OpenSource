@@ -11,6 +11,7 @@ import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
 import 'local_model.dart';
+import 'chatgpt.dart';
 import 'model_picker.dart';
 
 class AiPage extends StatelessWidget {
@@ -159,7 +160,12 @@ class _DraftState extends State<_Draft> {
   }
 
   LocalModel? pending;
-  String? model, answer;
+  AssistantChoice? connection;
+  String? get model => connection?.label;
+  bool get chat => connection?.kind == ProviderKind.chat;
+  bool get cloud => connection?.kind == ProviderKind.api;
+  String? answer;
+  bool confirming = false;
   void invalidate() {
     pending?.close();
     pending = null;
@@ -167,15 +173,15 @@ class _DraftState extends State<_Draft> {
   }
 
   Future<void> choose() async {
-    final value = await showVectorDialog<String>(
+    final value = await showVectorDialog<AssistantChoice>(
       context: context,
-      builder: (_) => ModelPicker(create: widget.create, current: model),
+      builder: (_) => ModelPicker(create: widget.create, current: connection),
     );
     if (!mounted || value == null) return;
     setState(() {
       invalidate();
       notice = null;
-      model = value.isEmpty ? null : value;
+      connection = value.kind == ProviderKind.off ? null : value;
     });
   }
 
@@ -183,12 +189,50 @@ class _DraftState extends State<_Draft> {
     setState(() {
       invalidate();
       success = false;
-      notice = 'Запрос остановлен. Вопрос сохранён в поле ввода.';
+      notice = cloud
+          ? 'Ожидание остановлено. Уже отправленный запрос может быть оплачен.'
+          : 'Запрос остановлен. Вопрос сохранён в поле ввода.';
     });
   }
 
   Future<void> send(String name) async {
-    final api = widget.create();
+    if (confirming) return;
+    final choice = connection!;
+    if (chat || cloud) {
+      confirming = true;
+      final items = Map<ContextKey, ContextLine>.of(selected);
+      final text = prompt.text;
+      bool? accepted;
+      try {
+        accepted = await showVectorDialog<bool>(
+          context: context,
+          builder: (ctx) => VectorDialog(
+            title: Text(chat ? 'Открыть ChatGPT?' : 'Отправить в OpenAI API?'),
+            icon: chat ? Icons.link : Icons.auto_awesome_outlined,
+            content: Text(
+              chat
+                  ? 'Вопрос и выбранные материалы (${items.length}) будут скопированы в системный буфер обмена. Они могут остаться в его истории. Для отправки вставьте текст в открывшийся чат.'
+                  : 'Вопрос, названия, типы и статусы выбранных материалов (${items.length}) получит OpenAI. Запрос к ${OpenAIClient.name} оплачивается по тарифу API.',
+            ),
+            confirmLabel: chat ? 'Скопировать и открыть' : 'Отправить в OpenAI',
+            onConfirm: () => Navigator.pop(ctx, true),
+          ),
+        );
+      } finally {
+        confirming = false;
+      }
+      if (!mounted || accepted != true || connection != choice) return;
+      if (prompt.text != text ||
+          selected.length != items.length ||
+          items.entries.any((e) => selected[e.key] != e.value)) {
+        setState(() {
+          success = false;
+          notice = 'Состав изменился. Проверьте запрос ещё раз.';
+        });
+        return;
+      }
+    }
+    final api = chat || cloud ? choice.client() : widget.create();
     final snapshot = Map<ContextKey, ContextLine>.of(selected);
     final question = prompt.text;
     DemoRequest review() {
@@ -219,16 +263,29 @@ class _DraftState extends State<_Draft> {
     });
     try {
       review();
-      final text = await api.ask(name, review);
+      final text = await api
+          .ask(name, review)
+          .timeout(const Duration(minutes: 2));
       review();
       setState(() {
-        answer = text;
+        if (chat) {
+          success = true;
+          notice = text;
+        } else {
+          answer = text;
+        }
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted && pending == api) {
         setState(() {
           success = false;
-          notice = 'Нет ответа. Проверьте Ollama, модель и размер запроса. Вопрос остался в поле ввода.';
+          notice = error is ApiFailure
+              ? error.hint
+              : chat
+              ? 'Не удалось открыть ChatGPT. Проверьте адрес и права доступа к материалам.'
+              : cloud
+              ? 'Нет ответа от OpenAI. Проверьте подключение и доступ к материалам.'
+              : 'Нет ответа. Проверьте Ollama, модель и размер запроса. Вопрос остался в поле ввода.';
           reconcile(contextChoices(widget.document.data));
         });
       }
@@ -749,7 +806,13 @@ class _DraftState extends State<_Draft> {
         children: [
           Expanded(
             child: line(
-              model == null ? 'Без отправки' : 'Ollama · Ctrl+Enter',
+              chat
+                  ? 'Через буфер обмена'
+                  : cloud
+                  ? 'Платный API · Ctrl+Enter'
+                  : model == null
+                  ? 'Без отправки'
+                  : 'Ollama · Ctrl+Enter',
               size: 12,
               tone: VectorColor.text3,
             ),
@@ -769,6 +832,10 @@ class _DraftState extends State<_Draft> {
                   ? 'Остановить'
                   : model == null
                   ? 'Проверить локально'
+                  : chat
+                  ? 'В ChatGPT'
+                  : cloud
+                  ? 'В OpenAI'
                   : 'Отправить',
             ),
           ),
@@ -791,7 +858,7 @@ class _DraftState extends State<_Draft> {
         ),
         Flexible(
           child: Tooltip(
-            message: model ?? 'Выбрать локальную модель Ollama',
+            message: model ?? 'Подключить ChatGPT, OpenAI API или Ollama',
             child: TextButton.icon(
               onPressed: pending == null ? choose : null,
               icon: VectorIcon(
