@@ -59,6 +59,7 @@ import '../features/tasks/task_inspector.dart';
 import '../features/tasks/task_list_page.dart';
 import '../shared/vector_icon.dart';
 import '../shared/vector_palette.dart';
+import '../shared/workspace_layout.dart';
 
 part 'shell_changes.dart';
 part 'shell_content.dart';
@@ -553,7 +554,13 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                       children: [
                         Row(
                           children: [
-                            sidebar(compact),
+                            if (compact)
+                              sidebar(true)
+                            else
+                              WorkspacePane(
+                                primary: true,
+                                child: sidebar(false),
+                              ),
                             Expanded(
                               child: ValueListenableBuilder<int>(
                                 valueListenable: _listChanges,
@@ -562,10 +569,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                                     color: context.appearance.color(
                                       VectorColor.bg0,
                                     ),
-                                    borderRadius: const BorderRadius.only(
-                                      topLeft: Radius.circular(16),
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
+                                    clipBehavior: Clip.hardEdge,
                                     child: livePages(revision),
                                   ),
                                 ),
@@ -590,7 +594,15 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                             left: 0,
                             top: 0,
                             bottom: 0,
-                            child: sidebar(false),
+                            child: SizedBox(
+                              width: context.appearance.primaryWidth
+                                  .toDouble()
+                                  .clamp(
+                                    180.0,
+                                    MediaQuery.sizeOf(context).width - 30,
+                                  ),
+                              child: sidebar(false),
+                            ),
                           ),
                         ],
                         if (overlay)

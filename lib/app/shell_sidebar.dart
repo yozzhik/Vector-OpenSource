@@ -50,6 +50,9 @@ extension _ShellSidebar on _MyHomePageState {
     bool primary = false,
   }) {
     final c = context.appearance.chrome;
+    final label = context.ui(
+      page == AppPage.projects ? 'Рабочая зона' : page.title,
+    );
     final active = page == _page;
     // Keep all main destinations above the fixed footer on short rails.
     final shortRail = compact && MediaQuery.sizeOf(context).height < 580;
@@ -59,12 +62,12 @@ extension _ShellSidebar on _MyHomePageState {
         vertical: primary ? 1 : 0,
       ),
       child: Tooltip(
-        message: page.title,
+        message: label,
         waitDuration: const Duration(milliseconds: 600),
         child: Semantics(
           selected: active,
           button: true,
-          label: compact && count > 0 ? '${page.title} · $count' : null,
+          label: compact && count > 0 ? '$label · $count' : null,
           child: middleOpen(
             page,
             GestureDetector(
@@ -111,7 +114,7 @@ extension _ShellSidebar on _MyHomePageState {
                           const SizedBox(width: 9),
                           Expanded(
                             child: Text(
-                              page.title,
+                              label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -151,7 +154,7 @@ extension _ShellSidebar on _MyHomePageState {
   Widget sidebar(bool compact) {
     final c = context.appearance.chrome;
     return Container(
-      width: compact ? 56 : 244,
+      width: compact ? 56 : null,
       decoration: BoxDecoration(
         color: context.appearance.sidebar,
         border: Border(right: BorderSide(color: c(VectorColor.stroke1))),
@@ -181,29 +184,12 @@ extension _ShellSidebar on _MyHomePageState {
                     SliverToBoxAdapter(
                       child: Column(
                         children: [
-                          if (!compact &&
-                              MediaQuery.sizeOf(context).height >= 720)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 18, 18, 9),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'Рабочее пространство',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12,
-                                    letterSpacing: .45,
-                                    color: c(VectorColor.text3),
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            const SizedBox(height: 11),
+                          const SizedBox(height: 14),
                           for (final page in [
                             AppPage.overview,
-                            AppPage.mine,
+                            AppPage.projects,
                             AppPage.planning,
+                            AppPage.mine,
                             AppPage.chat,
                             AppPage.ai,
                             AppPage.diary,
@@ -229,7 +215,7 @@ extension _ShellSidebar on _MyHomePageState {
                     if (!hidden.contains(AppPage.projects.name)) ...[
                       SliverToBoxAdapter(
                         child: compact
-                            ? nav(AppPage.projects, true)
+                            ? const SizedBox.shrink()
                             : Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -237,9 +223,9 @@ extension _ShellSidebar on _MyHomePageState {
                                 child: middleOpen(
                                   AppPage.projects,
                                   _SidebarGroup(
-                                    title: 'Проекты',
+                                    title: context.ui('Проекты'),
                                     isFolded: folded.contains('projects'),
-                                    active: _page == AppPage.projects,
+                                    active: false,
                                     toggle: () => fold('projects'),
                                     open: () => sidebarGo(AppPage.projects),
                                     onMenu: (p) =>
@@ -282,7 +268,7 @@ extension _ShellSidebar on _MyHomePageState {
                                   horizontal: 10,
                                 ),
                                 child: _SidebarGroup(
-                                  title: 'Органайзер',
+                                  title: context.ui('Органайзер'),
                                   isFolded: folded.contains('organizer'),
                                   toggle: () => fold('organizer'),
                                 ),

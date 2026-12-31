@@ -8,7 +8,7 @@ import 'package:vector/shared/vector_dialog.dart';
 import '../../app/app_page.dart';
 import '../tasks/task_appearance.dart';
 import 'interface_settings.dart';
-import 'task_appearance_settings.dart';
+
 import '../projects/task_columns.dart';
 import '../tabs/custom_tabs.dart' show tabIcons, tabTypes;
 import '../../shared/vector_palette.dart';
@@ -298,7 +298,7 @@ class _DataSettingsState extends State<DataSettings> {
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1050),
+          constraints: const BoxConstraints(maxWidth: 920),
           child: LayoutBuilder(
             builder: (_, bounds) {
               final paired = bounds.maxWidth >= 550;
@@ -337,16 +337,20 @@ class _DataSettingsState extends State<DataSettings> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const WorkspaceTitle('Настройки', Icons.settings_outlined),
+                  WorkspaceTitle(
+                    context.ui('Настройки'),
+                    Icons.settings_outlined,
+                  ),
                   const SizedBox(height: 14),
                   Container(
-                    decoration: context.workPanel(base: VectorColor.bg1),
-                    padding: EdgeInsets.all(bounds.maxWidth < 650 ? 10 : 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: InterfaceSettings(
                       value: VectorAppearance.decode(
                         widget.store.appearanceData,
                       ),
                       error: _interfaceError,
+                      tasks: TaskAppearance.read(widget.store),
+                      onTasks: _applyAppearance,
                       onChanged: (value) => _savePreference(
                         () => widget.store.saveAppearance(value.encode()),
                         (message) => _interfaceError = message,
@@ -355,10 +359,7 @@ class _DataSettingsState extends State<DataSettings> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  TaskAppearanceSettings(
-                    value: TaskAppearance.read(widget.store),
-                    onChanged: _applyAppearance,
-                  ),
+
                   const SizedBox(height: 12),
                   TaskColumnSettings(
                     store: widget.store,

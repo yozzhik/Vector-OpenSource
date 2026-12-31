@@ -227,6 +227,15 @@ enum ContentWidth { standard, compact, full }
 @immutable
 class VectorAppearance {
   const VectorAppearance({
+    this.english = false,
+    this.separateTasks = false,
+    this.compactTabs = false,
+    this.alwaysAdd = false,
+    this.primaryWidth = 280,
+    this.secondaryWidth = 240,
+    this.chatHidden = false,
+    this.notesHidden = false,
+    this.personalHidden = false,
     this.theme = VectorTheme.dark,
     this.warm = true,
     this.contrast = false,
@@ -237,6 +246,15 @@ class VectorAppearance {
     this.noteWidth = ContentWidth.full,
   });
 
+  final bool english;
+  final bool separateTasks;
+  final bool compactTabs;
+  final bool alwaysAdd;
+  final int primaryWidth;
+  final int secondaryWidth;
+  final bool chatHidden;
+  final bool notesHidden;
+  final bool personalHidden;
   final VectorTheme theme;
   static const scales = [80, 90, 100, 110, 125, 140, 150];
   final int scale;
@@ -246,6 +264,19 @@ class VectorAppearance {
   factory VectorAppearance.decode(Object? raw) {
     if (raw is! Map) return const VectorAppearance();
     return VectorAppearance(
+      english: raw['english'] == true,
+      separateTasks: raw['separateTasks'] == true,
+      compactTabs: raw['compactTabs'] == true,
+      alwaysAdd: raw['alwaysAdd'] == true,
+      primaryWidth: raw['primaryWidth'] is int
+          ? (raw['primaryWidth'] as int).clamp(204, 420)
+          : 280,
+      secondaryWidth: raw['secondaryWidth'] is int
+          ? (raw['secondaryWidth'] as int).clamp(204, 420)
+          : 240,
+      chatHidden: raw['chatHidden'] == true,
+      notesHidden: raw['notesHidden'] == true,
+      personalHidden: raw['personalHidden'] == true,
       theme:
           VectorTheme.values.where((v) => v.name == raw['theme']).firstOrNull ??
           VectorTheme.dark,
@@ -268,6 +299,15 @@ class VectorAppearance {
   }
 
   Map<String, dynamic> encode() => {
+    if (english != false) 'english': english,
+    if (separateTasks != false) 'separateTasks': separateTasks,
+    if (compactTabs != false) 'compactTabs': compactTabs,
+    if (alwaysAdd != false) 'alwaysAdd': alwaysAdd,
+    if (primaryWidth != 280) 'primaryWidth': primaryWidth,
+    if (secondaryWidth != 240) 'secondaryWidth': secondaryWidth,
+    if (chatHidden != false) 'chatHidden': chatHidden,
+    if (notesHidden != false) 'notesHidden': notesHidden,
+    if (personalHidden != false) 'personalHidden': personalHidden,
     if (theme != VectorTheme.dark) 'theme': theme.name,
     if (!warm) 'warm': false,
     if (contrast) 'contrast': true,
@@ -279,6 +319,15 @@ class VectorAppearance {
   };
 
   VectorAppearance copyWith({
+    bool? english,
+    bool? separateTasks,
+    bool? compactTabs,
+    bool? alwaysAdd,
+    int? primaryWidth,
+    int? secondaryWidth,
+    bool? chatHidden,
+    bool? notesHidden,
+    bool? personalHidden,
     VectorTheme? theme,
     bool? warm,
     bool? contrast,
@@ -288,6 +337,15 @@ class VectorAppearance {
     ContentWidth? width,
     ContentWidth? noteWidth,
   }) => VectorAppearance(
+    english: english ?? this.english,
+    separateTasks: separateTasks ?? this.separateTasks,
+    compactTabs: compactTabs ?? this.compactTabs,
+    alwaysAdd: alwaysAdd ?? this.alwaysAdd,
+    primaryWidth: primaryWidth ?? this.primaryWidth,
+    secondaryWidth: secondaryWidth ?? this.secondaryWidth,
+    chatHidden: chatHidden ?? this.chatHidden,
+    notesHidden: notesHidden ?? this.notesHidden,
+    personalHidden: personalHidden ?? this.personalHidden,
     theme: theme ?? this.theme,
     warm: warm ?? this.warm,
     contrast: contrast ?? this.contrast,
@@ -338,6 +396,15 @@ class VectorAppearance {
   @override
   bool operator ==(Object other) =>
       other is VectorAppearance &&
+      english == other.english &&
+      separateTasks == other.separateTasks &&
+      compactTabs == other.compactTabs &&
+      alwaysAdd == other.alwaysAdd &&
+      primaryWidth == other.primaryWidth &&
+      secondaryWidth == other.secondaryWidth &&
+      chatHidden == other.chatHidden &&
+      notesHidden == other.notesHidden &&
+      personalHidden == other.personalHidden &&
       theme == other.theme &&
       warm == other.warm &&
       contrast == other.contrast &&
@@ -349,6 +416,15 @@ class VectorAppearance {
 
   @override
   int get hashCode => Object.hash(
+    english,
+    separateTasks,
+    compactTabs,
+    alwaysAdd,
+    primaryWidth,
+    secondaryWidth,
+    chatHidden,
+    notesHidden,
+    personalHidden,
     theme,
     warm,
     contrast,
@@ -362,15 +438,91 @@ class VectorAppearance {
 
 /// Above the navigator so dialogs, menus and kept-alive tabs see the same palette.
 class AppearanceScope extends InheritedWidget {
-  const AppearanceScope({super.key, required this.value, required super.child});
+  const AppearanceScope({
+    super.key,
+    required this.value,
+    this.update,
+    required super.child,
+  });
   final VectorAppearance value;
+  final Future<void> Function(VectorAppearance Function(VectorAppearance))?
+  update;
   @override
   bool updateShouldNotify(AppearanceScope oldWidget) =>
       value != oldWidget.value;
 }
 
 extension VectorColors on BuildContext {
+  Future<void> changeLook(
+    VectorAppearance Function(VectorAppearance) change,
+  ) async {
+    await getInheritedWidgetOfExactType<AppearanceScope>()?.update?.call(
+      change,
+    );
+  }
+
+  String ui(String label) =>
+      appearance.english ? _english[label] ?? label : label;
   VectorAppearance get appearance =>
       dependOnInheritedWidgetOfExactType<AppearanceScope>()?.value ??
       const VectorAppearance(warm: false);
 }
+
+const _english = <String, String>{
+  'Обзор': 'Overview',
+  'Рабочая зона': 'Workspace',
+  'Проекты': 'Projects',
+  'Проект': 'Project',
+  'Этапы': 'Stages',
+  'Этап': 'Stage',
+  'Задачи': 'Tasks',
+  'Заметки': 'Notes',
+  'Заметка': 'Note',
+  'Лаборатория': 'Lab',
+  'Все задачи': 'All tasks',
+  'Общие': 'General',
+  'Все': 'All',
+  'Список': 'List',
+  'Доска': 'Board',
+  'Календарь': 'Calendar',
+  'Чат': 'Chat',
+  'Дневник': 'Journal',
+  'ИИ': 'AI',
+  'Настройки': 'Settings',
+  'Приоритеты': 'Priorities',
+  'Органайзер': 'Organizer',
+  'Глобальное планирование': 'Planning',
+  'Личные задачи': 'Personal tasks',
+  'Дом': 'Home',
+  'События': 'Events',
+  'Мои вкладки': 'My tabs',
+  'Вкладка': 'Tab',
+  'Чат проекта': 'Project chat',
+  'Календарь проекта': 'Project calendar',
+  'Добавить задачу': 'Add task',
+  'Выполнено': 'Completed',
+  'Сегодня': 'Today',
+  'Завтра': 'Tomorrow',
+  'Срок': 'Due date',
+  'Все исполнители': 'All assignees',
+  'Материалы': 'Materials',
+  'Файлы': 'Files',
+  'Сообщения': 'Messages',
+  'Общий чат': 'General chat',
+  'Рабочее пространство': 'Workspace',
+  'Личные сообщения': 'Direct messages',
+  'Каналы': 'Channels',
+  'Поиск': 'Search',
+  'Сохранить': 'Save',
+  'Папка': 'Folder',
+  'Закрыть': 'Close',
+  'Переименовать': 'Rename',
+  'Удалить': 'Delete',
+  'Новая заметка': 'New note',
+  'Новая папка': 'New folder',
+  'Название': 'Title',
+  'Предпросмотр': 'Preview',
+  'Отмена': 'Cancel',
+  'Применить': 'Apply',
+  'Настройки интерфейса': 'Appearance',
+};

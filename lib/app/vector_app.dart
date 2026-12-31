@@ -52,16 +52,26 @@ class _MyAppState extends State<MyApp> {
     final color = look.color;
     final base = look.light ? ThemeData.light() : ThemeData.dark();
     final popupShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(8),
       side: BorderSide(color: color(VectorColor.stroke3)),
     );
     return AppearanceScope(
       value: look,
+      update: (change) async {
+        final next = change(
+          VectorAppearance.decode(widget.store.appearanceData),
+        );
+        try {
+          await widget.store.saveAppearance(next.encode());
+        } finally {
+          if (mounted) _refreshAppearance();
+        }
+      },
       child: MaterialApp(
         themeAnimationDuration: Duration.zero,
         title: 'Vector',
-        locale: const Locale('ru'),
-        supportedLocales: const [Locale('ru')],
+        locale: Locale(look.english ? 'en' : 'ru'),
+        supportedLocales: const [Locale('ru'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         theme: base.copyWith(

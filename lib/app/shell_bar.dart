@@ -201,7 +201,9 @@ extension _ShellBar on _MyHomePageState {
                   ),
                 if (width >= 380)
                   PopupMenuButton<String>(
-                    tooltip: 'Быстрые ссылки',
+                    tooltip: context.appearance.english
+                        ? 'Quick links'
+                        : 'Быстрые ссылки',
                     constraints: BoxConstraints.tightFor(
                       width: width < 410 ? width - 36 : 360,
                     ),

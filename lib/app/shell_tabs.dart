@@ -91,7 +91,7 @@ extension _ShellTabs on _MyHomePageState {
         .where((t) => !hidden.contains('tab:${t['id']}'))
         .toList();
     final data = widget.store.document.data;
-    final group = data['customTabGroupTitle'] ?? 'Мои вкладки';
+    final group = data['customTabGroupTitle'] ?? context.ui('Мои вкладки');
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10),
       child: Column(
