@@ -70,8 +70,9 @@ class TaskFieldMenu {
     TaskActionTarget target,
     TaskField field,
     String current,
-    Map<String, String> options,
-  ) => ActionReveal.hold(context, () async {
+    Map<String, String> options, {
+    Offset? menuOrigin,
+  }) => ActionReveal.hold(context, () async {
     void stale() => ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Задача или доступ изменились. Проверьте список.'),
@@ -88,7 +89,13 @@ class TaskFieldMenu {
       stale();
       return;
     }
-    final value = await pickValue(context, field, current, options);
+    final value = await pickValue(
+      context,
+      field,
+      current,
+      options,
+      menuOrigin: menuOrigin,
+    );
     if (!context.mounted || value == null || value == current) return;
     final data = store.document.data;
     if (!identical(target.data, data) ||
@@ -114,13 +121,28 @@ class TaskFieldMenu {
     }, () => undo());
   });
 
+  static RelativeRect _belowButton(BuildContext context) {
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final start = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final anchor = Rect.fromLTWH(
+      start.dx,
+      start.dy + box.size.height,
+      box.size.width,
+      0,
+    );
+    return RelativeRect.fromRect(anchor, Offset.zero & overlay.size);
+  }
+
   /// The same choices are used by the quick composer before a task exists.
   static Future<String?> pickValue(
     BuildContext context,
     TaskField field,
     String current,
-    Map<String, String> options,
-  ) async {
+    Map<String, String> options, {
+    Offset? menuOrigin,
+  }) async {
     final isDue = field == TaskField.due;
     final now = DateTime.now();
     final selected = !isDue
@@ -132,23 +154,15 @@ class TaskFieldMenu {
         : current.isEmpty
         ? null
         : 'calendar';
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final start = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final anchor = Rect.fromLTWH(
-      start.dx,
-      start.dy + box.size.height,
-      box.size.width,
-      0,
-    );
     final command = await showMenu<String>(
       popUpAnimationStyle: VectorMotion.menu(context),
       clipBehavior: Clip.antiAlias,
       context: context,
       semanticLabel: field.label,
       requestFocus: true,
-      position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
+      position: menuOrigin == null
+          ? _belowButton(context)
+          : menuAnchor(context, menuOrigin),
       items: [
         for (final e in options.entries)
           PopupMenuItem<String>(
