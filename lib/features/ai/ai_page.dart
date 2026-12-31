@@ -10,9 +10,20 @@ import '../../shared/workspace_layout.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 
+import 'local_model.dart';
+import 'model_picker.dart';
+
 class AiPage extends StatelessWidget {
-  const AiPage({super.key, required this.store, this.adapter = localCheck});
+  const AiPage({
+    super.key,
+    required this.store,
+    this.projectId,
+    this.create = Ollama.new,
+    this.adapter = localCheck,
+  });
+  final String? projectId;
   final WorkspaceStore store;
+  final LocalModel Function() create;
   final DemoAdapter adapter;
 
   @override
@@ -20,11 +31,20 @@ class AiPage extends StatelessWidget {
     stream: store.changes,
     builder: (context, _) {
       final doc = store.document;
+      final choices = contextChoices(doc.data);
+      if (projectId != null) {
+        choices.removeWhere((key, _) => key.project != projectId);
+        if (choices.isEmpty) {
+          return const Center(child: Text('Материалы проекта недоступны'));
+        }
+      }
       return _Draft(
-        key: ValueKey((doc, doc.data['activeWs'])),
+        projectId: projectId,
+        key: ValueKey((doc, doc.data['activeWs'], projectId)),
         store: store,
         document: doc,
-        choices: contextChoices(doc.data),
+        choices: choices,
+        create: create,
         adapter: adapter,
       );
     },
@@ -35,13 +55,17 @@ class _Draft extends StatefulWidget {
   const _Draft({
     super.key,
     required this.store,
+    required this.projectId,
     required this.document,
     required this.choices,
+    required this.create,
     required this.adapter,
   });
+  final String? projectId;
   final WorkspaceStore store;
   final VectorDocument document;
   final ContextSelection choices;
+  final LocalModel Function() create;
   final DemoAdapter adapter;
   @override
   State<_Draft> createState() => _DraftState();
@@ -70,6 +94,7 @@ class _DraftState extends State<_Draft> {
 
   @override
   void dispose() {
+    invalidate();
     sourceScroll.dispose();
     sourceFocus.dispose();
     promptFocus.dispose();
@@ -85,10 +110,14 @@ class _DraftState extends State<_Draft> {
   }
 
   void reconcile(ContextSelection choices) {
+    if (widget.projectId != null) {
+      choices.removeWhere((key, _) => key.project != widget.projectId);
+    }
     available = choices;
     final count = selected.length;
     selected.removeWhere((key, value) => choices[key] != value);
     if (selected.length != count) {
+      invalidate();
       success = false;
       notice = 'Состав изменился. Проверьте выбор ещё раз.';
     }
@@ -96,6 +125,8 @@ class _DraftState extends State<_Draft> {
 
   void clear() {
     setState(() {
+      invalidate();
+      _expanded = false;
       generation++;
       query.clear();
       prompt.clear();
@@ -120,19 +151,113 @@ class _DraftState extends State<_Draft> {
       return;
     }
     setState(() {
+      invalidate();
       notice = null;
       reconcile(live);
       if (selected.remove(key) == null) selected[key] = live[key]!;
     });
   }
 
+  LocalModel? pending;
+  String? model, answer;
+  void invalidate() {
+    pending?.close();
+    pending = null;
+    answer = null;
+  }
+
+  Future<void> choose() async {
+    final value = await showVectorDialog<String>(
+      context: context,
+      builder: (_) => ModelPicker(create: widget.create, current: model),
+    );
+    if (!mounted || value == null) return;
+    setState(() {
+      invalidate();
+      notice = null;
+      model = value.isEmpty ? null : value;
+    });
+  }
+
+  void stop() {
+    setState(() {
+      invalidate();
+      success = false;
+      notice = 'Запрос остановлен. Вопрос сохранён в поле ввода.';
+    });
+  }
+
+  Future<void> send(String name) async {
+    final api = widget.create();
+    final snapshot = Map<ContextKey, ContextLine>.of(selected);
+    final question = prompt.text;
+    DemoRequest review() {
+      if (!mounted ||
+          pending != api ||
+          !identical(widget.store.document, widget.document)) {
+        throw StateError('Expired');
+      }
+      late DemoRequest request;
+      checkContext(
+        widget.document.data,
+        space,
+        snapshot,
+        question,
+        adapter: (r) {
+          request = r;
+          return localCheck(r);
+        },
+      );
+      return request;
+    }
+
+    setState(() {
+      pending = api;
+      answer = null;
+      notice = null;
+      _request = true;
+    });
+    try {
+      review();
+      final text = await api.ask(name, review);
+      review();
+      setState(() {
+        answer = text;
+      });
+    } catch (_) {
+      if (mounted && pending == api) {
+        setState(() {
+          success = false;
+          notice = 'Нет ответа. Проверьте Ollama, модель и размер запроса. Вопрос остался в поле ввода.';
+          reconcile(contextChoices(widget.document.data));
+        });
+      }
+    } finally {
+      api.close();
+      if (mounted && pending == api) setState(() => pending = null);
+    }
+  }
+
   void check() {
+    if (pending != null) return;
     if (!identical(widget.store.document, widget.document) ||
         space != widget.document.data['activeWs']) {
       clear();
       return;
     }
     if (prompt.text.trim().isEmpty || selected.isEmpty) return;
+    if (model != null) {
+      if (selected.length > 30 || prompt.text.length > 4000) {
+        setState(() {
+          success = false;
+          notice =
+              'Выберите до 30 материалов и сократите вопрос до 4000 знаков.';
+        });
+        return;
+      }
+      send(model!);
+      return;
+    }
     try {
       final r = checkContext(
         widget.document.data,
@@ -176,6 +301,7 @@ class _DraftState extends State<_Draft> {
     TextEditingController controller,
     String hint, {
     bool search = false,
+    bool compact = false,
   }) => TextField(
     key: ValueKey((search, generation)),
     controller: controller,
@@ -184,7 +310,11 @@ class _DraftState extends State<_Draft> {
     autocorrect: false,
     enableSuggestions: false,
     minLines: search ? 1 : 2,
-    maxLines: search ? 1 : 4,
+    maxLines: search
+        ? 1
+        : compact
+        ? 2
+        : 4,
     cursorColor: _c(VectorColor.accent),
     style: TextStyle(fontSize: 14, color: _c(VectorColor.text1)),
     decoration: InputDecoration(
@@ -222,7 +352,10 @@ class _DraftState extends State<_Draft> {
       ),
     ),
     onChanged: (_) => setState(() {
-      if (!search) notice = null;
+      if (!search) {
+        invalidate();
+        notice = null;
+      }
       if (search && sourceScroll.hasClients) sourceScroll.jumpTo(0);
     }),
   );
@@ -302,6 +435,12 @@ class _DraftState extends State<_Draft> {
                   ),
                 ),
                 const SizedBox(width: 6),
+                if (project && !preview)
+                  IconButton(
+                    tooltip: 'Добавить открытые задачи проекта',
+                    onPressed: () => projectPlan(key),
+                    icon: const VectorIcon(Icons.checklist_rounded, size: 17),
+                  ),
                 VectorIcon(
                   preview
                       ? Icons.close
@@ -337,7 +476,19 @@ class _DraftState extends State<_Draft> {
   Widget sources({bool narrow = false}) {
     final filter = query.text.trim().toLowerCase();
     final entries = available.entries
-        .where((e) => e.value.title.toLowerCase().contains(filter))
+        .where(
+          (e) =>
+              e.value.title.toLowerCase().contains(filter) ||
+              (available[(
+                        project: e.key.project,
+                        id: e.key.project,
+                        kind: ContextKind.project,
+                      )]
+                      ?.title
+                      .toLowerCase()
+                      .contains(filter) ??
+                  false),
+        )
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -395,7 +546,81 @@ class _DraftState extends State<_Draft> {
     );
   }
 
+  Widget response() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (pending != null) ...[
+        const LinearProgressIndicator(),
+        const SizedBox(height: 12),
+        line('Модель готовит ответ…'),
+      ] else ...[
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            line('Ответ модели', bold: true, size: 16),
+            TextButton.icon(
+              onPressed: () => setState(() => answer = null),
+              icon: const VectorIcon(Icons.arrow_back, size: 16),
+              label: const Text('К материалам'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SelectableText(
+          answer!,
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.55,
+            color: _c(VectorColor.text1),
+          ),
+        ),
+        const SizedBox(height: 14),
+        line('Проверьте выводы. Проект не изменён.', tone: VectorColor.text3),
+      ],
+    ],
+  );
+
+  void projectPlan(ContextKey project) {
+    final live = contextChoices(widget.document.data);
+    if (!identical(widget.document, widget.store.document) ||
+        space != widget.document.data['activeWs'] ||
+        live[project] != available[project]) {
+      clear();
+      return;
+    }
+    final items = live.entries
+        .where(
+          (e) =>
+              e.key.project == project.project &&
+              e.key.kind == ContextKind.task &&
+              e.value.status != 'Готово',
+        )
+        .toList();
+    setState(() {
+      invalidate();
+      reconcile(live);
+      success = false;
+      notice = null;
+      _expanded = false;
+      for (final e in items) {
+        if (selected.length >= 30) break;
+        selected[e.key] = e.value;
+      }
+      if (items.isEmpty) {
+        notice = 'Нет доступных открытых задач.';
+        return;
+      }
+      if (items.any((e) => !selected.containsKey(e.key))) {
+        notice = 'Вместились не все задачи. Проверьте выбор.';
+      }
+      if (prompt.text.isEmpty) prompt.text = 'Составь короткий план по открытым задачам. Выдели ближайший шаг и вопросы для уточнения.';
+      _request = true;
+    });
+  }
+
   bool _request = false;
+  bool _expanded = false;
 
   Widget preview({bool stacked = false}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -403,7 +628,27 @@ class _DraftState extends State<_Draft> {
       Row(
         children: [
           Expanded(
-            child: line('В запросе · ${selected.length}', size: 16, bold: true),
+            child:
+                stacked &&
+                    selected.length > 2 &&
+                    pending == null &&
+                    answer == null
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      icon: VectorIcon(
+                        _expanded ? Icons.expand_less : Icons.expand_more,
+                        size: 17,
+                      ),
+                      label: Text(
+                        _expanded
+                            ? 'Свернуть список'
+                            : 'Проверить материалы · ${selected.length}',
+                      ),
+                    ),
+                  )
+                : line('В запросе · ${selected.length}', size: 16, bold: true),
           ),
           TextButton(
             style: vectorActionStyle(appearance: context.appearance),
@@ -417,30 +662,62 @@ class _DraftState extends State<_Draft> {
       ),
       const SizedBox(height: 6),
       line(
-        'Только выбранные названия и статусы задач. Без текстов заметок и файлов.',
+        stacked ? 'Только названия и статусы. Без файлов и текстов заметок.' : 'Только выбранные названия и статусы задач. Без текстов заметок и файлов.',
         tone: VectorColor.text3,
       ),
       const SizedBox(height: 12),
-      if (stacked) ...[
+      if (answer != null || pending != null) ...[
+        if (stacked)
+          response()
+        else
+          Expanded(
+            child: SingleChildScrollView(primary: false, child: response()),
+          ),
+      ] else if (stacked) ...[
+        if (selected.isEmpty && widget.projectId != null)
+          TextButton(
+            onPressed: () => projectPlan((
+              project: widget.projectId!,
+              id: widget.projectId!,
+              kind: ContextKind.project,
+            )),
+            child: const Text('Собрать план проекта'),
+          ),
         if (selected.isEmpty)
           TextButton(
             onPressed: () => setState(() => _request = false),
             child: const Text('Выбрать источники'),
           )
-        else
-          for (final e in selected.entries) row(e.key, e.value, preview: true),
+        else ...[
+          if (selected.length <= 2 || _expanded)
+            for (final e in selected.entries)
+              row(e.key, e.value, preview: true),
+        ],
       ] else
         Expanded(
           child: selected.isEmpty
               ? WorkspaceEmpty(
                   Icons.layers_outlined,
                   'Выберите материалы',
-                  hint: 'Добавьте проект, задачу или заметку из списка слева.',
-                  action: TextButton.icon(
-                    onPressed: findSource,
-                    icon: const VectorIcon(Icons.search, size: 16),
-                    label: const Text('Найти источник · Ctrl+F'),
-                  ),
+                  hint: 'Выберите материалы слева или соберите план по открытым задачам.',
+                  action: widget.projectId != null
+                      ? TextButton.icon(
+                          onPressed: () => projectPlan((
+                            project: widget.projectId!,
+                            id: widget.projectId!,
+                            kind: ContextKind.project,
+                          )),
+                          icon: const VectorIcon(
+                            Icons.checklist_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('Собрать план проекта'),
+                        )
+                      : TextButton.icon(
+                          onPressed: findSource,
+                          icon: const VectorIcon(Icons.search, size: 16),
+                          label: const Text('Найти источник · Ctrl+F'),
+                        ),
                 )
               : ListView(
                   primary: false,
@@ -462,13 +739,17 @@ class _DraftState extends State<_Draft> {
           ),
         ),
       const SizedBox(height: 12),
-      field(prompt, 'Что нужно уточнить по выбранным материалам?'),
+      field(
+        prompt,
+        'Что нужно уточнить по выбранным материалам?',
+        compact: stacked,
+      ),
       const SizedBox(height: 12),
       Row(
         children: [
           Expanded(
             child: line(
-              'Без истории · Ctrl + Enter',
+              model == null ? 'Без отправки' : 'Ollama · Ctrl+Enter',
               size: 12,
               tone: VectorColor.text3,
             ),
@@ -478,10 +759,18 @@ class _DraftState extends State<_Draft> {
               appearance: context.appearance,
               primary: true,
             ),
-            onPressed: selected.isEmpty || prompt.text.trim().isEmpty
+            onPressed: pending != null
+                ? stop
+                : selected.isEmpty || prompt.text.trim().isEmpty
                 ? null
                 : check,
-            child: const Text('Проверить локально'),
+            child: Text(
+              pending != null
+                  ? 'Остановить'
+                  : model == null
+                  ? 'Проверить локально'
+                  : 'Отправить',
+            ),
           ),
         ],
       ),
@@ -493,28 +782,28 @@ class _DraftState extends State<_Draft> {
       children: [
         Expanded(
           child: WorkspaceTitle(
-            'Контекст для ИИ',
+            widget.projectId == null
+                ? (narrow ? 'ИИ проекта' : 'Помощник проекта')
+                : 'ИИ · ${available[(project: widget.projectId!, id: widget.projectId!, kind: ContextKind.project)]?.title ?? 'Проект'}',
             Icons.auto_awesome_outlined,
             small: narrow,
           ),
         ),
-        Tooltip(
-          message: 'Демо / внешние запросы выключены',
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              VectorIcon(
-                Icons.shield_outlined,
+        Flexible(
+          child: Tooltip(
+            message: model ?? 'Выбрать локальную модель Ollama',
+            child: TextButton.icon(
+              onPressed: pending == null ? choose : null,
+              icon: VectorIcon(
+                model == null ? Icons.link : Icons.check_circle_outline,
                 size: 16,
-                color: _c(VectorColor.text2),
               ),
-              const SizedBox(width: 7),
-              line(
-                narrow ? 'Локально' : 'Демо / внешние запросы выключены',
-                size: 12.5,
-                tone: VectorColor.text2,
+              label: Text(
+                model ?? 'Подключить ИИ',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
+            ),
           ),
         ),
       ],

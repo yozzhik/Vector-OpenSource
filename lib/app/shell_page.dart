@@ -738,7 +738,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       : _page == AppPage.note
       ? noteScreen()
       : _page == AppPage.ai
-      ? AiPage(store: widget.store)
+      ? AiPage(store: widget.store, projectId: _route.id)
       : _page == AppPage.chat
       ? ChatWorkspace(
           store: widget.store,

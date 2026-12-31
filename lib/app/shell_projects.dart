@@ -114,6 +114,8 @@ extension _ShellProjects on _MyHomePageState {
       {
         'open': 'Открыть',
         'tab': 'Открыть в новой вкладке',
+        if (contextProjects(widget.store.document.data).containsKey(p['id']))
+          'ai': 'Обсудить с ИИ',
         if (editable()) ...{
           if (index > 0) 'up': 'Выше в списке',
           if (index >= 0 && index + 1 < siblings.length)
@@ -142,12 +144,20 @@ extension _ShellProjects on _MyHomePageState {
           'edit',
       },
       icons: {
+        'ai': Icons.auto_awesome_outlined,
         if (p['hidden'] == true) 'hide': Icons.visibility_outlined,
         if (p['archived'] == true) 'archive': Icons.unarchive_outlined,
       },
     );
     if (!mounted || act == null) return;
     final id = p['id'] as String;
+    if (act == 'ai') {
+      if (space == widget.store.document.data['activeWs'] &&
+          identical(contextProjects(widget.store.document.data)[id], p)) {
+        _go(AppPage.ai, id);
+      }
+      return;
+    }
     if (act == 'tab') {
       visit((page: AppPage.project, id: id), separate: true);
       return;

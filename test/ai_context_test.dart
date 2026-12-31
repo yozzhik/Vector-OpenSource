@@ -10,6 +10,22 @@ import 'package:vector/data/vector_document.dart';
 import 'package:vector/data/workspace_store.dart';
 import 'package:vector/domain/ai_context.dart';
 import 'package:vector/features/ai/ai_page.dart';
+import 'package:vector/features/ai/local_model.dart';
+
+class _Local implements LocalModel {
+  final response = Completer<String>();
+  DemoRequest? sent;
+  @override
+  Future<List<String>> models() async => ['TestModel'];
+  @override
+  Future<String> ask(String model, DemoRequest Function() review) {
+    sent = review();
+    return response.future;
+  }
+
+  @override
+  void close() {}
+}
 
 VectorDocument fixture() => VectorDocument.decode(
   jsonEncode({
@@ -125,6 +141,43 @@ class _Store extends Fake implements WorkspaceStore {
 }
 
 void main() {
+  testWidgets('Compact review keeps a long plan and submit in reach', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(460, 410);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final store = _Store();
+    addTearDown(store.updates.close);
+    for (var i = 1; i < 10; i++) {
+      store.document.data['tasks'].add(<String, dynamic>{
+        'id': 'new$i',
+        'projectId': 'p',
+        'title': 'Задача $i',
+        'status': 'todo',
+      });
+    }
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AiPage(store: store, projectId: 'p'),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ai-request')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Собрать план проекта'));
+    await t.pumpAndSettle();
+    expect(find.text('Проверить локально').hitTestable(), findsOneWidget);
+    await t.tap(find.text('Проверить материалы · 10'));
+    await t.pumpAndSettle();
+    expect(find.text('Задача 9'), findsOneWidget);
+    await t.tap(find.text('Свернуть список'));
+    await t.pumpAndSettle();
+    expect(find.text('Проверить локально').hitTestable(), findsOneWidget);
+  });
   test('AI sidebar and existing tabs suppress revoked captions', () {
     final data = fixture().data;
     expect(contextProjects(data).keys, ['p']);
@@ -196,6 +249,31 @@ void main() {
       }
     },
   );
+  testWidgets(
+    'Project assistant limits materials and prepares a plan without sending',
+    (t) async {
+      final store = _Store();
+      addTearDown(store.updates.close);
+      final api = _Local();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AiPage(store: store, projectId: 'p', create: () => api),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Собрать план проекта'));
+      await t.pumpAndSettle();
+      expect(find.text('Верстка'), findsNWidgets(2));
+      expect(find.textContaining('Составь короткий план'), findsOneWidget);
+      expect(api.sent, isNull);
+      store.document.data['projects'][0]['members'] = [];
+      store.updates.add(null);
+      await t.pumpAndSettle();
+      expect(find.text('Материалы проекта недоступны'), findsOneWidget);
+    },
+  );
   test('AI is a separate reusable tab and only its route is saved', () {
     final tabs = WorkingTabs();
     final initial = tabs.tabs.length;
@@ -211,6 +289,7 @@ void main() {
   });
   Future<_Store> open(
     WidgetTester t, {
+    LocalModel Function() create = Ollama.new,
     DemoAdapter adapter = localCheck,
   }) async {
     t.platformDispatcher.accessibilityFeaturesTestValue =
@@ -221,7 +300,7 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: AiPage(store: store, adapter: adapter),
+          body: AiPage(store: store, adapter: adapter, create: create),
         ),
       ),
     );
@@ -232,6 +311,58 @@ void main() {
     await t.pumpAndSettle();
     return store;
   }
+
+  for (final revoked in [true, false]) {
+    testWidgets(
+      'Ollama explicit send, project plan and access revoked=$revoked',
+      (t) async {
+        final api = _Local();
+        final store = await open(t, create: () => api);
+        final initial = store.document.encode();
+        await t.tap(find.byTooltip('Добавить открытые задачи проекта'));
+        await t.pumpAndSettle();
+        expect(find.text('В запросе · 2'), findsOneWidget);
+        await t.tap(find.text('Подключить ИИ'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('TestModel'));
+        await t.pumpAndSettle();
+        expect(api.sent, isNull);
+        await t.tap(find.text('Отправить'));
+        await t.pump();
+        expect(api.sent!.prompt, 'Что дальше?');
+        expect(api.sent!.context.map((e) => e.title), ['Поля', 'Верстка']);
+        expect(api.sent.toString(), isNot(contains('HIDDEN')));
+        if (revoked) {
+          store.document.data['projects'][0]['members'] = [];
+          store.updates.add(null);
+          await t.pump();
+        }
+        api.response.complete('Новый план');
+        await t.pumpAndSettle();
+        expect(
+          find.text('Новый план'),
+          revoked ? findsNothing : findsOneWidget,
+        );
+        if (!revoked) expect(store.document.encode(), initial);
+      },
+    );
+  }
+  testWidgets('Cancel local inference and ignore late response', (t) async {
+    final api = _Local();
+    await open(t, create: () => api);
+    await t.tap(find.text('Подключить ИИ'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('TestModel'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Отправить'));
+    await t.pump();
+    await t.tap(find.text('Остановить'));
+    await t.pumpAndSettle();
+    api.response.complete('Поздний ответ');
+    await t.pumpAndSettle();
+    expect(find.text('Поздний ответ'), findsNothing);
+    expect(find.text('Что дальше?'), findsOneWidget);
+  });
 
   testWidgets('Narrow source search preserves the selection and prompt', (
     t,

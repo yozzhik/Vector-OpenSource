@@ -138,6 +138,22 @@ Future<void> addTab(
 
 void main() {
   testWidgets(
+    'Project menu opens assistant for this project and returns to tasks',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.project);
+      await tap(t, find.byTooltip('Свойства проекта').last);
+      await tap(t, find.text('Обсудить с ИИ'));
+      expect(find.text('ИИ · Студия'), findsWidgets);
+      await tap(t, find.text('Собрать план проекта'));
+      expect(find.text('В запросе · 1'), findsOneWidget);
+      expect(find.textContaining('Составь короткий план'), findsOneWidget);
+      await tap(t, find.text('Студия').first);
+      expect(find.text('Проверить тираж'), findsWidgets);
+    },
+  );
+  testWidgets(
     'Undo after deleting an active Lab draft keeps the same identity and current text',
     (t) async {
       prepare(t);
