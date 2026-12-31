@@ -375,121 +375,134 @@ class ProjectsPageState extends State<ProjectsPage> {
           .toList(),
       'Архив': roots.where((p) => p['archived'] == true).toList(),
     };
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        final cols = ((bounds.maxWidth - 48 + 12) / 310).floor().clamp(1, 20);
-        return CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
-              sliver: SliverToBoxAdapter(
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  runSpacing: 8,
-                  children: [
-                    const WorkspaceTitle('Проекты', Icons.layers_outlined),
-                    Wrap(
-                      spacing: 8,
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: context.appearance.listWidth(1480),
+        ),
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final cols = ((bounds.maxWidth - 48 + 12) / 310).floor().clamp(
+              1,
+              20,
+            );
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
+                  sliver: SliverToBoxAdapter(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      runSpacing: 8,
                       children: [
-                        PopupMenuButton<String>(
-                          tooltip: 'Сортировка проектов',
-                          onSelected: sort,
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'alpha',
-                              child: Text('По алфавиту'),
+                        const WorkspaceTitle('Проекты', Icons.layers_outlined),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            PopupMenuButton<String>(
+                              tooltip: 'Сортировка проектов',
+                              onSelected: sort,
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'alpha',
+                                  child: Text('По алфавиту'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'count',
+                                  child: Text('По количеству дел'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'progress',
+                                  child: Text('По прогрессу'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'due',
+                                  child: Text('По ближайшему сроку'),
+                                ),
+                              ],
+                              child: const Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Text('Сортировка'),
+                              ),
                             ),
-                            PopupMenuItem(
-                              value: 'count',
-                              child: Text('По количеству дел'),
-                            ),
-                            PopupMenuItem(
-                              value: 'progress',
-                              child: Text('По прогрессу'),
-                            ),
-                            PopupMenuItem(
-                              value: 'due',
-                              child: Text('По ближайшему сроку'),
+                            TextButton.icon(
+                              style: vectorActionStyle(
+                                appearance: context.appearance,
+                                primary: true,
+                              ),
+                              onPressed: busy ? null : () => edit(),
+                              icon: const Icon(Icons.add, size: 15),
+                              label: const Text('Новый проект'),
                             ),
                           ],
-                          child: const Padding(
-                            padding: EdgeInsets.all(6),
-                            child: Text('Сортировка'),
-                          ),
-                        ),
-                        TextButton.icon(
-                          style: vectorActionStyle(
-                            appearance: context.appearance,
-                            primary: true,
-                          ),
-                          onPressed: busy ? null : () => edit(),
-                          icon: const Icon(Icons.add, size: 15),
-                          label: const Text('Новый проект'),
                         ),
                       ],
                     ),
+                  ),
+                ),
+                if (roots.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 48,
+                      ),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Проектов пока нет',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Создайте первый проект с помощью кнопки вверху.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: context.appearance.color(
+                                VectorColor.text3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                for (final group in groups.entries)
+                  if (group.value.isNotEmpty) ...[
+                    if (group.key.isNotEmpty)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: Text('${group.key} · ${group.value.length}'),
+                        ),
+                      ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      sliver: SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: cols,
+                          mainAxisExtent:
+                              (context.appearance.compact ? 144.0 : 164.0) +
+                              (MediaQuery.textScalerOf(context).scale(14) - 14)
+                                      .clamp(0, double.infinity) *
+                                  6,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                        itemCount: group.value.length,
+                        itemBuilder: (_, i) => card(group.value[i]),
+                      ),
+                    ),
                   ],
-                ),
-              ),
-            ),
-            if (roots.isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 48,
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Проектов пока нет',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Создайте первый проект с помощью кнопки вверху.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: context.appearance.color(VectorColor.text3),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            for (final group in groups.entries)
-              if (group.value.isNotEmpty) ...[
-                if (group.key.isNotEmpty)
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
-                    sliver: SliverToBoxAdapter(
-                      child: Text('${group.key} · ${group.value.length}'),
-                    ),
-                  ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  sliver: SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      mainAxisExtent:
-                          (context.appearance.compact ? 144.0 : 164.0) +
-                          (MediaQuery.textScalerOf(context).scale(14) - 14)
-                                  .clamp(0, double.infinity) *
-                              6,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                    ),
-                    itemCount: group.value.length,
-                    itemBuilder: (_, i) => card(group.value[i]),
-                  ),
-                ),
               ],
-          ],
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }

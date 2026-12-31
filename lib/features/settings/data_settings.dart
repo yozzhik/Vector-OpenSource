@@ -39,6 +39,7 @@ class _DataSettingsState extends State<DataSettings> {
   bool _failed = false;
   static const _main = [
     AppPage.mine,
+    AppPage.knowledge,
     AppPage.planning,
     AppPage.chat,
     AppPage.ai,

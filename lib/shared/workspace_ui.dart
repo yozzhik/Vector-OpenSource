@@ -8,7 +8,7 @@ import 'vector_palette.dart';
 extension WorkspaceUI on BuildContext {
   Duration get feedbackDuration => MediaQuery.disableAnimationsOf(this)
       ? Duration.zero
-      : const Duration(milliseconds: 125);
+      : const Duration(milliseconds: 80);
 
   Color surfaceTint(
     Color tint, {
@@ -99,7 +99,7 @@ class WorkspaceTitle extends StatelessWidget {
           SizedBox(width: small ? 8 : 11),
           Flexible(
             child: Text(
-              title,
+              context.ui(title),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

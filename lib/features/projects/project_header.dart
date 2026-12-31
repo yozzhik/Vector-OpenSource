@@ -57,7 +57,7 @@ extension _ProjectHeader on _WorkspaceState {
                         ),
                     ],
                     child: Container(
-                      padding: EdgeInsets.all(compact || lab ? 5 : 8),
+                      padding: EdgeInsets.all(compact ? 5 : 8),
                       decoration: BoxDecoration(
                         color: context.surfaceTint(
                           tint(p['color']),
@@ -67,7 +67,7 @@ extension _ProjectHeader on _WorkspaceState {
                       ),
                       child: VectorIcon(
                         Icons.layers_outlined,
-                        size: compact || lab ? 16 : 20,
+                        size: compact ? 16 : 20,
                         color: tint(p['color']),
                       ),
                     ),
@@ -81,11 +81,7 @@ extension _ProjectHeader on _WorkspaceState {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: lab
-                              ? 17
-                              : compact
-                              ? 19
-                              : 25,
+                          fontSize: compact ? 19 : 25,
                           letterSpacing: -.4,
                           fontWeight: FontWeight.w700,
                         ),
@@ -218,14 +214,14 @@ extension _ProjectHeader on _WorkspaceState {
                     child: AnimatedContainer(
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
-                          : const Duration(milliseconds: 110),
+                          : const Duration(milliseconds: 75),
                       curve: Curves.easeOutCubic,
                       padding: EdgeInsets.symmetric(
                         horizontal: compact ? 6 : 11,
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: active
+                        color: active && context.appearance.compactTabs
                             ? color(VectorColor.accentSoft)
                             : Colors.transparent,
                         borderRadius: const BorderRadius.vertical(
@@ -257,7 +253,7 @@ extension _ProjectHeader on _WorkspaceState {
                             ),
                           if (!compact) const SizedBox(width: 6),
                           Text(
-                            title,
+                            context.ui(title),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: active
@@ -274,22 +270,10 @@ extension _ProjectHeader on _WorkspaceState {
                   ),
               ],
             ),
-            if (!lab && view != ProjectView.chat) modes(),
+            if (!lab && view != ProjectView.chat && view != ProjectView.list)
+              modes(labels: box.maxWidth >= 780),
           ],
         );
-        // Give the document priority while keeping the same project actions.
-        if (lab &&
-            box.maxWidth >= 620 * MediaQuery.textScalerOf(context).scale(1)) {
-          return Row(
-            children: [
-              Expanded(child: titleBar),
-              const SizedBox(width: 16),
-              Flexible(
-                child: Align(alignment: Alignment.centerRight, child: tabs),
-              ),
-            ],
-          );
-        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

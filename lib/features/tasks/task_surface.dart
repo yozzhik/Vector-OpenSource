@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../domain/task_center.dart';
+import 'inline_task_fields.dart';
+import 'task_appearance.dart';
+import 'task_due_picker.dart';
 import '../../shared/context_actions.dart';
+import '../../shared/vector_icon.dart';
 import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
 
@@ -78,11 +82,19 @@ class TaskSurface extends StatelessWidget {
               for (final entry in quickActions.entries)
                 entry.key: entry.value.label,
               'rename': 'Переименовать',
+              'statusField': 'Статус…',
+              'priorityField': 'Приоритет…',
+              'dueField': 'Срок…',
+              if (target.people.isNotEmpty) 'ownerField': 'Исполнитель…',
               if (duplicate != null) 'duplicate': 'Дублировать',
               if (move != null) 'move': 'Переместить…',
               'delete': 'Удалить задачу',
             },
             icons: {
+              'statusField': Icons.timelapse_outlined,
+              'priorityField': Icons.signal_cellular_alt,
+              'dueField': Icons.calendar_today_outlined,
+              'ownerField': Icons.person_outline,
               for (final entry in quickActions.entries)
                 entry.key: entry.value.icon,
             },
@@ -90,6 +102,25 @@ class TaskSurface extends StatelessWidget {
     if (action == null || !row.mounted || !valid()) return;
     if (quickActions[action] case final quick?) {
       quick.run();
+      return;
+    }
+    final field = TaskField.values
+        .where((f) => '${f.name}Field' == action)
+        .firstOrNull;
+    if (field != null) {
+      final (value, options) = switch (field) {
+        TaskField.status => (target.status ?? 'todo', inlineStatuses),
+        TaskField.priority => (
+          target.priority?.toString() ?? '',
+          inlinePriorities,
+        ),
+        TaskField.owner => (target.assignee ?? '', target.people),
+        TaskField.due => (target.due?.toString() ?? '', taskDueChoices),
+      };
+      await TaskFieldMenu(
+        store,
+        commit,
+      ).pick(row, target, field, value, options);
       return;
     }
     switch (action) {
@@ -197,6 +228,7 @@ class TaskSurface extends StatelessWidget {
     }
 
     return ActionReveal(
+      highlight: true,
       child: CallbackShortcuts(
         bindings: {
           if (enabled) ...{
@@ -213,7 +245,9 @@ class TaskSurface extends StatelessWidget {
           onLongPressStart: enabled
               ? (e) => act(context, e.globalPosition)
               : null,
-          child: child,
+          child: task['subs'] is List && (task['subs'] as List).isNotEmpty
+              ? _Subtasks(key: ObjectKey(task), surface: this)
+              : child,
         ),
       ),
     );
@@ -239,7 +273,7 @@ class TaskDeleteButton extends StatelessWidget {
           fixedSize: const Size.square(30),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        icon: const Icon(Icons.delete_outline, size: 17),
+        icon: const VectorIcon(Icons.delete_outline, size: 17),
         onPressed:
             surface.busy ||
                 !TaskActionTarget(
@@ -248,6 +282,178 @@ class TaskDeleteButton extends StatelessWidget {
                 ).writable
             ? null
             : () => surface.act(context, null),
+      ),
+    );
+  }
+}
+
+/// Keep the disclosure local. Existing subtask IDs and the parent's
+/// transaction are shared with the inspector.
+class _Subtasks extends StatefulWidget {
+  const _Subtasks({super.key, required this.surface});
+  final TaskSurface surface;
+  @override
+  State<_Subtasks> createState() => _SubtasksState();
+}
+
+class _SubtasksState extends State<_Subtasks> {
+  bool expanded = false;
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.surface;
+    final subs = (s.task['subs'] as List).whereType<JsonObject>();
+    final target = TaskActionTarget(s.store.document.data, s.task);
+    return _Progress(
+      expanded: expanded,
+      toggle: () => setState(() => expanded = !expanded),
+      label:
+          '${subs.where((item) => item["done"] == true).length}/${subs.length}',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          s.child,
+          if (expanded)
+            for (final sub in subs)
+              Padding(
+                padding: const EdgeInsets.only(left: 46, right: 12),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: sub['done'] == true,
+                      shape: const CircleBorder(),
+                      onChanged: s.busy || !target.writable
+                          ? null
+                          : (next) {
+                              if (!target.current ||
+                                  !identical(
+                                    s.store.document.data,
+                                    target.data,
+                                  ) ||
+                                  !subs.contains(sub)) {
+                                return;
+                              }
+                              final old = sub['done'];
+                              final had = sub.containsKey('done');
+                              s.commit(() => sub['done'] = next == true, () {
+                                if (had) {
+                                  sub['done'] = old;
+                                } else {
+                                  sub.remove('done');
+                                }
+                              });
+                            },
+                    ),
+                    Expanded(
+                      child: Text(
+                        sub['title']?.toString() ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          decoration: sub['done'] == true
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Progress extends InheritedWidget {
+  const _Progress({
+    required this.expanded,
+    required this.toggle,
+    required this.label,
+    required super.child,
+  });
+  final bool expanded;
+  final String label;
+  final VoidCallback toggle;
+  @override
+  bool updateShouldNotify(_Progress oldWidget) =>
+      expanded != oldWidget.expanded || label != oldWidget.label;
+}
+
+class SubtaskHandle extends StatelessWidget {
+  const SubtaskHandle({super.key, this.width = 24, this.count = false});
+  final double width;
+  final bool count;
+  @override
+  Widget build(BuildContext context) {
+    final state = context.dependOnInheritedWidgetOfExactType<_Progress>();
+    if (count) {
+      return SizedBox(
+        width: 40,
+        child: state == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(right: 5),
+                child: Text(
+                  state.label,
+                  maxLines: 1,
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.appearance.color(VectorColor.text2),
+                  ),
+                ),
+              ),
+      );
+    }
+    return SizedBox(
+      width: width,
+      child: state == null
+          ? null
+          : IconButton(
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(width: width, height: 32),
+              tooltip: state.expanded
+                  ? 'Свернуть подзадачи'
+                  : 'Показать подзадачи',
+              onPressed: state.toggle,
+              icon: Icon(
+                state.expanded ? Icons.expand_more : Icons.chevron_right,
+                size: 16,
+              ),
+            ),
+    );
+  }
+}
+
+class TaskRowFrame extends StatelessWidget {
+  const TaskRowFrame({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final v = context.appearance;
+    final tile = v.separateTasks;
+    final side = RowPreferences.of(context).divider(tile, appearance: v);
+    return Container(
+      key: ValueKey(tile ? 'task-card' : 'task-line'),
+      margin: tile ? const EdgeInsets.symmetric(vertical: 3) : null,
+      decoration: BoxDecoration(
+        color: v.color(VectorColor.bg1),
+        borderRadius: tile ? BorderRadius.circular(9) : null,
+        border: tile
+            ? Border.all(color: v.color(VectorColor.stroke2))
+            : Border(bottom: side),
+      ),
+      clipBehavior: tile ? Clip.antiAlias : Clip.none,
+      child: Material(
+        type: MaterialType.transparency,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: tile ? side : BorderSide.none),
+          ),
+          child: child,
+        ),
       ),
     );
   }

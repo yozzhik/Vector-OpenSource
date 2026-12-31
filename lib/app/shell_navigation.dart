@@ -13,6 +13,7 @@ class _LivePage {
   int dayRequest = 0;
   ({WorkingTab tab, AppRoute route, String day})? calendarOrigin;
   final catalog = GlobalKey<ProjectsPageState>();
+  final knowledge = KnowledgeSession();
   final storage = PageStorageBucket();
   RevealQuote? reveal;
   LabSearchRequest? searchRequest;
@@ -83,11 +84,11 @@ extension _ShellNavigation on _MyHomePageState {
     }
   }
 
-  void changeTabs(VoidCallback action) {
+  void changeTabs(VoidCallback action, {bool stageOnly = false}) {
     if (switchingSpace) return;
     _rememberInput();
     final old = _session.active, previous = _route;
-    _refreshShell(() {
+    void apply() {
       action();
       _pages.removeWhere((tab, _) => !_session.tabs.contains(tab));
       if (old == _session.active && previous != _route) {
@@ -120,7 +121,16 @@ extension _ShellNavigation on _MyHomePageState {
       }
       widget.store.rememberTabs(space, _session.encode());
       unawaited(widget.store.saveTabs());
-    });
+    }
+
+    // Moving inside one project leaves the outer navigation and window intact.
+    if (stageOnly) {
+      apply();
+      _stageChrome.value++;
+      _listChanges.value++;
+    } else {
+      _refreshShell(apply);
+    }
   }
 
   void unavailable() {
@@ -158,6 +168,16 @@ extension _ShellNavigation on _MyHomePageState {
         reuse: reuse,
         withinDiary: withinDiary,
       ),
+      stageOnly:
+          !reuse &&
+          !separate &&
+          !background &&
+          !_useRail &&
+          _selected == null &&
+          target != _route &&
+          (_page == AppPage.project || _page == AppPage.stage) &&
+          (target.page == AppPage.project || target.page == AppPage.stage) &&
+          projectOf(target) == projectOf(_route),
     );
     if (!accepted && !switchingSpace) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -6,6 +6,7 @@ import 'package:vector/shared/vector_dialog.dart';
 
 import '../../shared/vector_view_toggle.dart';
 import '../../shared/vector_palette.dart';
+import '../../shared/workspace_layout.dart';
 import '../../domain/task_status.dart';
 import '../../data/vector_document.dart';
 import '../../core/save_change.dart';
@@ -533,79 +534,99 @@ class TaskListPageState extends State<TaskListPage>
       open: () => widget.onOpen(task),
       deleted: () => widget.onDeleted?.call(task),
       commit: _edit,
-      child: Container(
-        constraints: BoxConstraints(
-          minHeight: context.appearance.compact ? 34 : 39,
-        ),
-        decoration: BoxDecoration(
-          color: accented
-              ? c(VectorColor.accentSoft).withValues(alpha: .065)
-              : null,
-          border: Border(
-            bottom: BorderSide(color: c(VectorColor.stroke1)),
-            left: BorderSide(
-              width: 3,
-              color: accented ? c(VectorColor.accent) : Colors.transparent,
+      child: TaskRowFrame(
+        child: Container(
+          constraints: BoxConstraints(
+            minHeight: context.appearance.compact ? 38 : 46,
+          ),
+          decoration: BoxDecoration(
+            color: accented
+                ? c(VectorColor.accentSoft).withValues(alpha: .065)
+                : null,
+            border: Border(
+              left: BorderSide(
+                width: 3,
+                color: accented ? c(VectorColor.accent) : Colors.transparent,
+              ),
             ),
           ),
-        ),
-        child: Row(
-          children: [
-            Checkbox(
-              value: done,
-              onChanged: _busy || !writable
-                  ? null
-                  : (_) => _setStatus(task, done ? 'todo' : 'done'),
-            ),
-            Expanded(
-              child: InkWell(
-                focusColor: c(VectorColor.accentSoft),
-                hoverColor: c(VectorColor.hover),
-                onTap: () => widget.onOpen(task),
-                onDoubleTap: _busy ? null : () => _rename(task),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: context.appearance.compact ? 5 : 9,
-                  ),
-                  child: Semantics(
-                    selected: selected,
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.35,
-                        fontWeight: accented ? FontWeight.w600 : null,
-                        color: c(done ? VectorColor.text3 : VectorColor.text1),
-                        decoration: done ? TextDecoration.lineThrough : null,
+          child: Row(
+            children: [
+              SubtaskHandle(width: available < 430 ? 18 : 24),
+              Checkbox(
+                shape: const CircleBorder(),
+                value: done,
+                onChanged: _busy || !writable
+                    ? null
+                    : (_) => _setStatus(task, done ? 'todo' : 'done'),
+              ),
+              Expanded(
+                child: InkWell(
+                  focusColor: c(VectorColor.accentSoft),
+                  hoverColor: c(VectorColor.hover),
+                  onTap: () => widget.onOpen(task),
+                  onDoubleTap: _busy ? null : () => _rename(task),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: context.appearance.compact ? 5 : 9,
+                    ),
+                    child: Semantics(
+                      selected: selected,
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.35,
+                          fontWeight: accented ? FontWeight.w600 : null,
+                          color: c(
+                            done ? VectorColor.text3 : VectorColor.text1,
+                          ),
+                          decoration: done ? TextDecoration.lineThrough : null,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (located == null && identical(_next, task))
-              _nextAction(task, available),
-            if (_daily.completionTime(task) case final time?
-                when available >= 520)
-              Tooltip(
-                message: 'Выполнено сегодня в $time',
-                child: Text(
-                  'Готово в $time',
-                  style: TextStyle(fontSize: 12, color: c(VectorColor.text2)),
+              if (located == null && identical(_next, task))
+                _nextAction(
+                  task,
+                  available / MediaQuery.textScalerOf(context).scale(1),
                 ),
+              if (_daily.completionTime(task) case final time?
+                  when available >= 520)
+                Flexible(
+                  child: Tooltip(
+                    message: 'Выполнено сегодня в $time',
+                    child: Text(
+                      'Готово в $time',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c(VectorColor.text2),
+                      ),
+                    ),
+                  ),
+                ),
+              if (available > 650) const SubtaskHandle(count: true),
+              InlineTaskFields(
+                reserveOwner: widget.list == 'home' && available >= 560,
+                store: widget.store,
+                task: task,
+                commit: (change, rollback) =>
+                    _editFields(task, change, rollback),
+                busy: _busy,
+                ownerLabel:
+                    available >= 740 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 17.5 &&
+                    MediaQuery.sizeOf(context).width >= 1000,
+                dueWidth: available < 420 ? 76 : 96,
               ),
-            InlineTaskFields(
-              store: widget.store,
-              task: task,
-              commit: (change, rollback) => _editFields(task, change, rollback),
-              busy: _busy,
-              ownerLabel:
-                  available >= 740 && MediaQuery.sizeOf(context).width >= 1000,
-              dueWidth: available < 420 ? 76 : 96,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -621,259 +642,264 @@ class TaskListPageState extends State<TaskListPage>
     };
     final filtered = _memberFilter != null || _view.filter != DailyFilter.all;
     final hint = TextStyle(color: color(VectorColor.text3), fontSize: 13);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: context.appearance.listWidth(1480),
-        ),
-        child: Padding(
-          padding: MediaQuery.sizeOf(context).width < 950
-              ? const EdgeInsets.fromLTRB(14, 12, 14, 0)
-              : const EdgeInsets.fromLTRB(24, 22, 24, 0),
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              final dockable =
-                  home && bounds.maxWidth >= 820 && bounds.maxHeight >= 385;
-              final docked = dockable && !_view.panelHidden;
-              final limit = (bounds.maxWidth - 620).clamp(176.0, 310.0);
-              final left = docked ? _view.panelWidth.clamp(176.0, limit) : 0.0;
-              final wide =
-                  (!home ||
-                      _daily.counts[DailyFilter.all] != 0 ||
-                      _memberFilter != null) &&
-                  bounds.maxWidth >= (docked ? left + 808 : 990) &&
-                  bounds.maxHeight >= 515 &&
-                  MediaQuery.textScalerOf(context).scale(14) <= 17.5;
-              final panelWidth = ((bounds.maxWidth - left) * .245).clamp(
-                238.0,
-                334.0,
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final dockable = bounds.maxWidth >= 820 && bounds.maxHeight >= 385;
+        final docked =
+            dockable &&
+            !(home ? _view.panelHidden : context.appearance.personalHidden);
+        final limit = (bounds.maxWidth - 620).clamp(176.0, 310.0);
+        final left = !docked
+            ? 0.0
+            : home
+            ? _view.panelWidth.clamp(176.0, limit)
+            : context.appearance.secondaryWidth.toDouble().clamp(
+                204.0,
+                limit.clamp(204.0, 310.0),
               );
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (docked) ...[
-                    SizedBox(
-                      width: left,
-                      child: _homePanel(() => _toggleHomePanel(true)),
-                    ),
-                    _panelDivider(limit),
-                  ],
-                  Expanded(
-                    key: const ValueKey('daily-main'),
-                    child: LayoutBuilder(
-                      builder: (context, box) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+        Widget center(BuildContext context, BoxConstraints space) {
+          final wide =
+              (!home ||
+                  _daily.counts[DailyFilter.all] != 0 ||
+                  _memberFilter != null) &&
+              space.maxWidth >= 940 &&
+              bounds.maxHeight >= 515 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 17.5;
+          final panelWidth = (space.maxWidth * .245).clamp(238.0, 334.0);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                key: const ValueKey('daily-main'),
+                child: LayoutBuilder(
+                  builder: (context, box) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 10,
+                        runSpacing: 6,
                         children: [
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 10,
-                            runSpacing: 6,
-                            children: [
-                              if (home && !docked)
-                                IconButton(
-                                  tooltip: 'Показать панель «Дома»',
-                                  onPressed: () => _toggleHomePanel(dockable),
-                                  icon: const Icon(
-                                    Icons.view_sidebar_outlined,
-                                    size: 19,
-                                  ),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 30,
-                                    height: 30,
-                                  ),
-                                ),
-                              if (box.maxWidth < 700)
-                                Text(
-                                  home ? 'Дом' : 'Личные задачи',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 22,
-                                  ),
-                                )
-                              else
-                                WorkspaceTitle(
-                                  home ? 'Дом' : 'Личные задачи',
-                                  home
-                                      ? Icons.home_outlined
-                                      : Icons.check_circle_outline,
-                                ),
-                              if (home && !docked)
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 195,
-                                  ),
-                                  child: _memberPicker(),
-                                ),
-                              VectorViewToggle(
-                                icons:
-                                    box.maxWidth <
-                                        MediaQuery.textScalerOf(context)
-                                                    .scale(14) *
-                                                19 +
-                                            56
-                                    ? (
-                                        Icons.calendar_today_outlined,
-                                        Icons.flag_outlined,
-                                      )
-                                    : null,
-                                first: 'По датам',
-                                second: 'По важности',
-                                showSecond: _byPriority,
-                                onChanged: (value) =>
-                                    _changeView(() => _view.byPriority = value),
+                          if (!docked)
+                            IconButton(
+                              tooltip: home
+                                  ? 'Показать панель «Дома»'
+                                  : 'Показать списки',
+                              onPressed: () => _toggleHomePanel(dockable),
+                              icon: const Icon(
+                                Icons.view_sidebar_outlined,
+                                size: 19,
                               ),
-                            ],
-                          ),
-                          if (!wide) ...[const SizedBox(height: 9), _filters()],
-                          if (_group != null && !docked)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton.icon(
-                                onPressed: () =>
-                                    _changeView(() => _group = null),
-                                icon: const Icon(Icons.close, size: 15),
-                                label: Text('Группа · ${_group!.label}'),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 30,
+                                height: 30,
                               ),
                             ),
-                          SizedBox(height: box.maxWidth < 700 ? 8 : 14),
-                          Expanded(
-                            child: TaskRevealSlot(
-                              visit: widget.revealTask,
-                              section: _locatedGroup(box.maxWidth),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _composer(),
-                                  Expanded(
-                                    child: CustomScrollView(
-                                      controller: _scroll,
-                                      slivers: [
-                                        SliverToBoxAdapter(
-                                          child: _resumeTask(),
-                                        ),
-                                        for (final entry in groups.entries) ...[
-                                          SliverToBoxAdapter(
-                                            child: _heading(
-                                              entry.key,
-                                              entry.value,
-                                              box.maxWidth,
-                                            ),
-                                          ),
-                                          if (!_view.isFolded(entry.key))
-                                            SliverList.builder(
-                                              itemCount: entry.value.length,
-                                              itemBuilder: (_, i) => _task(
-                                                entry.value[i],
-                                                box.maxWidth,
-                                              ),
-                                            ),
-                                        ],
-                                        if (groups.isEmpty ||
-                                            (groups.length == 1 &&
-                                                groups.containsKey(
-                                                  DailyGroup.archive,
-                                                ) &&
-                                                _view.isFolded(
-                                                  DailyGroup.archive,
-                                                )))
-                                          SliverToBoxAdapter(
-                                            child: Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: 54,
-                                              ),
-                                              child: Column(
-                                                children: [
-                                                  Icon(
-                                                    filtered
-                                                        ? Icons
-                                                              .filter_alt_outlined
-                                                        : Icons
-                                                              .check_circle_outline,
-                                                    size: 23,
-                                                    color: color(
-                                                      VectorColor.text3,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 12),
-                                                  Text(
-                                                    filtered
-                                                        ? switch (_view
-                                                              .filter) {
-                                                            DailyFilter.all => 'Нет активных дел у исполнителя',
-                                                            DailyFilter.today => 'На сегодня дел нет',
-                                                            DailyFilter.late => 'Просроченных дел нет',
-                                                            DailyFilter
-                                                                .important =>
-                                                              'Важных дел нет',
-                                                            DailyFilter
-                                                                .finished =>
-                                                              'Сегодня ещё нет выполненных дел',
-                                                          }
-                                                        : 'Активных дел нет',
-                                                    textAlign: TextAlign.center,
-                                                    style: const TextStyle(
-                                                      fontSize: 16,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  if (filtered)
-                                                    Center(
-                                                      child: TextButton(
-                                                        onPressed: () =>
-                                                            _changeView(() {
-                                                              if (_view
-                                                                      .filter ==
-                                                                  DailyFilter
-                                                                      .all) {
-                                                                _view.member =
-                                                                    null;
-                                                              }
-                                                              _view.filter =
-                                                                  DailyFilter
-                                                                      .all;
-                                                            }),
-                                                        child: const Text(
-                                                          'Сбросить фильтр',
-                                                        ),
-                                                      ),
-                                                    )
-                                                  else
-                                                    Text(
-                                                      'Введите название в поле выше и нажмите Enter.',
-                                                      textAlign:
-                                                          TextAlign.center,
-                                                      style: hint,
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                          if (box.maxWidth < 700)
+                            Text(
+                              context.ui(home ? 'Дом' : 'Личные задачи'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 22,
                               ),
+                            )
+                          else
+                            WorkspaceTitle(
+                              context.ui(home ? 'Дом' : 'Личные задачи'),
+                              home
+                                  ? Icons.home_outlined
+                                  : Icons.check_circle_outline,
                             ),
+                          if (home && !docked)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 195),
+                              child: _memberPicker(),
+                            ),
+                          VectorViewToggle(
+                            icons:
+                                box.maxWidth <
+                                    MediaQuery.textScalerOf(context).scale(14) *
+                                            19 +
+                                        56
+                                ? (
+                                    Icons.calendar_today_outlined,
+                                    Icons.flag_outlined,
+                                  )
+                                : null,
+                            first: 'По датам',
+                            second: 'По важности',
+                            showSecond: _byPriority,
+                            onChanged: (value) =>
+                                _changeView(() => _view.byPriority = value),
                           ),
                         ],
                       ),
-                    ),
+                      if (!wide) ...[const SizedBox(height: 9), _filters()],
+                      if (_group != null && !docked)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => _changeView(() => _group = null),
+                            icon: const Icon(Icons.close, size: 15),
+                            label: Text('Группа · ${_group!.label}'),
+                          ),
+                        ),
+                      SizedBox(height: box.maxWidth < 700 ? 8 : 14),
+                      Expanded(
+                        child: TaskRevealSlot(
+                          visit: widget.revealTask,
+                          section: _locatedGroup(box.maxWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _composer(),
+                              Expanded(
+                                child: CustomScrollView(
+                                  controller: _scroll,
+                                  slivers: [
+                                    SliverToBoxAdapter(child: _resumeTask()),
+                                    for (final entry in groups.entries) ...[
+                                      SliverToBoxAdapter(
+                                        child: _heading(
+                                          entry.key,
+                                          entry.value,
+                                          box.maxWidth,
+                                        ),
+                                      ),
+                                      if (!_view.isFolded(entry.key))
+                                        SliverList.builder(
+                                          itemCount: entry.value.length,
+                                          itemBuilder: (_, i) => _task(
+                                            entry.value[i],
+                                            box.maxWidth,
+                                          ),
+                                        ),
+                                    ],
+                                    if (groups.isEmpty ||
+                                        (groups.length == 1 &&
+                                            groups.containsKey(
+                                              DailyGroup.archive,
+                                            ) &&
+                                            _view.isFolded(DailyGroup.archive)))
+                                      SliverToBoxAdapter(
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 54,
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Icon(
+                                                filtered
+                                                    ? Icons.filter_alt_outlined
+                                                    : Icons
+                                                          .check_circle_outline,
+                                                size: 23,
+                                                color: color(VectorColor.text3),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              Text(
+                                                filtered
+                                                    ? switch (_view.filter) {
+                                                        DailyFilter.all => 'Нет активных дел у исполнителя',
+                                                        DailyFilter.today =>
+                                                          'На сегодня дел нет',
+                                                        DailyFilter.late => 'Просроченных дел нет',
+                                                        DailyFilter.important =>
+                                                          'Важных дел нет',
+                                                        DailyFilter.finished => 'Сегодня ещё нет выполненных дел',
+                                                      }
+                                                    : 'Активных дел нет',
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 8),
+                                              if (filtered)
+                                                Center(
+                                                  child: TextButton(
+                                                    onPressed: () =>
+                                                        _changeView(() {
+                                                          if (_view.filter ==
+                                                              DailyFilter.all) {
+                                                            _view.member = null;
+                                                          }
+                                                          _view.filter =
+                                                              DailyFilter.all;
+                                                        }),
+                                                    child: const Text(
+                                                      'Сбросить фильтр',
+                                                    ),
+                                                  ),
+                                                )
+                                              else
+                                                Text(
+                                                  'Введите название в поле выше и нажмите Enter.',
+                                                  textAlign: TextAlign.center,
+                                                  style: hint,
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  if (wide) ...[
-                    const SizedBox(width: 24),
-                    SizedBox(width: panelWidth, child: _dayPanel()),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
-      ),
+                ),
+              ),
+              if (wide) ...[
+                const SizedBox(width: 24),
+                SizedBox(width: panelWidth, child: _dayPanel()),
+              ],
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (docked && home) ...[
+              SizedBox(
+                width: left,
+                child: _homePanel(() => _toggleHomePanel(true)),
+              ),
+              _panelDivider(limit),
+            ],
+            if (docked && !home)
+              WorkspacePane(
+                maximum: limit,
+                child: _homePanel(() => _toggleHomePanel(true)),
+              ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  docked && home
+                      ? 6
+                      : bounds.maxWidth < 820
+                      ? 8
+                      : 20,
+                  bounds.maxWidth < 820 ? 8 : 18,
+                  bounds.maxWidth < 820 ? 8 : 20,
+                  0,
+                ),
+                child: ReadingArea(
+                  standard: 1250,
+                  child: LayoutBuilder(builder: center),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

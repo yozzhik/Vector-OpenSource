@@ -448,8 +448,8 @@ extension _Roadmap on _WorkspaceState {
     if (vertical) {
       _stripWidth = null;
       return _rail([
-        node('all', 'Все задачи', '$total'),
-        node('none', 'Общие', '$common'),
+        node('all', context.ui('Все задачи'), '$total'),
+        node('none', context.ui('Общие'), '$common'),
         ...stageRows,
       ]);
     }
@@ -465,8 +465,8 @@ extension _Roadmap on _WorkspaceState {
               bounds.maxWidth >=
               540 * MediaQuery.textScalerOf(context).scale(1);
           final controls = [
-            node('all', 'Все задачи', '$total'),
-            node('none', 'Общие', '$common'),
+            node('all', context.ui('Все задачи'), '$total'),
+            node('none', context.ui('Общие'), '$common'),
             if (stages.isNotEmpty)
               Container(
                 width: 1,
@@ -670,6 +670,7 @@ extension _Roadmap on _WorkspaceState {
     sortWork(active, p);
     sortWork(done, p);
     final tinted = context.appearance.tintedGroups;
+    final chips = context.appearance.compactTabs;
     final dense = context.appearance.compact;
     Widget tab(JsonObject? g) {
       final id = g?['id'];
@@ -699,16 +700,18 @@ extension _Roadmap on _WorkspaceState {
             child: Container(
               key: ValueKey('project-group-$id'),
               height: dense ? 30 : 34,
-              margin: tinted ? const EdgeInsets.only(right: 4) : null,
+              margin: chips ? const EdgeInsets.only(right: 4, bottom: 5) : null,
               padding: EdgeInsets.symmetric(horizontal: dense ? 8 : 11),
               decoration: BoxDecoration(
                 color: color(
                   group == g
-                      ? (tinted ? VectorColor.accentSoft : VectorColor.bg1)
+                      ? (tinted || chips
+                            ? VectorColor.accentSoft
+                            : VectorColor.bg1)
                       : VectorColor.bg2,
                 ),
-                borderRadius: tinted
-                    ? BorderRadius.circular(5)
+                borderRadius: chips
+                    ? BorderRadius.circular(7)
                     : const BorderRadius.vertical(top: Radius.circular(9)),
                 border: Border.all(
                   color: color(
@@ -723,7 +726,7 @@ extension _Roadmap on _WorkspaceState {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 200),
                   child: Text(
-                    '${g?['title'] ?? 'Все'}  $n',
+                    '${g?['title'] ?? context.ui('Все')}  $n',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -800,223 +803,232 @@ extension _Roadmap on _WorkspaceState {
         siblings,
         taskSurface(
           t,
-          Material(
-            color: selected
-                ? color(VectorColor.active)
-                : recommended
-                ? context.surfaceTint(
-                    color(VectorColor.accent),
-                    base: VectorColor.bg1,
-                    amount: .075,
-                  )
-                : color(VectorColor.bg1),
-            child: InkWell(
-              onTap: () => widget.open(t),
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: color(VectorColor.stroke1)),
-                    left: BorderSide(
-                      width: 3,
-                      color: recommended || selected
-                          ? color(VectorColor.accent)
-                          : Colors.transparent,
+          TaskRowFrame(
+            child: Material(
+              color: selected
+                  ? color(VectorColor.active)
+                  : recommended
+                  ? context.surfaceTint(
+                      color(VectorColor.accent),
+                      base: VectorColor.bg1,
+                      amount: .075,
+                    )
+                  : color(VectorColor.bg1),
+              child: InkWell(
+                onTap: () => widget.open(t),
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        width: 3,
+                        color: recommended || selected
+                            ? color(VectorColor.accent)
+                            : Colors.transparent,
+                      ),
                     ),
                   ),
-                ),
-                constraints: BoxConstraints(
-                  minHeight: recommended
-                      ? 56
-                      : dense
-                      ? 38
-                      : 44,
-                ),
-                padding: EdgeInsets.only(
-                  top: dense ? 2 : 5,
-                  bottom: dense ? 2 : 5,
-                  right: 10,
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(width: compact ? 12 : 24),
-                    IconButton(
-                      constraints: const BoxConstraints.tightFor(
-                        width: 32,
-                        height: 32,
-                      ),
-                      padding: EdgeInsets.zero,
-                      tooltip: completed
-                          ? 'Вернуть в работу'
-                          : 'Завершить задачу',
-                      onPressed:
-                          busy ||
-                              !TaskActionTarget(
-                                widget.store.document.data,
-                                t,
-                              ).writable
-                          ? null
-                          : () => patch(
-                              t,
-                              {
-                                'status': completed ? 'todo' : 'done',
-                                'completed': completed
-                                    ? null
-                                    : DateTime.now().millisecondsSinceEpoch,
-                              },
-                              undo: completed
-                                  ? 'Задача возвращена в работу'
-                                  : 'Задача выполнена',
-                            ),
-                      icon: Icon(
-                        completed
-                            ? Icons.check_circle_outline
-                            : Icons.radio_button_unchecked,
-                        color: color(
-                          completed ? VectorColor.accent : VectorColor.text3,
+                  constraints: BoxConstraints(
+                    minHeight: recommended
+                        ? 56
+                        : dense
+                        ? 38
+                        : 46,
+                  ),
+                  padding: EdgeInsets.only(
+                    top: dense ? 2 : 5,
+                    bottom: dense ? 2 : 5,
+                    right: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      SubtaskHandle(width: compact ? 18 : 26),
+                      IconButton(
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
                         ),
-                        size: 18,
+                        padding: EdgeInsets.zero,
+                        tooltip: completed
+                            ? 'Вернуть в работу'
+                            : 'Завершить задачу',
+                        onPressed:
+                            busy ||
+                                !TaskActionTarget(
+                                  widget.store.document.data,
+                                  t,
+                                ).writable
+                            ? null
+                            : () => patch(
+                                t,
+                                {
+                                  'status': completed ? 'todo' : 'done',
+                                  'completed': completed
+                                      ? null
+                                      : DateTime.now().millisecondsSinceEpoch,
+                                },
+                                undo: completed
+                                    ? 'Задача возвращена в работу'
+                                    : 'Задача выполнена',
+                              ),
+                        icon: Icon(
+                          completed
+                              ? Icons.check_circle_outline
+                              : Icons.radio_button_unchecked,
+                          color: color(
+                            completed ? VectorColor.accent : VectorColor.text3,
+                          ),
+                          size: 18,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TaskTitleTrack(
-                        id: t['id'],
-                        title: dragBody(
-                          t,
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (recommended)
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TaskTitleTrack(
+                          id: t['id'],
+                          title: dragBody(
+                            t,
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (recommended)
+                                  Tooltip(
+                                    message: 'Первая доступная задача в текущем порядке',
+                                    child: Text(
+                                      'Следующий шаг',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: color(VectorColor.accent),
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ),
                                 Tooltip(
-                                  message: 'Первая доступная задача в текущем порядке',
+                                  triggerMode: TooltipTriggerMode.manual,
+                                  message: t['title'],
                                   child: Text(
-                                    'Следующий шаг',
+                                    t['title'],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: color(VectorColor.accent),
+                                      fontSize: recommended ? 15.5 : 14,
+                                      height: 1.3,
+                                      fontWeight: recommended
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: color(
+                                        completed
+                                            ? VectorColor.text3
+                                            : VectorColor.text1,
+                                      ),
+                                      decoration: completed
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                                if (compact &&
+                                    (detail.isNotEmpty || blocker != null))
+                                  Text(
+                                    blocker ?? detail,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: color(
+                                        blocker == null
+                                            ? VectorColor.text3
+                                            : VectorColor.warn,
+                                      ),
                                       fontSize: 11.5,
                                     ),
                                   ),
-                                ),
-                              Tooltip(
-                                triggerMode: TooltipTriggerMode.manual,
-                                message: t['title'],
-                                child: Text(
-                                  t['title'],
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: recommended ? 15.5 : 14,
-                                    height: 1.3,
-                                    fontWeight: recommended
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: color(
-                                      completed
-                                          ? VectorColor.text3
-                                          : VectorColor.text1,
-                                    ),
-                                    decoration: completed
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                              if (compact &&
-                                  (detail.isNotEmpty || blocker != null))
-                                Text(
-                                  blocker ?? detail,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: color(
-                                      blocker == null
-                                          ? VectorColor.text3
-                                          : VectorColor.warn,
-                                    ),
-                                    fontSize: 11.5,
-                                  ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        toolsWidth:
-                            // Gap, 96 px deadline, three 34 px controls and delete.
-                            6 +
-                            96 +
-                            3 * 34 +
-                            30 +
-                            (details ? (width > 850 ? 210 : 145) : 0),
-                        tools: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (details || (!compact && detail.isNotEmpty))
-                              SizedBox(
-                                width: width > 850 ? 210 : 145,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 21,
-                                        child: recommended
-                                            ? VectorIcon(
-                                                Icons.arrow_forward,
-                                                size: 16,
-                                                color: color(
-                                                  VectorColor.accent,
-                                                ),
-                                              )
-                                            : blocker != null
-                                            ? VectorIcon(
-                                                Icons.lock_outline,
-                                                size: 14,
-                                                color: color(VectorColor.warn),
-                                              )
-                                            : detail.isNotEmpty
-                                            ? VectorIcon(
-                                                Icons.flag_outlined,
-                                                size: 14,
+                          toolsWidth:
+                              // Gap, 96 px deadline, three 34 px controls and delete.
+                              6 +
+                              96 +
+                              3 * 34 +
+                              30 +
+                              42 +
+                              (details ? (width > 850 ? 165 : 128) : 0),
+                          tools: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (width >= 640)
+                                const SubtaskHandle(count: true),
+                              if (details || (!compact && detail.isNotEmpty))
+                                SizedBox(
+                                  width: width > 850 ? 165 : 128,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 21,
+                                          child: recommended
+                                              ? VectorIcon(
+                                                  Icons.arrow_forward,
+                                                  size: 16,
+                                                  color: color(
+                                                    VectorColor.accent,
+                                                  ),
+                                                )
+                                              : blocker != null
+                                              ? VectorIcon(
+                                                  Icons.lock_outline,
+                                                  size: 14,
+                                                  color: color(
+                                                    VectorColor.warn,
+                                                  ),
+                                                )
+                                              : detail.isNotEmpty
+                                              ? VectorIcon(
+                                                  Icons.flag_outlined,
+                                                  size: 14,
+                                                  color: color(
+                                                    VectorColor.text3,
+                                                  ),
+                                                )
+                                              : null,
+                                        ),
+                                        Expanded(
+                                          child: Tooltip(
+                                            message: blocker == null
+                                                ? detail
+                                                : '$detail · $blocker',
+                                            child: Text(
+                                              detail,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
                                                 color: color(VectorColor.text3),
-                                              )
-                                            : null,
-                                      ),
-                                      Expanded(
-                                        child: Tooltip(
-                                          message: blocker == null
-                                              ? detail
-                                              : '$detail · $blocker',
-                                          child: Text(
-                                            detail,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: color(VectorColor.text3),
-                                              fontSize: 12,
+                                                fontSize: 12,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
+                              const SizedBox(width: 6),
+                              InlineTaskFields(
+                                store: widget.store,
+                                task: t,
+                                commit: commit,
+                                busy: busy,
+                                reserveOwner: width >= 510,
+                                dueWidth: width < 385 ? 76 : 96,
                               ),
-                            const SizedBox(width: 6),
-                            InlineTaskFields(
-                              store: widget.store,
-                              task: t,
-                              commit: commit,
-                              busy: busy,
-                              reserveOwner: adjustable,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1079,40 +1091,92 @@ extension _Roadmap on _WorkspaceState {
       );
     }
 
+    final inlineComposer = width >= 620 && active.length <= 12;
+    final composer = Row(
+      children: [
+        Expanded(
+          child: ProjectQuickField(
+            key: ObjectKey(input),
+            controller: input,
+            bindings: picks(null),
+            targets: quickTargets,
+            submit: addTask,
+            busy: busy,
+            showButton: true,
+            decoration: InputDecoration(
+              hintText: stageName == null
+                  ? 'Добавить задачу'
+                  : 'Добавить задачу в «$stageName»',
+              hintMaxLines: 1,
+              hintStyle: TextStyle(
+                color: color(VectorColor.text2),
+                fontSize: 13,
+              ),
+              prefixIconConstraints: const BoxConstraints.tightFor(width: 36),
+              prefixIcon: VectorIcon(
+                Icons.add,
+                size: 18,
+                color: color(VectorColor.accent),
+              ),
+              isDense: true,
+              filled: true,
+              fillColor: color(VectorColor.bg1),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              border: InputBorder.none,
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: color(VectorColor.accent)),
+              ),
+            ),
+          ),
+        ),
+        if (width < 620) ...[
+          if (members.length > 1) peopleFilter(),
+          sortButton(),
+        ],
+      ],
+    );
     return Column(
       children: [
-        if (current != 'all')
+        const SizedBox(height: 12),
+        if (current != 'all') ...[
           Row(
             children: [
-              if (available.isNotEmpty)
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [tab(null), for (final g in available) tab(g)],
-                    ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [tab(null), for (final g in available) tab(g)],
                   ),
                 ),
-              if (available.isEmpty && ref != null && linked)
-                Expanded(child: dependencySummary(ref, graph!)),
+              ),
               Tooltip(
                 message: 'Новая группа',
                 child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: color(VectorColor.text2),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+                  onPressed: _canEditStages ? () => createNode(false) : null,
                   icon: const VectorIcon(Icons.add, size: 15),
                   label: const Text('Группа', style: TextStyle(fontSize: 12)),
-                  onPressed: _canEditStages ? () => createNode(false) : null,
                 ),
               ),
               if (ref != null && !linked) dependencyButton(ref),
             ],
           ),
-        if (available.isNotEmpty && ref != null && linked)
-          dependencySummary(ref, graph!),
+          if (ref != null && linked) dependencySummary(ref, graph!),
+        ],
+        Row(
+          children: [
+            if (current == 'all')
+              SizedBox(
+                width: 85,
+                child: Align(alignment: Alignment.centerLeft, child: tab(null)),
+              ),
+            const Spacer(),
+            modes(labels: width >= 830),
+            if (width >= 620) ...[
+              if (members.length > 1) peopleFilter(),
+              sortButton(),
+            ],
+          ],
+        ),
         Expanded(
           child: TaskColumnList(
             store: widget.store,
@@ -1120,55 +1184,12 @@ extension _Roadmap on _WorkspaceState {
             child: TaskRevealSlot(
               visit: widget.revealTask,
               section: locate(),
-              filter: members.length > 1 ? peopleFilter(brief: true) : null,
+              filter: members.length > 1 && width < 620
+                  ? peopleFilter(brief: true)
+                  : null,
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ProjectQuickField(
-                          key: ObjectKey(input),
-                          controller: input,
-                          bindings: picks(null),
-                          targets: quickTargets,
-                          submit: addTask,
-                          busy: busy,
-                          showButton: true,
-                          decoration: InputDecoration(
-                            hintText: stageName == null
-                                ? 'Добавить задачу'
-                                : 'Добавить задачу в «$stageName»',
-                            hintMaxLines: 1,
-                            hintStyle: TextStyle(
-                              color: color(VectorColor.text2),
-                              fontSize: 13,
-                            ),
-                            prefixIconConstraints:
-                                const BoxConstraints.tightFor(width: 36),
-                            prefixIcon: VectorIcon(
-                              Icons.add,
-                              size: 18,
-                              color: color(VectorColor.accent),
-                            ),
-                            isDense: true,
-                            filled: true,
-                            fillColor: color(VectorColor.bg2),
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                            ),
-                            border: InputBorder.none,
-                            focusedBorder: UnderlineInputBorder(
-                              borderSide: BorderSide(
-                                color: color(VectorColor.accent),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (members.length > 1) peopleFilter(),
-                      sortButton(),
-                    ],
-                  ),
+                  if (!inlineComposer) composer,
                   Expanded(
                     child: CustomScrollView(
                       key: PageStorageKey((
@@ -1178,75 +1199,94 @@ extension _Roadmap on _WorkspaceState {
                         group?['id'],
                       )),
                       slivers: [
-                        SliverList.builder(
-                          addRepaintBoundaries: false,
-                          itemCount: active.length,
-                          itemBuilder: (_, i) => row(active[i], active),
-                        ),
-                        if (active.isEmpty && done.isEmpty)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 24),
-                              child: Center(
-                                child: Text(
-                                  person != 'all'
-                                      ? 'Нет задач для этого исполнителя'
-                                      : group != null
-                                      ? 'В группе пока нет задач'
-                                      : current == 'none'
-                                      ? 'Нет общих задач'
-                                      : ref != null
-                                      ? 'В этапе пока нет задач'
-                                      : 'В проекте пока нет задач',
-                                  style: TextStyle(
-                                    color: color(VectorColor.text3),
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ),
+                        DecoratedSliver(
+                          decoration: BoxDecoration(
+                            border: context.appearance.separateTasks
+                                ? null
+                                : Border.all(color: color(VectorColor.stroke1)),
+                            borderRadius: BorderRadius.circular(9),
                           ),
-                        if (done.isNotEmpty)
-                          SliverToBoxAdapter(
-                            child: Container(
-                              height: 40,
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: color(VectorColor.stroke1),
-                                ),
-                                borderRadius: expanded
-                                    ? null
-                                    : const BorderRadius.vertical(
-                                        bottom: Radius.circular(12),
+                          position: DecorationPosition.foreground,
+                          sliver: SliverMainAxisGroup(
+                            slivers: [
+                              SliverList.builder(
+                                addRepaintBoundaries: true,
+                                itemCount: active.length,
+                                itemBuilder: (_, i) => row(active[i], active),
+                              ),
+                              if (inlineComposer)
+                                SliverToBoxAdapter(child: composer),
+                              if (active.isEmpty && done.isEmpty)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 24,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        person != 'all'
+                                            ? 'Нет задач для этого исполнителя'
+                                            : group != null
+                                            ? 'В группе пока нет задач'
+                                            : current == 'none'
+                                            ? 'Нет общих задач'
+                                            : ref != null
+                                            ? 'В этапе пока нет задач'
+                                            : 'В проекте пока нет задач',
+                                        style: TextStyle(
+                                          color: color(VectorColor.text3),
+                                          fontSize: 14,
+                                        ),
                                       ),
-                              ),
-                              alignment: Alignment.centerLeft,
-                              child: TextButton.icon(
-                                onPressed: () =>
-                                    refresh(() => expanded = !expanded),
-                                icon: VectorIcon(
-                                  expanded
-                                      ? Icons.expand_more
-                                      : Icons.chevron_right,
-                                  size: 14,
-                                ),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: color(VectorColor.text3),
-                                  textStyle: const TextStyle(
-                                    fontFamily: 'Segoe UI',
-                                    fontSize: 12,
+                                    ),
                                   ),
                                 ),
-                                label: Text('Выполнено  ${done.length}'),
-                              ),
-                            ),
+                              if (done.isNotEmpty)
+                                SliverToBoxAdapter(
+                                  child: Container(
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      border: Border.all(
+                                        color: color(VectorColor.stroke1),
+                                      ),
+                                      borderRadius: expanded
+                                          ? null
+                                          : const BorderRadius.vertical(
+                                              bottom: Radius.circular(12),
+                                            ),
+                                    ),
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton.icon(
+                                      onPressed: () =>
+                                          refresh(() => expanded = !expanded),
+                                      icon: VectorIcon(
+                                        expanded
+                                            ? Icons.expand_more
+                                            : Icons.chevron_right,
+                                        size: 14,
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: color(
+                                          VectorColor.text3,
+                                        ),
+                                        textStyle: const TextStyle(
+                                          fontFamily: 'Segoe UI',
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      label: Text('Выполнено  ${done.length}'),
+                                    ),
+                                  ),
+                                ),
+                              if (expanded)
+                                SliverList.builder(
+                                  addRepaintBoundaries: true,
+                                  itemCount: done.length,
+                                  itemBuilder: (_, i) => row(done[i], done),
+                                ),
+                            ],
                           ),
-                        if (expanded)
-                          SliverList.builder(
-                            addRepaintBoundaries: false,
-                            itemCount: done.length,
-                            itemBuilder: (_, i) => row(done[i], done),
-                          ),
+                        ),
                       ],
                     ),
                   ),

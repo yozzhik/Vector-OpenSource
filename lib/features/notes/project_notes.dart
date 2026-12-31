@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart' show XTypeGroup, openFiles;
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/workspace_ui.dart';
 
@@ -34,6 +36,7 @@ part 'lab_outline.dart';
 part 'lab_backlinks.dart';
 part 'lab_split_preview.dart';
 part 'lab_tree.dart';
+part 'lab_maps.dart';
 part 'lab_library.dart';
 part 'lab_reader.dart';
 part 'lab_navigation.dart';
@@ -499,7 +502,7 @@ class _ProjectNotesState extends State<ProjectNotes>
   @override
   Widget build(BuildContext context) => _workspace(_workspaceLinks());
 
-  double get _gutter => _narrow ? 20 : 24;
+  double get _gutter => _narrow ? 20 : 28;
 
   Widget _emptyDocument() {
     final color = _color;

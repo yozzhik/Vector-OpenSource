@@ -10,6 +10,7 @@ enum AppPage {
   tab('Вкладка', Icons.tab),
   stage('Этап', Icons.flag_outlined),
   note('Заметка', Icons.description_outlined),
+  knowledge('Заметки', Icons.description_outlined),
   mine('Задачи', Icons.check_circle_outline),
   overview('Обзор', Icons.dashboard_outlined),
   planning('Глобальное планирование', Icons.track_changes),

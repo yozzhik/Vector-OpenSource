@@ -4,6 +4,12 @@ part of 'task_list_page.dart';
 /// person, period and grouping. Narrow windows use the same commands in a sheet.
 extension _HomePanel on TaskListPageState {
   void _toggleHomePanel(bool dockable) {
+    if (dockable && widget.list != 'home') {
+      context.changeLook(
+        (look) => look.copyWith(personalHidden: !look.personalHidden),
+      );
+      return;
+    }
     if (dockable) {
       _changeView(() => _view.panelHidden = !_view.panelHidden, reset: false);
       return;
@@ -33,6 +39,7 @@ extension _HomePanel on TaskListPageState {
       if (mounted && !_busy) _changeView(update);
     }
 
+    final home = widget.list == 'home';
     final members = widget.store.document.data['members'] as List;
     Widget row(
       String id,
@@ -118,17 +125,28 @@ extension _HomePanel on TaskListPageState {
       ),
     );
     return Container(
-      key: const ValueKey('home-panel'),
-      decoration: context.workPanel(base: VectorColor.bg1),
+      key: ValueKey(home ? 'home-panel' : 'personal-panel'),
+      decoration: BoxDecoration(
+        color: c(VectorColor.bg1),
+        border: Border(right: BorderSide(color: c(VectorColor.stroke1))),
+      ),
       padding: const EdgeInsets.all(8),
       child: ListView(
         primary: false,
         children: [
           Row(
             children: [
-              Expanded(child: heading('Люди')),
-              if (!floating) _memberPicker(iconOnly: true),
-              if (!floating)
+              Expanded(
+                child: Text(
+                  home ? 'Люди' : 'Списки',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              if (home && !floating) _memberPicker(iconOnly: true),
+              if (home && !floating)
                 PopupMenuButton<double>(
                   tooltip: 'Ширина панели «Дома»',
                   padding: EdgeInsets.zero,
@@ -149,7 +167,7 @@ extension _HomePanel on TaskListPageState {
                   ),
                 ),
               IconButton(
-                tooltip: 'Скрыть панель «Дома»',
+                tooltip: home ? 'Скрыть панель «Дома»' : 'Скрыть списки',
                 icon: const Icon(Icons.chevron_left, size: 18),
                 onPressed: close,
                 constraints: const BoxConstraints.tightFor(
@@ -160,39 +178,53 @@ extension _HomePanel on TaskListPageState {
               ),
             ],
           ),
-          row(
-            'person-all',
-            'Все · открыто',
-            _daily.openCount,
-            Icons.people_outline,
-            _memberFilter == null,
-            () => _view.member = null,
-          ),
-          for (final member in members.whereType<JsonObject>())
-            if (member['id'] case final String id
-                when floating ||
-                    _daily.openByPerson.containsKey(id) ||
-                    id == _memberFilter ||
-                    id == 'me')
-              row(
-                'person-$id',
-                member['name']?.toString() ?? id,
-                _daily.openByPerson[id] ?? 0,
-                Icons.person_outline,
-                _memberFilter == id,
-                () => _view.member = _memberFilter == id ? null : id,
-              ),
-          if (_daily.groups.isNotEmpty) ...[
-            const Divider(height: 22),
-            heading(_byPriority ? 'Важность' : 'Группы дел'),
+          if (!home) ...[
+            const Divider(height: 18),
             row(
-              'group-all',
-              'Все группы',
-              null,
-              Icons.view_headline_rounded,
+              'all',
+              'Все задачи',
+              _daily.openCount,
+              Icons.list,
               _group == null,
               () => _group = null,
             ),
+          ],
+          if (home) ...[
+            row(
+              'person-all',
+              'Все · открыто',
+              _daily.openCount,
+              Icons.people_outline,
+              _memberFilter == null,
+              () => _view.member = null,
+            ),
+            for (final member in members.whereType<JsonObject>())
+              if (member['id'] case final String id
+                  when floating ||
+                      _daily.openByPerson.containsKey(id) ||
+                      id == _memberFilter ||
+                      id == 'me')
+                row(
+                  'person-$id',
+                  member['name']?.toString() ?? id,
+                  _daily.openByPerson[id] ?? 0,
+                  Icons.person_outline,
+                  _memberFilter == id,
+                  () => _view.member = _memberFilter == id ? null : id,
+                ),
+          ],
+          if (_daily.groups.isNotEmpty) ...[
+            const Divider(height: 22),
+            heading(_byPriority ? 'Важность' : 'Группы дел'),
+            if (home)
+              row(
+                'group-all',
+                'Все группы',
+                null,
+                Icons.view_headline_rounded,
+                _group == null,
+                () => _group = null,
+              ),
             for (final entry in _daily.groups.entries)
               row(
                 'group-${entry.key.name}',

@@ -230,7 +230,9 @@ class _FocusPageState extends State<FocusPage> {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1240),
+        constraints: BoxConstraints(
+          maxWidth: context.appearance.listWidth(1240),
+        ),
         child: ListView(
           padding: const EdgeInsets.all(32),
           children: [

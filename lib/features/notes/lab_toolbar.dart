@@ -148,7 +148,16 @@ extension _LabToolbar on _ProjectNotesState {
                           },
                           child: Container(
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(7),
+                              borderRadius: context.appearance.compactTabs
+                                  ? BorderRadius.circular(7)
+                                  : const BorderRadius.vertical(
+                                      top: Radius.circular(7),
+                                    ),
+                              border: Border.all(
+                                color: section == i
+                                    ? color(VectorColor.stroke2)
+                                    : Colors.transparent,
+                              ),
                               color: section == i
                                   ? color(VectorColor.accentSoft)
                                   : null,
@@ -160,7 +169,7 @@ extension _LabToolbar on _ProjectNotesState {
                               bottom: 7,
                             ),
                             child: Text(
-                              label,
+                              context.ui(label),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: section == i

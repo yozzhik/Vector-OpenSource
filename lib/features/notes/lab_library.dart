@@ -36,7 +36,7 @@ extension _LabLibrary on _ProjectNotesState {
         children: [
           Expanded(
             child: Text(
-              'Заметки · ${notes.length}',
+              '${context.ui("Материалы")} · ${notes.length}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

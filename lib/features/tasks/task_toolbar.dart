@@ -525,8 +525,26 @@ extension _TaskToolbar on MinePageState {
                       Icons.view_headline_rounded,
                       Icons.view_agenda_outlined,
                     ),
-                    showSecond: state.tiles,
-                    onChanged: (value) => updateUi(() => state.tiles = value),
+                    showSecond: _tiles,
+                    onChanged: (value) {
+                      updateUi(() => state.tiles = value);
+                      if (context.appearance.separateTasks ||
+                          context.appearance.explicitList) {
+                        context
+                            .changeLook((v) => v.copyWith(separateTasks: value))
+                            .catchError((Object error) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Не удалось сохранить вид списка',
+                                    ),
+                                  ),
+                                );
+                              }
+                            });
+                      }
+                    },
                   ),
                 ],
               ),

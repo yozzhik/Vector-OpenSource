@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/workspace_store.dart';
 import '../../shared/vector_palette.dart';
 
-const defaultTitleRatio = .72;
+const defaultTitleRatio = 1.0;
 const minimumTitleRatio = .25;
 const _step = .025;
 const _label = 'Ширина названий задач';
@@ -188,6 +188,14 @@ class TaskTitleTrack extends StatelessWidget {
     return LayoutBuilder(
       builder: (_, box) {
         final usable = box.maxWidth - toolsWidth - 12;
+        if (usable < 112) {
+          return Row(
+            children: [
+              Expanded(child: title),
+              tools,
+            ],
+          );
+        }
         return ListenableBuilder(
           listenable: state.feedback,
           builder: (_, _) => Row(
@@ -237,7 +245,7 @@ class TaskTitleTrack extends StatelessWidget {
                           color: context.appearance.color(
                             state.lit
                                 ? VectorColor.accent
-                                : VectorColor.stroke3,
+                                : VectorColor.stroke1,
                           ),
                         ),
                       ),

@@ -100,7 +100,7 @@ class TaskDueLabel extends StatelessWidget {
           : VectorColor.text2,
     );
     final main = Text(
-      date,
+      context.ui(date),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.right,
@@ -137,19 +137,31 @@ class TaskDueLabel extends StatelessWidget {
     if (interactive && (!tiles || due.isEmpty)) {
       return Semantics(
         label: due.isEmpty ? 'Без срока' : 'Срок $due',
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            VectorIcon(
-              due.isEmpty
-                  ? Icons.edit_calendar_outlined
-                  : Icons.calendar_today_outlined,
-              size: 13,
-              color: dateTone,
-            ),
-            const SizedBox(width: 5),
-            Flexible(child: dueText),
-          ],
+        child: Container(
+          padding: late
+              ? const EdgeInsets.symmetric(vertical: 3, horizontal: 4)
+              : null,
+          decoration: late
+              ? BoxDecoration(
+                  color: c(VectorColor.dangerSoft),
+                  borderRadius: BorderRadius.circular(5),
+                )
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              VectorIcon(
+                due.isEmpty
+                    ? Icons.edit_calendar_outlined
+                    : Icons.calendar_today_outlined,
+                size: 13,
+                color: dateTone,
+              ),
+              const SizedBox(width: 5),
+              Flexible(child: dueText),
+            ],
+          ),
         ),
       );
     }
@@ -202,4 +214,16 @@ class TaskDueLabel extends StatelessWidget {
       child: label,
     );
   }
+}
+
+class RowPreferences extends InheritedWidget {
+  const RowPreferences({super.key, required this.tasks, required super.child});
+  final TaskAppearance tasks;
+  static TaskAppearance of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RowPreferences>()?.tasks ??
+      const TaskAppearance();
+  @override
+  bool updateShouldNotify(RowPreferences oldWidget) =>
+      tasks.lines != oldWidget.tasks.lines ||
+      tasks.detailed != oldWidget.tasks.detailed;
 }

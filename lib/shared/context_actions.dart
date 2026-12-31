@@ -5,11 +5,13 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'vector_palette.dart';
+import 'vector_icon.dart';
 
 /// Only dependent controls repaint. Keep their slot, semantics and tab stop
 /// even when there is no pointer over a desktop row.
 class ActionReveal extends StatefulWidget {
-  const ActionReveal({super.key, required this.child});
+  const ActionReveal({super.key, required this.child, this.highlight = false});
+  final bool highlight;
   final Widget child;
   @override
   State<ActionReveal> createState() => _RevealState();
@@ -45,7 +47,45 @@ class _RevealState extends State<ActionReveal> {
                 touch ||
                 mobile ||
                 MediaQuery.accessibleNavigationOf(context),
-            child: widget.child,
+            child: !widget.highlight
+                ? widget.child
+                : Stack(
+                    children: [
+                      widget.child,
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: AnimatedContainer(
+                            duration: Duration(
+                              milliseconds:
+                                  MediaQuery.disableAnimationsOf(context)
+                                  ? 0
+                                  : 75,
+                            ),
+                            decoration: BoxDecoration(
+                              color: hover
+                                  ? context.appearance
+                                        .color(VectorColor.text1)
+                                        .withValues(alpha: .048)
+                                  : Colors.transparent,
+                              border:
+                                  focus &&
+                                      FocusManager.instance.highlightMode ==
+                                          FocusHighlightMode.traditional
+                                  ? Border.all(
+                                      color: context.appearance.color(
+                                        VectorColor.accentLine,
+                                      ),
+                                    )
+                                  : null,
+                              borderRadius: BorderRadius.circular(
+                                context.appearance.separateTasks ? 8 : 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -58,6 +98,14 @@ class _Revealed extends InheritedWidget {
   final bool visible;
   @override
   bool updateShouldNotify(_Revealed old) => old.visible != visible;
+}
+
+class AddAction extends StatelessWidget {
+  const AddAction({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) =>
+      context.appearance.alwaysAdd ? child : RevealedAction(child: child);
 }
 
 class RevealedAction extends StatelessWidget {
@@ -125,8 +173,8 @@ Future<String?> actionMenu(
     popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
         : const AnimationStyle(
-            duration: Duration(milliseconds: 100),
-            reverseDuration: Duration(milliseconds: 70),
+            duration: Duration(milliseconds: 64),
+            reverseDuration: Duration(milliseconds: 42),
           ),
     items: [
       for (final entry in actions.entries) ...[
@@ -139,7 +187,7 @@ Future<String?> actionMenu(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(
+              VectorIcon(
                 icons[entry.key] ?? _icons[entry.key] ?? Icons.chevron_right,
                 size: 16,
                 color: c(

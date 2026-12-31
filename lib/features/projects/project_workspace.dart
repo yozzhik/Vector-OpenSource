@@ -10,6 +10,7 @@ import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../shared/vector_icon.dart';
+import '../../shared/workspace_layout.dart';
 import '../../shared/vector_palette.dart';
 import '../../domain/planning_tree.dart';
 import '../../domain/task_status.dart';
@@ -389,6 +390,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
             .globalToLocal(pos);
     final size = MediaQuery.sizeOf(context);
     return showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       position: RelativeRect.fromLTRB(
         pos.dx,
@@ -500,7 +502,11 @@ class _WorkspaceState extends State<ProjectWorkspace> {
           border: m == null
               ? Border.all(color: color(VectorColor.stroke4))
               : null,
-          color: m == null ? Colors.transparent : tint(m['color']),
+          color: m == null
+              ? Colors.transparent
+              : m['color'] == null
+              ? participantColor(id ?? '')
+              : tint(m['color']),
         ),
 
         child: Text(
@@ -647,7 +653,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     },
     brief: brief,
   );
-  Widget modes() => Row(
+  Widget modes({bool labels = false}) => Row(
     spacing: 3,
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -661,7 +667,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
         ),
       ])
         IconButton(
-          tooltip: label,
+          tooltip: context.ui(label),
           style: IconButton.styleFrom(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(5),
@@ -677,13 +683,29 @@ class _WorkspaceState extends State<ProjectWorkspace> {
             padding: EdgeInsets.zero,
           ),
           onPressed: () => navigate(mode),
-          icon: VectorIcon(icon, size: 16),
+          icon: labels
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      VectorIcon(icon, size: 15),
+                      const SizedBox(width: 6),
+                      Text(
+                        context.ui(
+                          mode == ProjectView.calendar ? 'Календарь' : label,
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                )
+              : VectorIcon(icon, size: 16),
         ),
     ],
   );
   @override
   Widget build(BuildContext context) {
-    if (widget.lab != null) return widget.lab!(header(const []));
     final id = p['id'] as String;
     final doc = widget.store.document;
     final readable = {
@@ -696,6 +718,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
         )
         .toList();
     final tree = all.where(matchesPerson).toList();
+    if (widget.lab != null) return widget.lab!(header(tree));
     final direct = all.where((t) => t['projectId'] == id).toList();
     final graph =
         view == ProjectView.list &&
@@ -708,76 +731,97 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     return LayoutBuilder(
       builder: (_, bounds) {
         final showStages = view == ProjectView.list && staged;
-        final railWidth = bounds.maxWidth >= 940 ? 220.0 : 204.0;
+        final railMax = (bounds.maxWidth - 596).clamp(204.0, 420.0);
+        final railWidth = context.appearance.secondaryWidth.toDouble().clamp(
+          204.0,
+          railMax,
+        );
         final fitsRail =
             bounds.maxWidth >= railWidth + 456 && bounds.maxHeight >= 280;
         final vertical = showStages && fitsRail && _prefersRail;
-        final width = bounds.maxWidth - (vertical ? railWidth : 0);
-        final margin = width > 950
-            ? 28.0
-            : width > 600
-            ? 16.0
-            : 10.0;
-        final content = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            RepaintBoundary(child: header(tree)),
-            if (showStages && !vertical)
-              // Keep hover and selection ink local to the strip.
-              RepaintBoundary(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: roadmap(
-                    direct,
-                    all.length,
-                    graph!,
-                    fitsRail: fitsRail,
+        Widget mainPane(BuildContext context, BoxConstraints size) {
+          final width = size.maxWidth;
+          final margin = width > 950
+              ? 28.0
+              : width > 600
+              ? 16.0
+              : 10.0;
+          final content = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              RepaintBoundary(child: header(tree)),
+              if (showStages && !vertical)
+                // Keep hover and selection ink local to the strip.
+                RepaintBoundary(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: roadmap(
+                      direct,
+                      all.length,
+                      graph!,
+                      fitsRail: fitsRail,
+                    ),
                   ),
                 ),
+              Expanded(
+                child: switch (view) {
+                  ProjectView.list => RepaintBoundary(
+                    child: taskList(tree, direct, graph, width - 2 * margin),
+                  ),
+                  ProjectView.board => board(
+                    direct
+                        .where((t) => matchesPerson(t) && matchesBoard(t))
+                        .toList()
+                      ..sort(manualOrder),
+                  ),
+                  ProjectView.chat => GeneralChat(
+                    store: widget.store,
+                    room: id,
+                    onTask: widget.onChatTask,
+                    reveal: widget.chatReveal,
+                    title: p['title'],
+                    inProject: true,
+                    sender: avatar('me'),
+                  ),
+                  ProjectView.calendar => EventsPage(
+                    initialDay: widget.calendarDay,
+                    initialWeekReturn: widget.calendarReturn,
+                    onViewChanged: widget.onCalendarChanged,
+                    openDiary: widget.openDiary,
+                    store: widget.store,
+                    revision: 0,
+                    tabMode: true,
+                    projectMode: true,
+                    tabProjectId: id,
+                    tabTaskProjects: {id},
+                    openTask: widget.open,
+                  ),
+                },
               ),
-            Expanded(
-              child: switch (view) {
-                ProjectView.list => RepaintBoundary(
-                  child: taskList(tree, direct, graph, width - 2 * margin),
-                ),
-                ProjectView.board => board(
-                  direct
-                      .where((t) => matchesPerson(t) && matchesBoard(t))
-                      .toList()
-                    ..sort(manualOrder),
-                ),
-                ProjectView.chat => GeneralChat(
-                  store: widget.store,
-                  room: id,
-                  onTask: widget.onChatTask,
-                  reveal: widget.chatReveal,
-                  title: p['title'],
-                  participants: participantAvatars(),
-                  sender: avatar('me'),
-                ),
-                ProjectView.calendar => EventsPage(
-                  initialDay: widget.calendarDay,
-                  initialWeekReturn: widget.calendarReturn,
-                  onViewChanged: widget.onCalendarChanged,
-                  openDiary: widget.openDiary,
-                  store: widget.store,
-                  revision: 0,
-                  tabMode: true,
-                  projectMode: true,
-                  tabProjectId: id,
-                  tabTaskProjects: {id},
-                  openTask: widget.open,
-                ),
-              },
+            ],
+          );
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              margin,
+              width > 900 ? 22 : 12,
+              margin,
+              0,
             ),
-          ],
-        );
+            child: size.maxHeight < 520
+                ? SingleChildScrollView(
+                    child: SizedBox(height: 640, child: content),
+                  )
+                : content,
+          );
+        }
+
+        final main = LayoutBuilder(builder: mainPane);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (vertical)
-              SizedBox(
-                width: railWidth,
+              WorkspacePane(
+                maximum: railMax,
                 child: RepaintBoundary(
                   child: roadmap(
                     direct,
@@ -789,14 +833,9 @@ class _WorkspaceState extends State<ProjectWorkspace> {
                 ),
               ),
             Expanded(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(margin, 12, margin, 0),
-                child: bounds.maxHeight < 520
-                    ? SingleChildScrollView(
-                        child: SizedBox(height: 640, child: content),
-                      )
-                    : content,
-              ),
+              child: view == ProjectView.list
+                  ? ReadingArea(standard: 1180, child: main)
+                  : main,
             ),
           ],
         );

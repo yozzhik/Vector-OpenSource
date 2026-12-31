@@ -164,19 +164,19 @@ extension VectorThemeColors on VectorTheme {
 /// Warm surfaces are independent of project colours and status accents.
 const _warm = <VectorTheme, Map<VectorColor, Color>>{
   VectorTheme.dark: {
-    VectorColor.bg0: Color(0xff141210),
-    VectorColor.bg1: Color(0xff181614),
-    VectorColor.bg2: Color(0xff1d1b19),
-    VectorColor.bg3: Color(0xff242220),
+    VectorColor.bg0: Color(0xff111010),
+    VectorColor.bg1: Color(0xff161514),
+    VectorColor.bg2: Color(0xff1c1b1a),
+    VectorColor.bg3: Color(0xff222120),
     VectorColor.bg4: Color(0xff2c2a27),
     VectorColor.bg5: Color(0xff35322f),
     VectorColor.stroke1: Color(0xff282522),
     VectorColor.stroke2: Color(0xff34312d),
     VectorColor.stroke3: Color(0xff423e39),
     VectorColor.stroke4: Color(0xff56514b),
-    VectorColor.text1: Color(0xffe8dfd2),
-    VectorColor.text2: Color(0xffccc3b7),
-    VectorColor.text3: Color(0xffaaa196),
+    VectorColor.text1: Color(0xfff0eae4),
+    VectorColor.text2: Color(0xffd5cfc8),
+    VectorColor.text3: Color(0xffb1aba5),
     VectorColor.text4: Color(0xff90877d),
     VectorColor.headBg: Color(0xff211e1b),
     VectorColor.cardBg: Color(0xff201d1b),
@@ -229,6 +229,7 @@ class VectorAppearance {
   const VectorAppearance({
     this.english = false,
     this.separateTasks = false,
+    this.explicitList = false,
     this.compactTabs = false,
     this.alwaysAdd = false,
     this.primaryWidth = 280,
@@ -248,6 +249,8 @@ class VectorAppearance {
 
   final bool english;
   final bool separateTasks;
+  // An explicit choice of continuous rows takes priority over legacy per-tab cards.
+  final bool explicitList;
   final bool compactTabs;
   final bool alwaysAdd;
   final int primaryWidth;
@@ -266,6 +269,7 @@ class VectorAppearance {
     return VectorAppearance(
       english: raw['english'] == true,
       separateTasks: raw['separateTasks'] == true,
+      explicitList: raw['separateTasks'] == false,
       compactTabs: raw['compactTabs'] == true,
       alwaysAdd: raw['alwaysAdd'] == true,
       primaryWidth: raw['primaryWidth'] is int
@@ -300,7 +304,7 @@ class VectorAppearance {
 
   Map<String, dynamic> encode() => {
     if (english != false) 'english': english,
-    if (separateTasks != false) 'separateTasks': separateTasks,
+    if (separateTasks || explicitList) 'separateTasks': separateTasks,
     if (compactTabs != false) 'compactTabs': compactTabs,
     if (alwaysAdd != false) 'alwaysAdd': alwaysAdd,
     if (primaryWidth != 280) 'primaryWidth': primaryWidth,
@@ -339,6 +343,7 @@ class VectorAppearance {
   }) => VectorAppearance(
     english: english ?? this.english,
     separateTasks: separateTasks ?? this.separateTasks,
+    explicitList: separateTasks == null ? explicitList : !separateTasks,
     compactTabs: compactTabs ?? this.compactTabs,
     alwaysAdd: alwaysAdd ?? this.alwaysAdd,
     primaryWidth: primaryWidth ?? this.primaryWidth,
@@ -386,7 +391,7 @@ class VectorAppearance {
   }
 
   Color get sidebar => theme == VectorTheme.dark
-      ? (warm ? const Color(0xff1a1816) : const Color(0xff161616))
+      ? (warm ? const Color(0xff181716) : const Color(0xff161616))
       : color(VectorColor.bg1);
 
   Color chrome(VectorColor role) => role == VectorColor.accentSoft
@@ -398,6 +403,7 @@ class VectorAppearance {
       other is VectorAppearance &&
       english == other.english &&
       separateTasks == other.separateTasks &&
+      explicitList == other.explicitList &&
       compactTabs == other.compactTabs &&
       alwaysAdd == other.alwaysAdd &&
       primaryWidth == other.primaryWidth &&
@@ -418,6 +424,7 @@ class VectorAppearance {
   int get hashCode => Object.hash(
     english,
     separateTasks,
+    explicitList,
     compactTabs,
     alwaysAdd,
     primaryWidth,
@@ -525,4 +532,24 @@ const _english = <String, String>{
   'Отмена': 'Cancel',
   'Применить': 'Apply',
   'Настройки интерфейса': 'Appearance',
+  'Карта связей': 'Link graph',
+  'Скрыть дерево': 'Hide tree',
+  'Показать дерево': 'Show tree',
+  'Быстрые ссылки': 'Quick links',
+  'Редактировать': 'Edit',
+  'Действия': 'Actions',
+  'Без срока': 'No due date',
+  'В задачу': 'Create task',
+  'Планирование': 'Planning',
+  'Скрытые': 'Hidden',
+  'Архив': 'Archive',
+  'Плашки': 'Cards',
+  'По датам': 'By date',
+  'По важности': 'By priority',
+  'Рабочая область': 'Workspace',
+  'Выполнено сегодня': 'Done today',
+  'Просрочено': 'Overdue',
+  'На неделе': 'This week',
+  'Дальше': 'Later',
+  'Важно': 'Important',
 };

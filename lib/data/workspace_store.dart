@@ -426,6 +426,7 @@ class WorkspaceStore {
     'chatTaskLinks',
     'chatProposals',
     'diaryNotes',
+    'personalKnowledge',
   ];
 
   /// Copy the active space from the top-level fields into its `workspaces`
@@ -447,6 +448,7 @@ class WorkspaceStore {
         'chatTaskLinks',
         'chatProposals',
         'diaryNotes',
+        'personalKnowledge',
       ]) {
         if (!data.containsKey(key)) (space['data'] as JsonObject).remove(key);
       }
@@ -488,7 +490,8 @@ class WorkspaceStore {
               field == 'noteTaskLinks' ||
               field == 'chatTaskLinks' ||
               field == 'chatProposals' ||
-              field == 'diaryNotes') &&
+              field == 'diaryNotes' ||
+              field == 'personalKnowledge') &&
           saved[field] == null) {
         data.remove(field);
         continue;

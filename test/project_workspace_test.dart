@@ -11,6 +11,7 @@ import 'package:vector/features/projects/projects.dart' show createProject;
 import 'package:vector/features/projects/project_workspace.dart';
 import 'package:vector/features/tasks/task_inspector.dart';
 import 'package:vector/main.dart';
+import 'package:vector/shared/vector_icon.dart';
 
 class _Store extends Fake implements WorkspaceStore {
   @override
@@ -123,7 +124,8 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     store.localTabs[store.space] =
-        (WorkingTabs()..visit((page: AppPage.project, id: 'p'))).encode();
+        (WorkingTabs()..visit((page: AppPage.project, id: 'p'))).encode()
+          ..['stageRail'] = <String>[]; // Existing horizontal preference
     await t.pumpWidget(MyApp(store: store, enableAutomaticUpdates: false));
     await t.pumpAndSettle();
   }
@@ -329,7 +331,12 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Задачи останутся в проекте'), findsOneWidget);
-      expect(find.byIcon(Icons.delete_outline), findsWidgets);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is VectorIcon && w.icon == Icons.delete_outline,
+        ),
+        findsWidgets,
+      );
       await tap(t, find.text('Удалить этап'));
       expect(data['tasks'], hasLength(2));
       expect(data['tasks'][0]['stageId'], isNull);
@@ -369,7 +376,7 @@ void main() {
       await mouse.up();
       await t.pumpAndSettle();
       expect(store.columnWrites, 1);
-      expect(store.localTabs[store.space]['taskColumnRatio'], lessThan(.72));
+      expect(store.localTabs[store.space]['taskColumnRatio'], lessThan(1.0));
       await mouse.removePointer();
       await t.tap(a);
       await t.pump(const Duration(milliseconds: 80));
@@ -397,8 +404,10 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(t.getCenter(target).dx, lessThan(start.dx));
       await press(LogicalKeyboardKey.arrowRight);
-      expect(t.getCenter(target).dx, greaterThan(start.dx));
+      expect(t.getCenter(target), start);
       await press(LogicalKeyboardKey.end);
       expect(store.localTabs[store.space]['taskColumnRatio'], 1.0);
       await press(LogicalKeyboardKey.enter);
@@ -445,7 +454,7 @@ void main() {
       }
       await mount(t);
       await tap(t, layout);
-      expect(t.getSize(rail).width, 220);
+      expect(t.getSize(rail).width, 240);
       await tap(t, node('a'));
       await tap(t, find.text('Монтаж  80'));
       await tap(t, find.byTooltip('Фильтр по исполнителю'));

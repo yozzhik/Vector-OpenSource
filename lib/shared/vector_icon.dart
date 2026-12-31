@@ -55,6 +55,17 @@ class VectorIcon extends StatelessWidget {
     Icons.note_add_outlined: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M12 11v6"/><path d="M9 14h6"/>',
     Icons.create_new_folder_outlined: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z"/><path d="M12 10v6"/><path d="M9 13h6"/>',
     Icons.subdirectory_arrow_left: '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
+    Icons.calendar_today_outlined: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+    Icons.view_sidebar_outlined:
+        '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+    Icons.tune: '<path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+    Icons.person_outline:
+        '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
+    Icons.add_task: '<path d="M21 11a9 9 0 1 1-7-8M8 12l3 3 10-11"/>',
+    Icons.visibility_outlined: '<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    Icons.save_outlined:
+        '<path d="M4 3h12l5 5v13H3V3zm3 1v6h9V4M7 21v-7h10v7"/>',
+    Icons.account_tree_outlined: '<rect x="3" y="8" width="6" height="7" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 12h3M15 6h-3v12h3"/>',
     Icons.delete_forever_outlined: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   };
   @override

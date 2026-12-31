@@ -102,6 +102,7 @@ class VectorDocument {
       'chatTaskLinks',
       'chatProposals',
       'diaryNotes',
+      'personalKnowledge',
     ]) {
       final links = active['data']?[key];
       if (data[key] == null && links is List) {

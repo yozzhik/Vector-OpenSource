@@ -195,7 +195,9 @@ extension _LabNavigation on _ProjectNotesState {
           );
           final focused = _focusMode && section == 0 && note != null;
           final visible =
-              !focused && section == 0 && (_narrow ? _drawer : !_folded);
+              !focused &&
+              (widget.projectHeader != null || section == 0) &&
+              (_narrow ? _drawer && section == 0 : !_folded);
           final inset = _gutter;
           final doc = switch (section) {
             1 => LabFiles(
@@ -234,7 +236,12 @@ extension _LabNavigation on _ProjectNotesState {
                       bottom: BorderSide(color: color(VectorColor.stroke1)),
                     ),
                   ),
-                  padding: EdgeInsets.fromLTRB(inset, 4, inset, 3),
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    bounds.maxHeight > 720 ? 22 : 4,
+                    inset,
+                    0,
+                  ),
                   child: widget.projectHeader,
                 ),
               DecoratedBox(
@@ -283,7 +290,7 @@ extension _LabNavigation on _ProjectNotesState {
           // A single editor stays mounted during resizing and during the slide.
           // No cross-fade between controllers that could both accept an edit.
           final tree = Material(
-            color: color(VectorColor.bg2),
+            color: color(VectorColor.bg1),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border(

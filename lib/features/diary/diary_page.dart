@@ -783,15 +783,15 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                       Expanded(
                         key: const ValueKey('day-editor'),
                         child: Align(
-                          alignment: rail
-                              ? const Alignment(-0.45, -1)
-                              : Alignment.topCenter,
+                          alignment: Alignment.topCenter,
                           child: Container(
                             margin: EdgeInsets.all(compact ? 0 : 16),
                             decoration: compact
                                 ? null
                                 : context.workPanel(base: VectorColor.bg1),
-                            constraints: const BoxConstraints(maxWidth: 900),
+                            constraints: BoxConstraints(
+                              maxWidth: context.appearance.listWidth(900),
+                            ),
                             child: Padding(
                               padding: compact
                                   ? const EdgeInsets.fromLTRB(16, 16, 16, 8)

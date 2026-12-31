@@ -60,6 +60,8 @@ import '../features/tasks/task_list_page.dart';
 import '../shared/vector_icon.dart';
 import '../shared/vector_palette.dart';
 import '../shared/workspace_layout.dart';
+import '../features/notes/knowledge.dart';
+import '../features/tasks/task_appearance.dart';
 
 part 'shell_changes.dart';
 part 'shell_content.dart';
@@ -138,6 +140,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   GlobalKey<OverviewPageState> get overviewKey => _live.overview;
   GlobalKey<ProjectsPageState> get catalogKey => _live.catalog;
   bool _tabTaskBusy = false;
+  final _stageChrome = ValueNotifier<int>(0);
   final _taskChanges = ValueNotifier<int>(0);
   final _listChanges = ValueNotifier<int>(0);
   final _draftFlushers = <Object, Future<void> Function()>{};
@@ -461,6 +464,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     _watcher?.dispose();
     _shellFocus.dispose();
     _taskDetails.dispose();
+    _stageChrome.dispose();
     _taskChanges.dispose();
     _listChanges.dispose();
     _updates.dispose();
@@ -548,7 +552,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             children: [
               Column(
                 children: [
-                  topBar(),
+                  ValueListenableBuilder<int>(
+                    valueListenable: _stageChrome,
+                    builder: (_, _, _) => topBar(),
+                  ),
                   Expanded(
                     child: Stack(
                       children: [
@@ -570,7 +577,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                                       VectorColor.bg0,
                                     ),
                                     clipBehavior: Clip.hardEdge,
-                                    child: livePages(revision),
+                                    child: RowPreferences(
+                                      tasks: TaskAppearance.read(widget.store),
+                                      child: livePages(revision),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -711,12 +721,18 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         )
       : _page == AppPage.tab
       ? tabScreen(revision)
+      : _page == AppPage.knowledge
+      ? KnowledgePage(
+          store: widget.store,
+          registerFlush: _registerFlush,
+          session: _live.knowledge,
+        )
       : _page == AppPage.note
       ? noteScreen()
       : _page == AppPage.ai
       ? AiPage(store: widget.store)
       : _page == AppPage.chat
-      ? GeneralChat(
+      ? ChatWorkspace(
           store: widget.store,
           onTask: _draftFromChat,
           reveal: _live.chatReveal,

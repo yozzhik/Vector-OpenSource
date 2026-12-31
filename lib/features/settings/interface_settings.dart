@@ -17,7 +17,7 @@ class InterfaceSettings extends StatelessWidget {
   final VectorAppearance value;
   final ValueChanged<VectorAppearance> onChanged;
   final TaskAppearance tasks;
-  final ValueChanged<TaskAppearance> onTasks;
+  final Future<void> Function(TaskAppearance) onTasks;
   final String? error;
 
   @override
@@ -456,8 +456,9 @@ class InterfaceSettings extends StatelessWidget {
             title(tr('Предпросмотр', 'Preview')),
             TextButton(
               key: const ValueKey('task-appearance-reset'),
-              onPressed: () {
-                onTasks(const TaskAppearance());
+              onPressed: () async {
+                await onTasks(const TaskAppearance());
+                if (!context.mounted) return;
                 onChanged(
                   v.copyWith(
                     separateTasks: false,

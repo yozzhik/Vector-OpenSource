@@ -13,6 +13,7 @@ Future<String?> showSidebarMenu(
           .globalToLocal(where);
   final size = MediaQuery.sizeOf(context);
   return showMenu<String>(
+    popUpAnimationStyle: AnimationStyle.noAnimation,
     context: context,
     position: RelativeRect.fromLTRB(
       where.dx,

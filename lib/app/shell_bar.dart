@@ -23,6 +23,11 @@ extension _ShellBar on _MyHomePageState {
                 }
               : data,
         );
+        String tabTitle(AppRoute route, {bool full = false}) {
+          final text = index.title(route, full: full);
+          return route.id == null ? context.ui(text) : text;
+        }
+
         final tabs = _session.tabs;
         final gap = inset == 0
             ? 0.0
@@ -155,16 +160,13 @@ extension _ShellBar on _MyHomePageState {
                                         width: tabWidth,
                                         position: position,
                                         icon: icon(tab.route),
-                                        title: index.title(
+                                        title: tabTitle(
                                           tab.route,
                                           full:
                                               names[index.title(tab.route)]! >
                                               1,
                                         ),
-                                        hint: index.title(
-                                          tab.route,
-                                          full: true,
-                                        ),
+                                        hint: tabTitle(tab.route, full: true),
                                         open: () => activateTab(tab),
                                         close: () => changeTabs(
                                           () => _session.close(tab),

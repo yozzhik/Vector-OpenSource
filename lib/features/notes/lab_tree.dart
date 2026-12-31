@@ -180,7 +180,7 @@ extension _LabTree on _ProjectNotesState {
       add('note', n);
     }
     for (final f in files) {
-      add('file', f);
+      if (section != 1) add('file', f);
     }
     void visit(String? parent, int depth, List<String> path) {
       final mode = parent == null
@@ -291,6 +291,19 @@ extension _LabTree on _ProjectNotesState {
             ),
           ),
         ),
+        if (_hasProject && widget.projectHeader != null)
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              foregroundColor: color(VectorColor.text2),
+            ),
+            onPressed: _openMaps,
+            icon: const VectorIcon(Icons.account_tree_outlined, size: 16),
+            label: const Text(
+              'Интеллект-карты',
+              style: TextStyle(fontSize: 13),
+            ),
+          ),
         if (_canWriteProject) _creationRow(),
       ],
     );
@@ -663,6 +676,7 @@ extension _LabTree on _ProjectNotesState {
   }
 
   Future<void> _openNote(String id, {LabSearchRequest? search}) async {
+    if (section != 0) _refresh(() => section = 0);
     final request = ++_switchRequest;
     if (id == widget.current?['id']) {
       _leaveTree();

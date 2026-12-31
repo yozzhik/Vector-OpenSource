@@ -119,8 +119,10 @@ void main() {
         });
       }
       const source = (page: AppPage.note, id: 'p/n1');
-      store.localTabs[data['activeWs']] = (WorkingTabs()..visit(source))
-          .encode();
+      store.localTabs[data['activeWs']] =
+          (WorkingTabs()..visit(source)).encode()
+            ..['stageRail'] =
+                <String>[]; // Exercise the horizontal strip and wheel.
       await t.pumpWidget(MyApp(store: store, enableAutomaticUpdates: false));
       await t.pumpAndSettle();
       Future<void> tap(Finder f) async {

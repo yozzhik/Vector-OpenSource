@@ -12,6 +12,13 @@ import 'task_surface.dart';
 import '../../shared/context_actions.dart';
 import 'task_due_picker.dart';
 
+Color participantColor(String id) => const [
+  Color(0xfff6aa6a),
+  Color(0xff8fc7f1),
+  Color(0xff9ad0ba),
+  Color(0xffd0b6ed),
+  Color(0xffedd590),
+][id == 'me' ? 0 : 1 + id.codeUnits.fold<int>(0, (n, u) => n * 31 + u) % 4];
 const inlineStatuses = {
   'todo': 'К выполнению',
   'doing': 'В работе',
@@ -145,9 +152,7 @@ class TaskFieldMenu {
         side: BorderSide(color: context.appearance.color(VectorColor.stroke3)),
       ),
       menuPadding: const EdgeInsets.symmetric(vertical: 4),
-      popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       items: [
         for (final e in options.entries)
           PopupMenuItem<String>(
@@ -215,8 +220,8 @@ class TaskFieldMenu {
 
   static Color tone(BuildContext context, String rank) =>
       context.appearance.color(switch (rank) {
-        'high' => VectorColor.accent,
-        'med' => VectorColor.text1,
+        'high' => VectorColor.danger,
+        'med' => VectorColor.warn,
         'low' => VectorColor.text2,
         _ => VectorColor.text3,
       });
@@ -262,7 +267,7 @@ class InlineTaskFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final target = TaskActionTarget(store.document.data, task);
     final writable = target.writable;
-    final people = writable ? target.people : const <String, String>{};
+    final people = target.people;
     final rank = inlinePriorities.containsKey(target.priority)
         ? target.priority as String
         : '';
@@ -350,25 +355,6 @@ class InlineTaskFields extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: dueWidth,
-          child: button(
-            TaskField.due,
-            due,
-            taskDueChoices,
-            dueLabel ??
-                TaskDueLabel(
-                  due: due,
-                  today: taskDay(now!),
-                  tomorrow: taskDay(now, offset: 1),
-                  done: task['status'] == 'done',
-                  detailed: false,
-                  tiles: false,
-                  compact: true,
-                  interactive: true,
-                ),
-          ),
-        ),
         if (showStatus)
           button(
             TaskField.status,
@@ -389,12 +375,12 @@ class InlineTaskFields extends StatelessWidget {
                   )
                 : CircleAvatar(
                     radius: 11,
-                    backgroundColor: context.appearance.color(VectorColor.bg5),
+                    backgroundColor: participantColor(owner),
                     child: Text(
                       name.characters.first.toUpperCase(),
                       style: TextStyle(
                         fontSize: 11,
-                        color: context.appearance.color(VectorColor.text1),
+                        color: const Color(0xff171717),
                       ),
                     ),
                   ),
@@ -410,6 +396,25 @@ class InlineTaskFields extends StatelessWidget {
           inlinePriorities,
           TaskFieldMenu.priorityGlyph(context, rank),
           text: label ? (rank.isEmpty ? '—' : inlinePriorities[rank]) : null,
+        ),
+        SizedBox(
+          width: dueWidth,
+          child: button(
+            TaskField.due,
+            due,
+            taskDueChoices,
+            dueLabel ??
+                TaskDueLabel(
+                  due: due,
+                  today: taskDay(now!),
+                  tomorrow: taskDay(now, offset: 1),
+                  done: task['status'] == 'done',
+                  detailed: RowPreferences.of(context).detailed,
+                  tiles: false,
+                  compact: true,
+                  interactive: true,
+                ),
+          ),
         ),
         TaskDeleteButton(),
       ],

@@ -40,6 +40,7 @@ extension _LabMenu on _ProjectNotesState {
     final dx = pos.dx.clamp(0.0, math.max(0.0, size.width - 8)).toDouble();
     final dy = pos.dy.clamp(0.0, math.max(0.0, size.height - 8)).toDouble();
     return showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       position: RelativeRect.fromLTRB(
         dx,

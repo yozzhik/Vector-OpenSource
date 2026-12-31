@@ -6,7 +6,9 @@ extension _StageRail on _WorkspaceState {
         .store
         .localTabs[widget.store.document.data['activeWs'].toString()];
     final ids = session is Map ? session['stageRail'] : null;
-    return ids is List && ids.contains(p['id']);
+    return ids is List
+        ? ids.contains(p['id'])
+        : MediaQuery.sizeOf(context).width >= 1180;
   }
 
   bool get _canEditStages {
@@ -156,10 +158,12 @@ extension _StageRail on _WorkspaceState {
                   child: Row(
                     children: [
                       Expanded(
-                        child: const WorkspaceTitle(
-                          'Этапы',
-                          Icons.flag_outlined,
-                          small: true,
+                        child: Text(
+                          context.ui('Этапы'),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       _orientation(vertical: true),
@@ -177,7 +181,7 @@ extension _StageRail on _WorkspaceState {
                       children: [
                         ...rows,
                         if (_canEditStages)
-                          stages.isEmpty ? add : RevealedAction(child: add),
+                          stages.isEmpty ? add : AddAction(child: add),
                       ],
                     ),
                   ),

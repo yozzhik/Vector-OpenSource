@@ -92,8 +92,8 @@ extension _TaskRow on MinePageState {
     final selected = widget.selected == task['id'];
     final title = task['title']?.toString() ?? '';
     final due = task['due'] as String? ?? '';
-    final compact = width < 870;
-    final tiny = width < 545;
+    final compact = width < 965;
+    final tiny = width < 610;
     final late = !done && due.isNotEmpty && due.compareTo(today) < 0;
     final now = !done && due == today;
     final name = view.sources[link] ?? '';
@@ -143,7 +143,7 @@ extension _TaskRow on MinePageState {
       waitDuration: const Duration(milliseconds: 600),
       child: text,
     );
-    final tiles = state.tiles;
+    final tiles = _tiles;
     final edge = _c(
       selected || now
           ? VectorColor.accent
@@ -197,6 +197,7 @@ extension _TaskRow on MinePageState {
             borderRadius: tiles ? radius : null,
             child: Row(
               children: [
+                SubtaskHandle(width: tiny ? 17 : 24),
                 _TaskActions(key: ObjectKey(task), page: this, task: task),
                 Expanded(
                   child: tiny && meta.isNotEmpty
@@ -211,6 +212,7 @@ extension _TaskRow on MinePageState {
                   const SizedBox(width: 12),
                   SizedBox(width: compact ? 135 : 185, child: source),
                 ],
+                if (!compact) const SubtaskHandle(count: true),
                 InlineTaskFields(
                   dueWidth: appearance.detailed
                       ? (tiny ? 130.0 : 152.0) * scale.clamp(1.0, 1.6)

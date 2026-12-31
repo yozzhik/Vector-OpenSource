@@ -2,7 +2,7 @@ import '../../data/vector_document.dart' show JsonObject;
 
 /// Only geometry belongs in local-tabs. Never serialize queries or note text.
 class LabLayout {
-  static const normal = 264.0;
+  static const normal = 240.0;
   double width = normal;
   bool hidden = false;
   LabLayout();

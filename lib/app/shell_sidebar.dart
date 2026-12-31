@@ -85,7 +85,10 @@ extension _ShellSidebar on _MyHomePageState {
                       ? Colors.transparent
                       : c(VectorColor.text1).withValues(alpha: .035),
                   child: SizedBox(
-                    height: context.appearance.compact
+                    height: shortRail
+                        ? ((MediaQuery.sizeOf(context).height - 176) / 12)
+                              .clamp(24.0, 32.0)
+                        : context.appearance.compact
                         ? (primary ? 32 : 29)
                         : primary && !shortRail
                         ? 37
@@ -190,6 +193,7 @@ extension _ShellSidebar on _MyHomePageState {
                             AppPage.projects,
                             AppPage.planning,
                             AppPage.mine,
+                            AppPage.knowledge,
                             AppPage.chat,
                             AppPage.ai,
                             AppPage.diary,
@@ -489,7 +493,7 @@ class _SidebarGroup extends StatelessWidget {
                     width: 29,
                     child: create == null
                         ? null
-                        : RevealedAction(
+                        : AddAction(
                             child: _BarButton(createTitle!, Icons.add, create),
                           ),
                   ),

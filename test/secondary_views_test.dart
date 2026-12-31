@@ -246,7 +246,7 @@ void main() {
     await t.ensureVisible(reset);
     await t.tap(reset);
     await t.pumpAndSettle();
-    expect(session['taskColumnRatio'], .72);
+    expect(session['taskColumnRatio'], 1.0);
     expect(session['stageRail'], ['p']);
     expect(session['taskAppearance'], {'lines': true});
   });

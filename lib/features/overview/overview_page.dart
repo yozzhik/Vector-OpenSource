@@ -684,7 +684,9 @@ class OverviewPageState extends State<OverviewPage> {
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1480),
+          constraints: BoxConstraints(
+            maxWidth: context.appearance.listWidth(1480),
+          ),
           child: LayoutBuilder(
             builder: (ctx, box) {
               final wide = box.maxWidth >= 740, roomy = box.maxWidth >= 940;

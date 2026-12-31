@@ -59,6 +59,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final point = overlay.globalToLocal(position);
     final action = await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       position: RelativeRect.fromRect(
         point & Size.zero,

@@ -55,6 +55,11 @@ class MinePage extends StatefulWidget {
 typedef _Completion = ({TaskActionTarget target, TaskStatusChange change});
 
 class MinePageState extends State<MinePage> {
+  bool get _tiles {
+    final look = context.appearance;
+    return look.separateTasks || !look.explicitList && state.tiles;
+  }
+
   Color _c(VectorColor role) => context.appearance.color(role);
   TextStyle get _muted => TextStyle(fontSize: 12, color: _c(VectorColor.text3));
   TaskViewState get state => widget.state;
