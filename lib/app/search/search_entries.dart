@@ -441,11 +441,9 @@ List<SearchEntry> filterSearchEntries(List<SearchEntry> entries, String query) {
         .toList();
     final starts = matches.where((e) => e.normalizedTitle.startsWith(needle));
     found.addAll(
-      starts
-          .followedBy(
-            matches.where((e) => !e.normalizedTitle.startsWith(needle)),
-          )
-          .take(group == 'Дела' ? 12 : matches.length),
+      starts.followedBy(
+        matches.where((e) => !e.normalizedTitle.startsWith(needle)),
+      ),
     );
   }
   if (needle.isNotEmpty) {
@@ -459,6 +457,39 @@ List<SearchEntry> filterSearchEntries(List<SearchEntry> entries, String query) {
     );
   }
   return found;
+}
+
+/// Page only the task group. Other matches and the creation command stay in
+/// their original order. Expanding splices references into the current view
+/// without running the search again or building offscreen result widgets.
+class SearchPage {
+  SearchPage(this._all, {int limit = batch}) {
+    final first = _all.indexWhere((e) => e.kind == SearchKind.task);
+    start = first < 0 ? 0 : first;
+    total = first < 0
+        ? 0
+        : _all.lastIndexWhere((e) => e.kind == SearchKind.task) - start + 1;
+    shown = limit.clamp(0, total);
+    rows = shown == total
+        ? _all
+        : [..._all.take(start + shown), ..._all.skip(start + total)];
+  }
+
+  static const batch = 12;
+  final List<SearchEntry> _all;
+  late final int start, total;
+  late int shown;
+  late final List<SearchEntry> rows;
+  int get next => (total - shown).clamp(0, batch);
+  int get moreAfter => next == 0 ? -1 : start + shown - 1;
+
+  void expand() {
+    final count = next;
+    if (count == 0) return;
+    final at = start + shown;
+    rows.insertAll(at, _all.getRange(at, at + count));
+    shown += count;
+  }
 }
 
 /// A row of the list starts a group heading.

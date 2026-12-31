@@ -21,8 +21,14 @@ Future<SearchEntry?> showSearchPalette(
   Timer? timer;
   StreamSubscription<void>? subscription;
   var closed = false;
-  var found = filterSearchEntries(entries, '');
-  double height() => searchRowOffset(found, found.length, query) + 100;
+  final input = FocusNode();
+  var page = SearchPage(filterSearchEntries(entries, ''));
+  var found = page.rows;
+  const moreHeight = 36.0;
+  double offset(int i) =>
+      searchRowOffset(found, i, query) +
+      (page.moreAfter >= 0 && i > page.moreAfter ? moreHeight : 0);
+  double height() => offset(found.length) + 100;
   var preferredHeight = height();
   var index = 0;
   final scroll = ScrollController();
@@ -33,43 +39,81 @@ Future<SearchEntry?> showSearchPalette(
         : null,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
-        void refresh() {
+        void refresh({bool changed = false}) {
           timer?.cancel();
           if (closed || !ctx.mounted) return;
           update(() {
+            final retain = changed && pending == query;
+            final task = retain && index >= 0 && index < found.length
+                ? found[index].task
+                : null;
             query = pending;
-            found = filterSearchEntries(entries, query);
+            page = SearchPage(
+              filterSearchEntries(entries, query),
+              limit: retain && page.shown > SearchPage.batch
+                  ? page.shown
+                  : SearchPage.batch,
+            );
+            found = page.rows;
             preferredHeight = height();
-            index = 0;
-            if (scroll.hasClients) scroll.jumpTo(0);
+            // Never let Enter open a different task (or add a task) just
+            // because the selected result disappeared while typing.
+            index = task != null
+                ? found.indexWhere((e) => identical(e.task, task))
+                : retain && index < 0
+                ? -1
+                : 0;
+            if ((!retain || task == null && index == 0) && scroll.hasClients) {
+              scroll.jumpTo(0);
+            }
           });
         }
 
         subscription ??= changes.listen((_) {
           if (closed || !ctx.mounted) return;
           entries = read();
-          refresh();
+          refresh(changed: true);
         });
-        void submit({bool separate = false, int? row}) {
+        void submit({bool separate = false, SearchEntry? row}) {
           if (closed) return;
           if (query != pending) {
             if (row != null) return;
             refresh();
           }
-          if (found.isEmpty) return;
+          if (found.isEmpty || row != null && !found.contains(row)) return;
+          if (row == null && index < 0) {
+            input.requestFocus();
+            return;
+          }
           closed = true;
           if (separate) onSeparate?.call();
-          Navigator.pop(ctx, found[row ?? index]);
+          Navigator.pop(ctx, row ?? found[index]);
         }
 
         final compact = MediaQuery.sizeOf(ctx).width < 560;
         final switching =
-            !newTab && found.isNotEmpty && found[index].openRoute != null;
-        double offset(int i) => searchRowOffset(found, i, query);
+            !newTab &&
+            found.isNotEmpty &&
+            index >= 0 &&
+            found[index].openRoute != null;
+
+        void expand() {
+          final creating =
+              index >= 0 && found[index].kind == SearchKind.newTask;
+          page.expand();
+          if (creating) index = found.length - 1;
+          preferredHeight = height();
+        }
+
         void move(int delta) {
           if (query != pending) refresh();
           if (found.isEmpty) return;
-          update(() => index = (index + delta).clamp(0, found.length - 1));
+          update(() {
+            if (delta > 0 && index >= 0 && index == page.moreAfter) {
+              expand();
+            }
+            index = (index + delta).clamp(0, found.length - 1);
+          });
           if (scroll.hasClients) {
             final top = offset(index), bottom = offset(index + 1) + 12;
             if (top < scroll.offset) {
@@ -126,6 +170,10 @@ Future<SearchEntry?> showSearchPalette(
                       ),
                     ),
                     child: TextField(
+                      focusNode: input,
+                      // Returning from “Показать ещё” must not select and
+                      // replace the entire query on the next keystroke.
+                      selectAllOnFocus: false,
                       autofocus: true,
                       style: TextStyle(
                         fontSize: 15,
@@ -133,6 +181,19 @@ Future<SearchEntry?> showSearchPalette(
                       ),
                       decoration: InputDecoration(
                         isDense: true,
+                        suffix: page.total == 0
+                            ? null
+                            : Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  'Дела ${page.shown} из ${page.total}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: color(VectorColor.text2),
+                                  ),
+                                ),
+                              ),
                         border: InputBorder.none,
                         contentPadding: EdgeInsets.zero,
                         prefixIconConstraints: const BoxConstraints.tightFor(
@@ -174,38 +235,67 @@ Future<SearchEntry?> showSearchPalette(
                       ),
                       controller: scroll,
                       itemCount: found.length,
-                      itemBuilder: (_, i) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (searchHeading(found, i))
-                            SizedBox(
-                              height: 21,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 10),
-                                  child: Text(
-                                    found.length == 1 &&
-                                            found[i].kind == SearchKind.newTask
-                                        ? 'Ничего не найдено'
-                                        : found[i].group,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: color(VectorColor.text3),
+                      itemBuilder: (_, i) {
+                        final entry = found[i];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (searchHeading(found, i))
+                              SizedBox(
+                                height: 21,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 10),
+                                    child: Text(
+                                      found.length == 1 &&
+                                              found[i].kind ==
+                                                  SearchKind.newTask
+                                          ? 'Ничего не найдено'
+                                          : found[i].group,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: color(VectorColor.text3),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
+                            _ResultRow(
+                              entry: found[i],
+                              query: query,
+                              selected: i == index,
+                              onTap: () => submit(row: entry),
                             ),
-                          _ResultRow(
-                            entry: found[i],
-                            query: query,
-                            selected: i == index,
-                            onTap: () => submit(row: i),
-                          ),
-                        ],
-                      ),
+                            if (i == page.moreAfter)
+                              SizedBox(
+                                height: moreHeight,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: color(VectorColor.accent),
+                                    alignment: Alignment.centerLeft,
+                                  ),
+                                  onPressed: () {
+                                    if (closed ||
+                                        pending != query ||
+                                        page.moreAfter != i ||
+                                        !identical(found[i], entry)) {
+                                      return;
+                                    }
+                                    update(expand);
+                                    input.requestFocus();
+                                  },
+                                  icon: const VectorIcon(
+                                    Icons.expand_more,
+                                    size: 16,
+                                  ),
+                                  label: Text('Показать ещё ${page.next}'),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   Container(
@@ -222,7 +312,9 @@ Future<SearchEntry?> showSearchPalette(
                           ('↑ ↓', 'Выбрать'),
                           (
                             'Enter',
-                            found.isNotEmpty && found[index].idea != null
+                            index >= 0 &&
+                                    found.isNotEmpty &&
+                                    found[index].idea != null
                                 ? 'Изменить'
                                 : switching
                                 ? 'Перейти'
@@ -230,7 +322,9 @@ Future<SearchEntry?> showSearchPalette(
                           ),
                           if (!newTab &&
                               !compact &&
-                              (found.isEmpty || found[index].idea == null))
+                              (index < 0 ||
+                                  found.isEmpty ||
+                                  found[index].idea == null))
                             ('Ctrl+Enter', 'Новая вкладка'),
                           ('Esc', 'Закрыть'),
                         ])
@@ -272,7 +366,10 @@ Future<SearchEntry?> showSearchPalette(
   closed = true;
   timer?.cancel();
   unawaited(subscription?.cancel());
-  route.completed.whenComplete(scroll.dispose);
+  route.completed.whenComplete(() {
+    input.dispose();
+    scroll.dispose();
+  });
   return chosen;
 }
 

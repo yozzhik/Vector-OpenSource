@@ -21,7 +21,7 @@ class _Store extends Fake implements WorkspaceStore {
   @override
   final JsonObject localTabs = {};
   @override
-  Stream<void> get changes => const Stream.empty();
+  Stream<void> changes = const Stream.empty();
   @override
   Future<void> saveTabs() async {}
   @override
@@ -101,6 +101,10 @@ Future<void> typeQuery(WidgetTester t, String query) async {
   await t.sendKeyEvent(LogicalKeyboardKey.keyK);
   await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await t.pumpAndSettle();
+  await typeInSearch(t, query);
+}
+
+Future<void> typeInSearch(WidgetTester t, String query) async {
   await t.enterText(
     find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
     query,
@@ -173,6 +177,156 @@ Future<void> shortcutTab(WidgetTester t) async {
 }
 
 void main() {
+  for (final number in [12, 13, 27]) {
+    testWidgets(
+      'Ctrl+K keyboard reaches task $number of 27 and returns to Today',
+      (t) async {
+        final s = _Store();
+        s.tab(
+          'personal',
+          settings: {
+            'personal': {'filter': 'today'},
+          },
+        );
+        final tasks = [
+          for (var i = 1; i <= 27; i++)
+            s.task(
+              'id$i',
+              title: 'Тираж',
+              due: '2032-01-${i.toString().padLeft(2, '0')}',
+            ),
+        ];
+        await s.mount(t, size: const Size(800, 681), scale: 150);
+        await typeQuery(t, 'Тираж');
+        expect(find.text('Дела 12 из 27'), findsOneWidget);
+        for (var i = 1; i < number; i++) {
+          await press(t, LogicalKeyboardKey.arrowDown);
+        }
+        final count = number == 12
+            ? 12
+            : number == 13
+            ? 24
+            : 27;
+        expect(find.text('Дела $count из 27'), findsOneWidget);
+        expect(
+          find.text('$number янв 2032 · Личные задачи').hitTestable(),
+          findsOneWidget,
+        );
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await t.pumpAndSettle();
+        expect(
+          t.widget<TaskInspector>(find.byType(TaskInspector)).task,
+          same(tasks[number - 1]),
+        );
+        await tap(t, key('reveal-task'));
+        located(t, tasks[number - 1]);
+        await press(t, LogicalKeyboardKey.escape);
+        expect(key('reveal-current'), findsNothing);
+        expect(find.text('Тираж'), findsNothing);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Next page keeps the query, focus, row, scroll and remaining count',
+    (t) async {
+      final s = _Store();
+      s.tab('home');
+      final tasks = [
+        for (var i = 1; i <= 26; i++) s.task('id$i', title: 'Тираж $i'),
+      ];
+      await s.mount(t);
+      await typeQuery(t, 'Тираж');
+      for (var i = 1; i < 12; i++) {
+        await press(t, LogicalKeyboardKey.arrowDown);
+      }
+      final more = find.text('Показать ещё 12');
+      await t.ensureVisible(more);
+      await t.pumpAndSettle();
+      final selected = find.text('Тираж 12');
+      final field = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      );
+      final controller = t
+          .widget<EditableText>(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+          )
+          .controller;
+      const selection = TextSelection.collapsed(offset: 3);
+      controller.selection = selection;
+      await t.pumpAndSettle();
+      final top = t.getTopLeft(selected);
+      await t.tap(more);
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(selected), top);
+      expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      expect(controller.text, 'Тираж');
+      expect(controller.selection, selection);
+      expect(find.text('Дела 24 из 26'), findsOneWidget);
+      expect(find.text('Тираж 13').hitTestable(), findsOneWidget);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TaskInspector>(find.byType(TaskInspector)).task,
+        same(tasks[11]),
+      );
+    },
+  );
+
+  testWidgets(
+    'Access revocation refreshes the open page and cannot retarget Enter',
+    (t) async {
+      final s = _Store();
+      final changes = StreamController<void>.broadcast();
+      addTearDown(changes.close);
+      s.changes = changes.stream;
+      s.tab('home');
+      final p = _project(s);
+      for (var i = 1; i <= 26; i++) {
+        s.task('id$i', title: 'Оттиск $i', project: i == 13 ? 'p' : null);
+      }
+      await s.mount(t);
+      await typeQuery(t, 'Оттиск');
+      for (var i = 1; i < 13; i++) {
+        await press(t, LogicalKeyboardKey.arrowDown);
+      }
+      expect(find.text('Оттиск 13').hitTestable(), findsOneWidget);
+      expect(find.text('Дела 24 из 26'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.textContaining('Студия'),
+        ),
+        findsOneWidget,
+      );
+      p['members'] = [];
+      changes.add(null);
+      await t.pumpAndSettle();
+      expect(find.text('Дела 24 из 25'), findsOneWidget);
+      expect(find.text('Оттиск 13'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.textContaining('Студия'),
+        ),
+        findsNothing,
+      );
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byType(TaskInspector), findsNothing);
+      await typeInSearch(t, 'Оттиск 2');
+      expect(find.text('Дела 8 из 8'), findsOneWidget);
+      expect(find.textContaining('Показать ещё'), findsNothing);
+      await typeInSearch(t, 'Оттиск');
+      expect(find.text('Дела 12 из 25'), findsOneWidget);
+      await press(t, LogicalKeyboardKey.escape);
+      expect(t.takeException(), isNull);
+    },
+  );
+
   test('Reject stale IDs, duplicates, moved tasks and revoked membership without requiring write access', () {
     final s = _Store();
     final p = createProject(title: 'Галерея', color: '#f2a66c', stages: false)

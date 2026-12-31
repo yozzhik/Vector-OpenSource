@@ -20,6 +20,7 @@
 | Экран настроек | `lib/features/settings/data_settings.dart`, `interface_settings.dart`, `task_appearance_settings.dart` в той же папке |
 | Сроки, местный день и счётчики дел | `lib/domain/daily_tasks.dart`, `lib/domain/task_center.dart`, `test/daily_tasks_test.dart` |
 | Дом и личные задачи, быстрый ввод, действия и отмена | `lib/features/tasks/task_list_page.dart`, `daily_controls.dart`, `daily_actions.dart`, `inline_task_fields.dart`, `task_surface.dart`, `test/daily_flow_test.dart` |
+| Поиск Ctrl+K, счётчик и порции дел | `lib/app/search/search_entries.dart`, `lib/app/search/search_palette.dart`, `test/app_logic_test.dart`, `test/task_reveal_test.dart` |
 | Временный показ задачи из календаря, поиска и внутренних ссылок | `lib/domain/task_list_target.dart`, `lib/features/tasks/task_reveal.dart`, `lib/app/search/search_entries.dart`, `lib/features/tasks/task_inspector.dart`, `lib/app/shell_navigation.dart`, `test/task_reveal_test.dart` |
 | Настройки списков по вкладкам | `lib/app/working_tabs.dart`, `lib/features/tasks/daily_view_state.dart` |
 | Списки, строки и группы | `lib/features/tasks/mine_page.dart`, `task_row.dart`, `task_list_page.dart`, `lib/features/projects/project_roadmap.dart` |

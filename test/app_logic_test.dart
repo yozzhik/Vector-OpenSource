@@ -71,7 +71,7 @@ void main() {
     test('ranks exact starts first, matches note bodies and offers a task', () {
       final found = filterSearchEntries(searchEntries(data), 'СХЕМА');
       expect(found.first.title, 'Схема');
-      // Only tasks that are not done, at most twelve.
+      // Only tasks that are not done. Paging is handled by the palette.
       expect(
         found.where((e) => e.kind == SearchKind.task).single.title,
         'Схема',
@@ -81,6 +81,39 @@ void main() {
       expect(body.first.title, 'Схема');
       expect(body.last.kind, SearchKind.newTask);
       expect(body.last.query, 'блок');
+    });
+
+    test('Task pages leave prefix ranking, other groups and create intact', () {
+      final entries = [
+        SearchEntry(
+          kind: SearchKind.task,
+          group: 'Дела',
+          title: 'Проект · Бумага',
+        ),
+        SearchEntry(
+          kind: SearchKind.project,
+          group: 'Проекты',
+          title: 'Бумага',
+        ),
+        for (var i = 1; i <= 24; i++)
+          SearchEntry(kind: SearchKind.task, group: 'Дела', title: 'Бумага $i'),
+      ];
+      final matches = filterSearchEntries(entries, 'бумага');
+      final view = SearchPage(matches);
+      expect(view.total, 25);
+      expect(view.rows.first, same(entries[1]));
+      expect(view.rows[12].title, 'Бумага 12');
+      expect(view.rows.last.kind, SearchKind.newTask);
+      expect(view.next, 12);
+      view.expand();
+      expect(view.rows[13].title, 'Бумага 13');
+      expect(view.next, 1);
+      expect(view.rows.length, 26);
+      view.expand();
+      expect(view.rows[25], same(entries.first));
+      expect(view.moreAfter, -1);
+      expect(view.rows, orderedEquals(matches));
+      expect(matches.length, 27);
     });
 
     test('keeps the group order and the heading rule', () {
