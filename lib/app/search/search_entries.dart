@@ -1,4 +1,5 @@
 import '../../domain/ideas.dart';
+import '../../shared/calendar_date.dart';
 import '../../domain/task_source.dart';
 import '../../domain/note_links.dart';
 import '../app_page.dart';
@@ -28,6 +29,7 @@ class SearchEntry {
     this.noteId,
     this.stageId,
     this.task,
+    this.taskPath = '',
     this.query = '',
   });
 
@@ -40,13 +42,21 @@ class SearchEntry {
 
   bool expanded(String query) =>
       query.isNotEmpty &&
-      (record != null ||
+      (taskPath.isNotEmpty ||
+          record != null ||
           idea != null &&
               (title != hint ||
                   links.isNotEmpty ||
                   normalizedTitle.indexOf(_norm(query)) > 32));
   String detail(String query) {
     if (query.isEmpty) return '';
+    if (taskPath.isNotEmpty) {
+      final due = task?['due'];
+      final date = due is String && due.isNotEmpty
+          ? shortCalendarDate(due, '')
+          : 'Без срока';
+      return '$date · $taskPath';
+    }
     final needle = _norm(query);
     if (!normalizedTitle.contains(needle) ||
         idea != null && normalizedTitle.indexOf(needle) > 32) {
@@ -80,6 +90,8 @@ class SearchEntry {
   final String? noteId;
   final String? stageId;
   final JsonObject? task;
+  // Display only. The location must not change search ranking or matches.
+  final String taskPath;
   final String query;
 
   // Tasks and creation are actions within a page, not an open page itself.
@@ -157,12 +169,34 @@ List<SearchEntry> searchEntries(
             (p['members'] as List).contains('me'),
       )
       .toList();
-  final allowed = projects.map((p) => p['id']).toSet();
+  final projectNames = {
+    for (final p in projects) p['id']: p['title']?.toString() ?? '',
+  };
+  final stageNames = {
+    for (final p in projects)
+      if (p['stagesOn'] == true)
+        for (final s
+            in (p['stages'] as List? ?? const []).whereType<JsonObject>())
+          if (s['id'] is String && _visible(s))
+            (p['id'], s['id']): s['title']?.toString() ?? '',
+  };
+  String taskPath(JsonObject row) {
+    final id = row['projectId'];
+    final project = projectNames[id];
+    if (project == null) {
+      return row['list'] == 'home'
+          ? AppPage.home.title
+          : AppPage.personal.title;
+    }
+    final stage = stageNames[(id, row['stageId'])];
+    return stage == null || stage.isEmpty ? project : '$project › $stage';
+  }
+
   bool permitted(JsonObject row) =>
       _visible(row) &&
       (row['projectId'] == null ||
           row['projectId'] == '' ||
-          allowed.contains(row['projectId']));
+          projectNames.containsKey(row['projectId']));
   final allTasks = (data['tasks'] as List).whereType<JsonObject>();
   final repeatedTasks = _duplicates(allTasks);
   final tasks = allTasks.where(permitted).toList();
@@ -296,6 +330,7 @@ List<SearchEntry> searchEntries(
           group: 'Дела',
           title: task['title']?.toString() ?? '',
           task: task,
+          taskPath: taskPath(task),
         ),
   ];
   if (openTabs.isEmpty) return entries;
@@ -430,7 +465,7 @@ List<SearchEntry> filterSearchEntries(List<SearchEntry> entries, String query) {
 bool searchHeading(List<SearchEntry> found, int index) =>
     index == 0 || found[index].group != found[index - 1].group;
 
-/// Vertical offset of the row [index]: rows are 36 high, headings 21.
+/// Vertical offset of the row [index]: rows are 36 or 52 high, headings 21.
 double searchRowOffset(
   List<SearchEntry> found,
   int index, [

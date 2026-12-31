@@ -276,6 +276,12 @@ void main() {
         find.text('Добавить задачу в «Подготовка комнаты»'),
         findsOneWidget,
       );
+      await tap(t, find.byKey(const ValueKey('reveal-task')));
+      expect(
+        find.byKey(const ValueKey('reveal-current')).hitTestable(),
+        findsOneWidget,
+      );
+      await tap(t, find.byKey(const ValueKey('reveal-return')));
       await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);

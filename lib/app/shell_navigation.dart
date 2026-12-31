@@ -21,6 +21,8 @@ class _LivePage {
   ChatReveal? chatReveal;
   PlanningView? planView;
   JsonObject? task;
+  TaskReveal? located;
+  ({WorkingTab tab, AppRoute route, String? day})? taskOrigin;
   FocusNode? lastInput;
   Widget? child;
 }
@@ -91,6 +93,8 @@ extension _ShellNavigation on _MyHomePageState {
       if (old == _session.active && previous != _route) {
         _live.lastInput = null;
         _live.reveal = null;
+        _live.located = null;
+        _live.taskOrigin = null;
         _live.searchRequest = null;
         _live.capture = null;
         _live.backlink = null;
@@ -183,7 +187,7 @@ extension _ShellNavigation on _MyHomePageState {
     _rememberTaskView();
   }
 
-  bool _canReturnToCalendar(WorkingTab tab, String day) {
+  bool _canReturnToCalendar(WorkingTab tab, String? day) {
     final route = tab.route;
     final data = widget.store.document.data;
     final index = RouteIndex(data);
@@ -198,6 +202,44 @@ extension _ShellNavigation on _MyHomePageState {
     return id == null ||
         id == '' ||
         calendarProjects(data).any((p) => p['id'] == id);
+  }
+
+  void locateTask(TaskListTarget target) {
+    final owner = _live;
+    if (!identical(owner.task, target.task) ||
+        !target.current(widget.store.document.data)) {
+      _refreshShell(() => _selected = null);
+      unavailable();
+      return;
+    }
+    final origin = owner.taskOrigin;
+    late final TaskReveal visit;
+    void finish({bool calendar = false}) {
+      if (!mounted || owner.located != visit || owner != _live) return;
+      _refreshShell(() {
+        owner.located = null;
+        _selected = null;
+      });
+      _shellFocus.requestFocus();
+      if (!calendar || origin == null) return;
+      if (_session.tabs.contains(origin.tab) &&
+          origin.tab.route == origin.route &&
+          _canReturnToCalendar(origin.tab, origin.day)) {
+        activateTab(origin.tab);
+      } else {
+        unavailable();
+      }
+    }
+
+    visit = TaskReveal(
+      target,
+      () => finish(),
+      calendar: origin == null ? null : () => finish(calendar: true),
+    );
+    _refreshShell(() {
+      _selected = null;
+      owner.located = visit;
+    });
   }
 
   void openJournal(String day) {
@@ -336,6 +378,9 @@ extension _ShellNavigation on _MyHomePageState {
       },
       if (_drawer && _useRail)
         const SingleActivator(LogicalKeyboardKey.escape): toggleSidebar,
+      if (!_drawer && _selected == null && _live.located != null)
+        const SingleActivator(LogicalKeyboardKey.escape):
+            _live.located!.dismiss,
       if ((_page == AppPage.personal || _page == AppPage.home) &&
           _selected == null)
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>

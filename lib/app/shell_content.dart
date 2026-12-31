@@ -47,14 +47,7 @@ extension _ShellContent on _MyHomePageState {
         ), reuse: true);
         return;
       case LabTargetType.task:
-        final task = target.item;
-        if (task == null) return;
-        if (task['projectId'] != null) {
-          _go(AppPage.project, task['projectId'] as String);
-        } else {
-          _go(task['list'] == 'home' ? AppPage.home : AppPage.personal);
-        }
-        _refreshShell(() => _selected = task);
+        _openLinkedTask(target.item);
         return;
       case LabTargetType.file:
         final file = target.item;

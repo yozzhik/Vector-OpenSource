@@ -49,6 +49,7 @@ extension _Board on _WorkspaceState {
   // Bind dragging to the task body. A press on an inline editor must
   // never enter Flutter's multi-drag recognizer, even on a touch screen.
   Widget dragBody(JsonObject task, Widget child) {
+    if (widget.revealTask != null) return child;
     if (busy || !TaskActionTarget(widget.store.document.data, task).writable) {
       return child;
     }
@@ -76,6 +77,7 @@ extension _Board on _WorkspaceState {
     Widget child, {
     String? column,
   }) {
+    if (widget.revealTask != null) return child;
     if (column == null && (p['taskSort']?['mode'] ?? 'manual') != 'manual') {
       return child;
     }
@@ -452,7 +454,11 @@ extension _Board on _WorkspaceState {
       commit: commit,
       open: () => widget.open(t),
       deleted: () {
-        if (widget.selected == t['id']) widget.open(null);
+        if (identical(widget.revealTask?.target.task, t)) {
+          widget.revealTask?.dismiss();
+        } else if (widget.selected == t['id']) {
+          widget.open(null);
+        }
       },
       duplicate: () => duplicateTask(t),
       move: canMove ? (where) => taskDestination(t, where) : null,

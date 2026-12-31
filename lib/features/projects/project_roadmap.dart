@@ -686,13 +686,16 @@ extension _Roadmap on _WorkspaceState {
 
           child: InkWell(
             onDoubleTap: g == null ? null : () => rename(g, 'Название группы'),
-            onTap: () => refresh(() {
-              if (g == null) {
-                selectedGroups.remove(current);
-              } else {
-                selectedGroups[current] = id;
-              }
-            }),
+            onTap: () {
+              widget.revealTask?.dismiss();
+              refresh(() {
+                if (g == null) {
+                  selectedGroups.remove(current);
+                } else {
+                  selectedGroups[current] = id;
+                }
+              });
+            },
             child: Container(
               key: ValueKey('project-group-$id'),
               height: dense ? 30 : 34,
@@ -776,8 +779,10 @@ extension _Roadmap on _WorkspaceState {
                           t['projectId'] != p['id'] ||
                           group == null && names.containsKey(t['groupId']),
                     ));
-    Widget row(JsonObject t, List<JsonObject> siblings) {
-      final recommended = t == next;
+    Widget row(JsonObject t, List<JsonObject> siblings, {bool? located}) {
+      final recommended =
+          located == null && widget.selected == null && t == next;
+      final selected = located ?? (widget.selected == t['id']);
       final taskRef = stageRef(t);
       final blocker = taskRef == null ? null : graph?.blocker(taskRef);
       final completed = t['status'] == 'done';
@@ -796,7 +801,7 @@ extension _Roadmap on _WorkspaceState {
         taskSurface(
           t,
           Material(
-            color: widget.selected == t['id']
+            color: selected
                 ? color(VectorColor.active)
                 : recommended
                 ? context.surfaceTint(
@@ -813,7 +818,7 @@ extension _Roadmap on _WorkspaceState {
                     bottom: BorderSide(color: color(VectorColor.stroke1)),
                     left: BorderSide(
                       width: 3,
-                      color: recommended || widget.selected == t['id']
+                      color: recommended || selected
                           ? color(VectorColor.accent)
                           : Colors.transparent,
                     ),
@@ -1020,6 +1025,60 @@ extension _Roadmap on _WorkspaceState {
       );
     }
 
+    RevealSection? locate() {
+      final visit = widget.revealTask;
+      final doc = widget.store.document;
+      if (visit == null || !visit.target.current(doc.data)) return null;
+      final task = visit.target.task;
+      final pid = task['projectId'];
+      final possible = pid == p['id'] ? direct : projectTreeRows(doc, p['id']);
+      if (!possible.contains(task)) return null;
+      final owner = (doc.data['projects'] as List)
+          .whereType<JsonObject>()
+          .singleWhere((r) => r['id'] == pid);
+      final completed = task['status'] == 'done';
+      final rows = possible
+          .where(
+            (r) =>
+                visibleTaskRow(r) &&
+                r['projectId'] == pid &&
+                (r['status'] == 'done') == completed &&
+                (owner['stagesOn'] != true ||
+                    r['stageId'] == task['stageId']) &&
+                (task['groupId'] == null || r['groupId'] == task['groupId']),
+          )
+          .toList();
+      sortWork(rows, owner);
+      String? label(String key, Object? id) {
+        final source = owner[key];
+        if (id == null || source is! List) return null;
+        return source
+            .whereType<JsonObject>()
+            .where((r) => r['id'] == id)
+            .firstOrNull?['title']
+            ?.toString();
+      }
+
+      final path = [
+        if (pid != p['id']) owner['title'],
+        if (owner['stagesOn'] == true) ?label('stages', task['stageId']),
+        ?label('groups', task['groupId']),
+        if (completed) 'Выполнено',
+      ];
+      return (
+        title:
+            'Временно · ${path.isEmpty ? 'Задачи' : path.join(' › ')}${rows.length == 1 ? '' : '  ${rows.indexOf(task) + 1}/${rows.length}'}',
+        back: 'К списку',
+        rows: rows,
+        buildRow: (item, isTarget) => row(item, rows, located: isTarget),
+        open: () {
+          if (visit.target.current(widget.store.document.data)) {
+            widget.open(task);
+          }
+        },
+      );
+    }
+
     return Column(
       children: [
         if (current != 'all')
@@ -1054,126 +1113,145 @@ extension _Roadmap on _WorkspaceState {
           ),
         if (available.isNotEmpty && ref != null && linked)
           dependencySummary(ref, graph!),
-        Row(
-          children: [
-            Expanded(
-              child: ProjectQuickField(
-                key: ObjectKey(input),
-                controller: input,
-                bindings: picks(null),
-                targets: quickTargets,
-                submit: addTask,
-                busy: busy,
-                showButton: true,
-                decoration: InputDecoration(
-                  hintText: stageName == null
-                      ? 'Добавить задачу'
-                      : 'Добавить задачу в «$stageName»',
-                  hintMaxLines: 1,
-                  hintStyle: TextStyle(
-                    color: color(VectorColor.text2),
-                    fontSize: 13,
-                  ),
-                  prefixIconConstraints: const BoxConstraints.tightFor(
-                    width: 36,
-                  ),
-                  prefixIcon: VectorIcon(
-                    Icons.add,
-                    size: 18,
-                    color: color(VectorColor.accent),
-                  ),
-                  isDense: true,
-                  filled: true,
-                  fillColor: color(VectorColor.bg2),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  border: InputBorder.none,
-                  focusedBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(color: color(VectorColor.accent)),
-                  ),
-                ),
-              ),
-            ),
-            if (members.length > 1) peopleFilter(),
-            sortButton(),
-          ],
-        ),
         Expanded(
           child: TaskColumnList(
             store: widget.store,
             enabled: adjustable,
-            child: CustomScrollView(
-              key: PageStorageKey((
-                'project-list',
-                p['id'],
-                current,
-                group?['id'],
-              )),
-              slivers: [
-                SliverList.builder(
-                  addRepaintBoundaries: false,
-                  itemCount: active.length,
-                  itemBuilder: (_, i) => row(active[i], active),
-                ),
-                if (active.isEmpty && done.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text(
-                          person != 'all'
-                              ? 'Нет задач для этого исполнителя'
-                              : group != null
-                              ? 'В группе пока нет задач'
-                              : current == 'none'
-                              ? 'Нет общих задач'
-                              : ref != null
-                              ? 'В этапе пока нет задач'
-                              : 'В проекте пока нет задач',
-                          style: TextStyle(
-                            color: color(VectorColor.text3),
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (done.isNotEmpty)
-                  SliverToBoxAdapter(
-                    child: Container(
-                      height: 40,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: color(VectorColor.stroke1)),
-                        borderRadius: expanded
-                            ? null
-                            : const BorderRadius.vertical(
-                                bottom: Radius.circular(12),
+            child: TaskRevealSlot(
+              visit: widget.revealTask,
+              section: locate(),
+              filter: members.length > 1 ? peopleFilter(brief: true) : null,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ProjectQuickField(
+                          key: ObjectKey(input),
+                          controller: input,
+                          bindings: picks(null),
+                          targets: quickTargets,
+                          submit: addTask,
+                          busy: busy,
+                          showButton: true,
+                          decoration: InputDecoration(
+                            hintText: stageName == null
+                                ? 'Добавить задачу'
+                                : 'Добавить задачу в «$stageName»',
+                            hintMaxLines: 1,
+                            hintStyle: TextStyle(
+                              color: color(VectorColor.text2),
+                              fontSize: 13,
+                            ),
+                            prefixIconConstraints:
+                                const BoxConstraints.tightFor(width: 36),
+                            prefixIcon: VectorIcon(
+                              Icons.add,
+                              size: 18,
+                              color: color(VectorColor.accent),
+                            ),
+                            isDense: true,
+                            filled: true,
+                            fillColor: color(VectorColor.bg2),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                            ),
+                            border: InputBorder.none,
+                            focusedBorder: UnderlineInputBorder(
+                              borderSide: BorderSide(
+                                color: color(VectorColor.accent),
                               ),
-                      ),
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => refresh(() => expanded = !expanded),
-                        icon: VectorIcon(
-                          expanded ? Icons.expand_more : Icons.chevron_right,
-                          size: 14,
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: color(VectorColor.text3),
-                          textStyle: const TextStyle(
-                            fontFamily: 'Segoe UI',
-                            fontSize: 12,
+                            ),
                           ),
                         ),
-                        label: Text('Выполнено  ${done.length}'),
                       ),
+                      if (members.length > 1) peopleFilter(),
+                      sortButton(),
+                    ],
+                  ),
+                  Expanded(
+                    child: CustomScrollView(
+                      key: PageStorageKey((
+                        'project-list',
+                        p['id'],
+                        current,
+                        group?['id'],
+                      )),
+                      slivers: [
+                        SliverList.builder(
+                          addRepaintBoundaries: false,
+                          itemCount: active.length,
+                          itemBuilder: (_, i) => row(active[i], active),
+                        ),
+                        if (active.isEmpty && done.isEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text(
+                                  person != 'all'
+                                      ? 'Нет задач для этого исполнителя'
+                                      : group != null
+                                      ? 'В группе пока нет задач'
+                                      : current == 'none'
+                                      ? 'Нет общих задач'
+                                      : ref != null
+                                      ? 'В этапе пока нет задач'
+                                      : 'В проекте пока нет задач',
+                                  style: TextStyle(
+                                    color: color(VectorColor.text3),
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (done.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Container(
+                              height: 40,
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: color(VectorColor.stroke1),
+                                ),
+                                borderRadius: expanded
+                                    ? null
+                                    : const BorderRadius.vertical(
+                                        bottom: Radius.circular(12),
+                                      ),
+                              ),
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: () =>
+                                    refresh(() => expanded = !expanded),
+                                icon: VectorIcon(
+                                  expanded
+                                      ? Icons.expand_more
+                                      : Icons.chevron_right,
+                                  size: 14,
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: color(VectorColor.text3),
+                                  textStyle: const TextStyle(
+                                    fontFamily: 'Segoe UI',
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                label: Text('Выполнено  ${done.length}'),
+                              ),
+                            ),
+                          ),
+                        if (expanded)
+                          SliverList.builder(
+                            addRepaintBoundaries: false,
+                            itemCount: done.length,
+                            itemBuilder: (_, i) => row(done[i], done),
+                          ),
+                      ],
                     ),
                   ),
-                if (expanded)
-                  SliverList.builder(
-                    addRepaintBoundaries: false,
-                    itemCount: done.length,
-                    itemBuilder: (_, i) => row(done[i], done),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

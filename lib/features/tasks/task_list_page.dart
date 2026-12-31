@@ -19,6 +19,8 @@ import 'daily_view_state.dart';
 import 'task_due_picker.dart';
 import 'inline_task_fields.dart';
 import 'task_surface.dart';
+import 'task_reveal.dart';
+import '../../domain/task_list_target.dart';
 import '../../domain/task_center.dart';
 
 part 'daily_controls.dart';
@@ -33,6 +35,7 @@ class TaskListPage extends StatefulWidget {
     required this.onOpen,
     this.onDeleted,
     this.inspectedTask,
+    this.revealTask,
     this.view,
     this.onViewChange,
     required this.revision,
@@ -41,6 +44,7 @@ class TaskListPage extends StatefulWidget {
   final WorkspaceStore store;
   final String list;
   final JsonObject? inspectedTask;
+  final TaskReveal? revealTask;
   final DailyViewState? view;
   final VoidCallback? onViewChange;
   final ValueChanged<JsonObject?> onOpen;
@@ -66,7 +70,18 @@ class TaskListPageState extends State<TaskListPage>
   }
 
   void focusNewTask() {
-    if (_canAdd) _focus.requestFocus();
+    if (!_canAdd) return;
+    final visit = widget.revealTask;
+    if (visit == null) {
+      _focus.requestFocus();
+    } else {
+      visit.dismiss();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && TickerMode.valuesOf(context).enabled) {
+          _focus.requestFocus();
+        }
+      });
+    }
   }
 
   late DailyViewState _view;
@@ -179,6 +194,7 @@ class TaskListPageState extends State<TaskListPage>
   void _draftChanged(VoidCallback change) => setState(change);
 
   void _changeView(VoidCallback change, {bool reset = true}) {
+    if (reset) widget.revealTask?.dismiss();
     if (reset && _scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       final scope = (_memberFilter, _view.filter, _byPriority);
@@ -201,7 +217,7 @@ class TaskListPageState extends State<TaskListPage>
       _view.member = null;
     }
     _daily = DailyTasks(
-      listTasks(doc, widget.list),
+      listTasks(doc, widget.list).where(visibleTaskRow),
       now: DateTime.now(),
       hideDone: doc.data['settings']['hideDone'] == true,
       byPriority: _byPriority,
@@ -442,7 +458,58 @@ class TaskListPageState extends State<TaskListPage>
     );
   }
 
-  Widget _task(JsonObject task, double available) {
+  RevealSection? _locatedGroup(double width) {
+    final visit = widget.revealTask;
+    final doc = widget.store.document;
+    if (visit == null ||
+        visit.target.list != widget.list ||
+        visit.target.project != null ||
+        !visit.target.current(doc.data)) {
+      return null;
+    }
+    final target = visit.target.task;
+    // Keep an existing group (including a collapsed group) if possible.
+    // Only the temporary projection may look outside the current filters.
+    MapEntry<DailyGroup, List<JsonObject>>? locate(DailyTasks daily) =>
+        daily.groups.entries.where((e) => e.value.contains(target)).firstOrNull;
+    final existing = locate(_daily);
+    final group =
+        existing ??
+        locate(
+          DailyTasks(
+            listTasks(doc, widget.list).where(visibleTaskRow),
+            now: DateTime.now(),
+            hideDone: doc.data['settings']['hideDone'] == true,
+            byPriority: _byPriority,
+            filter: DailyFilter.all,
+          ),
+        );
+    if (group == null) return null;
+    final rows = group.value;
+    final back = _view.filter != DailyFilter.all
+        ? _view.filter.label
+        : _group?.label;
+    final outside = existing == null || _group != null && _group != group.key;
+    final reason = outside
+        ? 'Вне фильтра'
+        : _view.isFolded(group.key)
+        ? 'Группа открыта'
+        : 'Временно';
+    final name = group.key == DailyGroup.today && target['status'] == 'done'
+        ? DailyGroup.finished.label
+        : group.key.label;
+    return (
+      title: '$reason · $name  ${rows.indexOf(target) + 1}/${rows.length}',
+      back: back == null ? 'К списку' : 'Вернуть «$back»',
+      rows: rows,
+      buildRow: (row, active) => _task(row, width, located: active),
+      open: () {
+        if (visit.target.current(doc.data)) widget.onOpen(target);
+      },
+    );
+  }
+
+  Widget _task(JsonObject task, double available, {bool? located}) {
     final done = task['status'] == 'done';
     final c = context.appearance.color;
     final title = task['title']?.toString() ?? '';
@@ -450,10 +517,10 @@ class TaskListPageState extends State<TaskListPage>
       widget.store.document.data,
       task,
     ).writable;
-    final selected = identical(widget.inspectedTask, task);
+    final selected = located ?? identical(widget.inspectedTask, task);
     // Keep the quick action on the suggested task, but never mark a
     // different row as active while a task inspector is open.
-    final accented = widget.inspectedTask == null
+    final accented = located == null && widget.inspectedTask == null
         ? identical(_next, task)
         : selected;
     return TaskSurface(
@@ -518,7 +585,8 @@ class TaskListPageState extends State<TaskListPage>
                 ),
               ),
             ),
-            if (identical(_next, task)) _nextAction(task, available),
+            if (located == null && identical(_next, task))
+              _nextAction(task, available),
             if (_daily.completionTime(task) case final time?
                 when available >= 520)
               Tooltip(
@@ -671,94 +739,125 @@ class TaskListPageState extends State<TaskListPage>
                               ),
                             ),
                           SizedBox(height: box.maxWidth < 700 ? 8 : 14),
-                          _composer(),
                           Expanded(
-                            child: CustomScrollView(
-                              controller: _scroll,
-                              slivers: [
-                                SliverToBoxAdapter(child: _resumeTask()),
-                                for (final entry in groups.entries) ...[
-                                  SliverToBoxAdapter(
-                                    child: _heading(
-                                      entry.key,
-                                      entry.value,
-                                      box.maxWidth,
-                                    ),
-                                  ),
-                                  if (!_view.isFolded(entry.key))
-                                    SliverList.builder(
-                                      itemCount: entry.value.length,
-                                      itemBuilder: (_, i) =>
-                                          _task(entry.value[i], box.maxWidth),
-                                    ),
-                                ],
-                                if (groups.isEmpty ||
-                                    (groups.length == 1 &&
-                                        groups.containsKey(
-                                          DailyGroup.archive,
-                                        ) &&
-                                        _view.isFolded(DailyGroup.archive)))
-                                  SliverToBoxAdapter(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(top: 54),
-                                      child: Column(
-                                        children: [
-                                          Icon(
-                                            filtered
-                                                ? Icons.filter_alt_outlined
-                                                : Icons.check_circle_outline,
-                                            size: 23,
-                                            color: color(VectorColor.text3),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Text(
-                                            filtered
-                                                ? switch (_view.filter) {
-                                                    DailyFilter.all => 'Нет активных дел у исполнителя',
-                                                    DailyFilter.today =>
-                                                      'На сегодня дел нет',
-                                                    DailyFilter.late =>
-                                                      'Просроченных дел нет',
-                                                    DailyFilter.important =>
-                                                      'Важных дел нет',
-                                                    DailyFilter.finished => 'Сегодня ещё нет выполненных дел',
-                                                  }
-                                                : 'Активных дел нет',
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w600,
+                            child: TaskRevealSlot(
+                              visit: widget.revealTask,
+                              section: _locatedGroup(box.maxWidth),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _composer(),
+                                  Expanded(
+                                    child: CustomScrollView(
+                                      controller: _scroll,
+                                      slivers: [
+                                        SliverToBoxAdapter(
+                                          child: _resumeTask(),
+                                        ),
+                                        for (final entry in groups.entries) ...[
+                                          SliverToBoxAdapter(
+                                            child: _heading(
+                                              entry.key,
+                                              entry.value,
+                                              box.maxWidth,
                                             ),
                                           ),
-                                          const SizedBox(height: 8),
-                                          if (filtered)
-                                            Center(
-                                              child: TextButton(
-                                                onPressed: () =>
-                                                    _changeView(() {
-                                                      if (_view.filter ==
-                                                          DailyFilter.all) {
-                                                        _view.member = null;
-                                                      }
-                                                      _view.filter =
-                                                          DailyFilter.all;
-                                                    }),
-                                                child: const Text(
-                                                  'Сбросить фильтр',
-                                                ),
+                                          if (!_view.isFolded(entry.key))
+                                            SliverList.builder(
+                                              itemCount: entry.value.length,
+                                              itemBuilder: (_, i) => _task(
+                                                entry.value[i],
+                                                box.maxWidth,
                                               ),
-                                            )
-                                          else
-                                            Text(
-                                              'Введите название в поле выше и нажмите Enter.',
-                                              textAlign: TextAlign.center,
-                                              style: hint,
                                             ),
                                         ],
-                                      ),
+                                        if (groups.isEmpty ||
+                                            (groups.length == 1 &&
+                                                groups.containsKey(
+                                                  DailyGroup.archive,
+                                                ) &&
+                                                _view.isFolded(
+                                                  DailyGroup.archive,
+                                                )))
+                                          SliverToBoxAdapter(
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 54,
+                                              ),
+                                              child: Column(
+                                                children: [
+                                                  Icon(
+                                                    filtered
+                                                        ? Icons
+                                                              .filter_alt_outlined
+                                                        : Icons
+                                                              .check_circle_outline,
+                                                    size: 23,
+                                                    color: color(
+                                                      VectorColor.text3,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  Text(
+                                                    filtered
+                                                        ? switch (_view
+                                                              .filter) {
+                                                            DailyFilter.all => 'Нет активных дел у исполнителя',
+                                                            DailyFilter.today => 'На сегодня дел нет',
+                                                            DailyFilter.late => 'Просроченных дел нет',
+                                                            DailyFilter
+                                                                .important =>
+                                                              'Важных дел нет',
+                                                            DailyFilter
+                                                                .finished =>
+                                                              'Сегодня ещё нет выполненных дел',
+                                                          }
+                                                        : 'Активных дел нет',
+                                                    textAlign: TextAlign.center,
+                                                    style: const TextStyle(
+                                                      fontSize: 16,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  if (filtered)
+                                                    Center(
+                                                      child: TextButton(
+                                                        onPressed: () =>
+                                                            _changeView(() {
+                                                              if (_view
+                                                                      .filter ==
+                                                                  DailyFilter
+                                                                      .all) {
+                                                                _view.member =
+                                                                    null;
+                                                              }
+                                                              _view.filter =
+                                                                  DailyFilter
+                                                                      .all;
+                                                            }),
+                                                        child: const Text(
+                                                          'Сбросить фильтр',
+                                                        ),
+                                                      ),
+                                                    )
+                                                  else
+                                                    Text(
+                                                      'Введите название в поле выше и нажмите Enter.',
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: hint,
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ],

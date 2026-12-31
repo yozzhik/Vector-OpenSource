@@ -26,6 +26,8 @@ import '../domain/ai_context.dart' show contextProjects, contextCaptions;
 import '../domain/ideas.dart';
 import '../domain/ics_import.dart' show calendarProjects;
 import '../domain/task_source.dart';
+import '../domain/task_list_target.dart';
+import '../features/tasks/task_reveal.dart';
 import '../domain/note_links.dart';
 import '../domain/project_metrics.dart' show descendantIds;
 import '../domain/project_order.dart';
@@ -123,7 +125,15 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   _LivePage get _live => _pages.putIfAbsent(_session.active, _LivePage.new);
   NavigationHistory get _history => _session.active.history;
   JsonObject? get _selected => _live.task;
-  set _selected(JsonObject? value) => _live.task = value;
+  set _selected(JsonObject? value) {
+    final owner = _live;
+    if (!identical(value, owner.task)) owner.taskOrigin = null;
+    if (value != null && !identical(owner.located?.target.task, value)) {
+      owner.located = null;
+    }
+    owner.task = value;
+  }
+
   GlobalKey<OverviewPageState> get overviewKey => _live.overview;
   GlobalKey<ProjectsPageState> get catalogKey => _live.catalog;
   bool _tabTaskBusy = false;
@@ -143,6 +153,11 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   void _openPlanningLink(PlanningView view, PlanningDestination target) {
     if (switchingSpace || _page != AppPage.planning) return;
     final task = target.task;
+    final data = widget.store.document.data;
+    if (task != null && !TaskListTarget(data, task).current(data)) {
+      unavailable();
+      return;
+    }
     final project = target.projectId;
     final route = project != null
         ? target.stageId != null
@@ -163,35 +178,50 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     }
   }
 
-  void _openCalendarTaskSource(JsonObject task) {
+  VoidCallback _showTaskAction(JsonObject task) {
+    final target = TaskListTarget(widget.store.document.data, task);
+    return () => locateTask(target);
+  }
+
+  void _openLinkedTask(
+    JsonObject? task, {
+    bool calendar = false,
+    bool separate = false,
+    bool show = false,
+  }) {
     final data = widget.store.document.data;
-    final id = task['projectId'];
-    final project = id != null && id != '';
-    final row = (data['tasks'] as List)
-        .whereType<JsonObject>()
-        .where((r) => r['id'] == task['id'])
-        .singleOrNull;
-    if (task['id'] is! String ||
-        !identical(row, task) ||
-        task['hidden'] == true ||
-        task['archived'] == true ||
-        (project && !calendarProjects(data).any((p) => p['id'] == id)) ||
-        (!project && !const ['personal', 'home'].contains(task['list']))) {
+    if (task == null || !TaskListTarget(data, task).current(data)) {
       unavailable();
       return;
     }
-    final route = project
-        ? (page: AppPage.project, id: id as String)
+    final id = task['projectId'];
+    final route = id is String
+        ? (page: AppPage.project, id: id)
         : (
             page: task['list'] == 'home' ? AppPage.home : AppPage.personal,
             id: null,
           );
-    final calendar = _live;
-    if (visit(route, separate: true, reuse: true, validate: true)) {
+    final source = _live, tab = _session.active;
+    final origin = calendar
+        ? (
+            tab: tab,
+            route: _route,
+            day: _page == AppPage.events ? tab.calendarDay : tab.embeddedDay,
+          )
+        : null;
+    if (visit(
+      route,
+      separate: calendar || separate,
+      reuse: !separate,
+      validate: true,
+    )) {
       setState(() {
-        calendar.task = null;
+        if (calendar) source.task = null;
+        _live.located = null;
         _selected = task;
+        _live.taskOrigin = origin;
       });
+      if (show) locateTask(TaskListTarget(data, task));
     }
   }
 
@@ -335,16 +365,11 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       unavailable();
       return;
     }
-    final route =
-        entry.destination ??
-        (task == null
-            ? overview
-            : task['projectId'] != null
-            ? (page: AppPage.project, id: task['projectId'] as String)
-            : (
-                page: task['list'] == 'home' ? AppPage.home : AppPage.personal,
-                id: null,
-              ));
+    if (task != null && entry.destination == null) {
+      _openLinkedTask(task, separate: separate);
+      return;
+    }
+    final route = entry.destination ?? overview;
     if (!visit(route, separate: separate, reuse: !separate, validate: true)) {
       return;
     }
@@ -459,8 +484,24 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     final size = MediaQuery.sizeOf(context);
     final compact = sidebarCompact;
     final projectList = _projectView == ProjectView.list && _project != null;
+    final taskList =
+        projectList || _page == AppPage.personal || _page == AppPage.home;
+    final data = widget.store.document.data;
+    if (_live.located case final visit?
+        when !taskList || !visit.target.current(data)) {
+      _live.located = null;
+    }
+    if (taskList &&
+        _selected != null &&
+        !TaskListTarget(data, _selected!).current(data)) {
+      _selected = null;
+    }
     final overlay =
         _selected != null && size.width < (projectList ? 780 : 1050);
+    final calendar =
+        _page == AppPage.events ||
+        _page == AppPage.projectCalendar ||
+        (_page == AppPage.tab && activeTab?['type'] == 'calendar');
     Widget inspector(JsonObject task) => ValueListenableBuilder<int>(
       valueListenable: _taskChanges,
       builder: (context, value, child) => TaskInspector(
@@ -478,11 +519,13 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         onOpenIdea: IdeaInbox(widget.store.document.data).sourceOf(task) == null
             ? null
             : () => _openIdeaSource(task),
-        onCalendarSource:
-            _page == AppPage.events ||
-                _page == AppPage.projectCalendar ||
-                (_page == AppPage.tab && activeTab?['type'] == 'calendar')
-            ? () => _openCalendarTaskSource(task)
+        onShowInList: calendar
+            ? () => _openLinkedTask(task, calendar: true, show: true)
+            : taskList && _live.located == null
+            ? _showTaskAction(task)
+            : null,
+        onCalendarSource: calendar
+            ? () => _openLinkedTask(task, calendar: true)
             : null,
         onOpenProject: projectList && _project?['id'] == task['projectId']
             ? null
@@ -584,7 +627,12 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   }
 
   void _closeRemoved(JsonObject task) {
-    if (mounted && identical(_selected, task)) setState(() => _selected = null);
+    if (!mounted) return;
+    if (identical(_live.located?.target.task, task)) {
+      _live.located?.dismiss();
+    } else if (identical(_selected, task)) {
+      setState(() => _selected = null);
+    }
   }
 
   Widget pageContent(int revision) => _page == AppPage.settings
@@ -610,6 +658,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           calendarDay: _session.active.embeddedDay,
           calendarReturn: _session.active.embeddedReturn,
           onCalendarChanged: rememberEmbeddedCalendar,
+          revealTask: _live.located,
           key: ValueKey(_project!['id']),
           store: widget.store,
           project: _project!,
@@ -684,15 +733,8 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             final task = (widget.store.document.data['tasks'] as List)
                 .cast<JsonObject>()
                 .where((t) => t['id'] == key.id)
-                .firstOrNull;
-            if (task != null) {
-              if (task['projectId'] != null) {
-                _go(AppPage.project, task['projectId']);
-              } else {
-                _go(task['list'] == 'home' ? AppPage.home : AppPage.personal);
-              }
-              setState(() => _selected = task);
-            }
+                .singleOrNull;
+            _openLinkedTask(task);
           },
         )
       : _page == AppPage.mine
@@ -786,6 +828,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           store: widget.store,
           list: _page.name,
           inspectedTask: _selected,
+          revealTask: _live.located,
           onDeleted: _closeRemoved,
           revision: revision,
           onOpen: (t) => setState(() => _selected = t),

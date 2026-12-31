@@ -24,6 +24,8 @@ import '../chat/general_chat.dart';
 import '../tasks/list_tasks.dart';
 import '../tasks/inline_task_fields.dart';
 import '../tasks/task_surface.dart';
+import '../tasks/task_reveal.dart';
+import '../../domain/task_list_target.dart';
 import '../../domain/task_center.dart';
 import 'projects.dart';
 import 'project_work.dart';
@@ -60,6 +62,7 @@ class ProjectWorkspace extends StatefulWidget {
     this.calendarDay,
     this.calendarReturn,
     this.onCalendarChanged,
+    this.revealTask,
     this.openPlan,
     this.session,
     this.view,
@@ -81,6 +84,7 @@ class ProjectWorkspace extends StatefulWidget {
   final String? calendarDay, calendarReturn;
   final void Function(String?, bool, String?)? onCalendarChanged;
   final ProjectSession? session;
+  final TaskReveal? revealTask;
   final ProjectView? view;
   final String? stageId;
   final ChatDraft? onChatTask;
@@ -566,6 +570,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     Map<String, String> values,
     ValueChanged<String> choose, {
     String? prefix,
+    bool brief = false,
   }) => PopupMenuButton<String>(
     tooltip: label,
     onSelected: choose,
@@ -577,49 +582,71 @@ class _WorkspaceState extends State<ProjectWorkspace> {
           child: Text(e.value),
         ),
     ],
-    child: Container(
-      height: 28,
-      decoration: prefix == null
-          ? null
-          : BoxDecoration(
-              color: color(VectorColor.bg2),
-              border: Border.all(color: color(VectorColor.stroke2)),
-              borderRadius: BorderRadius.circular(8),
+    child: brief
+        ? Padding(
+            padding: const EdgeInsets.all(8),
+            child: VectorIcon(
+              Icons.people_outline,
+              size: 16,
+              color: color(
+                current == 'all' ? VectorColor.text2 : VectorColor.accent,
+              ),
             ),
-      padding: EdgeInsets.symmetric(horizontal: prefix == null ? 6 : 10),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          VectorIcon(
-            prefix == null ? Icons.people_outline : Icons.layers_outlined,
-            size: 14,
-          ),
-          const SizedBox(width: 7),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: prefix == null ? 105 : 165),
-            child: Text(
-              '${prefix ?? ''}${values[current] ?? ''}',
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5),
+          )
+        : Container(
+            height: 28,
+            decoration: prefix == null
+                ? null
+                : BoxDecoration(
+                    color: color(VectorColor.bg2),
+                    border: Border.all(color: color(VectorColor.stroke2)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+            padding: EdgeInsets.symmetric(horizontal: prefix == null ? 6 : 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                VectorIcon(
+                  prefix == null ? Icons.people_outline : Icons.layers_outlined,
+                  size: 14,
+                ),
+                const SizedBox(width: 7),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: prefix == null ? 105 : 165,
+                  ),
+                  child: Text(
+                    '${prefix ?? ''}${values[current] ?? ''}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                VectorIcon(
+                  Icons.expand_more,
+                  size: 14,
+                  color: color(VectorColor.text3),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 4),
-          VectorIcon(
-            Icons.expand_more,
-            size: 14,
-            color: color(VectorColor.text3),
-          ),
-        ],
-      ),
-    ),
   );
-  Widget peopleFilter() => filter('Фильтр по исполнителю', person, {
-    'all': 'Все исполнители',
-    'none': 'Без исполнителя',
-    for (final m in people)
-      if (members.contains(m['id']))
-        m['id']: m['id'] == 'me' ? 'Только мои' : m['name'],
-  }, (v) => setState(() => person = v));
+  Widget peopleFilter({bool brief = false}) => filter(
+    'Фильтр по исполнителю',
+    person,
+    {
+      'all': 'Все исполнители',
+      'none': 'Без исполнителя',
+      for (final m in people)
+        if (members.contains(m['id']))
+          m['id']: m['id'] == 'me' ? 'Только мои' : m['name'],
+    },
+    (v) {
+      widget.revealTask?.dismiss();
+      setState(() => person = v);
+    },
+    brief: brief,
+  );
   Widget modes() => Row(
     spacing: 3,
     mainAxisSize: MainAxisSize.min,
@@ -658,7 +685,16 @@ class _WorkspaceState extends State<ProjectWorkspace> {
   Widget build(BuildContext context) {
     if (widget.lab != null) return widget.lab!(header(const []));
     final id = p['id'] as String;
-    final all = projectTreeRows(widget.store.document, id);
+    final doc = widget.store.document;
+    final readable = {
+      for (final item in (doc.data['projects'] as List).whereType<JsonObject>())
+        if (readableTaskProject(item)) item['id'],
+    };
+    final all = projectTreeRows(doc, id)
+        .where(
+          (row) => visibleTaskRow(row) && readable.contains(row['projectId']),
+        )
+        .toList();
     final tree = all.where(matchesPerson).toList();
     final direct = all.where((t) => t['projectId'] == id).toList();
     final graph =

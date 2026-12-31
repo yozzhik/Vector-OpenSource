@@ -32,8 +32,9 @@ class TaskInspector extends StatefulWidget {
     this.onOpenChat,
     this.onOpenProject,
     this.onCalendarSource,
+    this.onShowInList,
   });
-  final VoidCallback? onCalendarSource;
+  final VoidCallback? onCalendarSource, onShowInList;
   final Expando<TextEditingValue>? commentDrafts;
   final FocusNode? focusNode;
   final VoidCallback? onOpenIdea, onOpenQuote, onOpenChat, onOpenProject;
@@ -359,14 +360,39 @@ class _TaskInspectorState extends State<TaskInspector> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      project?['title']?.toString() ?? list,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: color(VectorColor.text3),
-                        fontSize: 12.5,
-                      ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        Text(
+                          project?['title']?.toString() ?? list,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: color(VectorColor.text3),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        if (widget.onShowInList != null)
+                          TextButton.icon(
+                            key: const ValueKey('reveal-task'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 32),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              foregroundColor: color(VectorColor.accent),
+                              textStyle: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            icon: const Icon(Icons.list, size: 16),
+                            label: const Text('Показать в списке'),
+                            onPressed: widget.onShowInList,
+                          ),
+                      ],
                     ),
                   ),
                   if (widget.onCalendarSource != null)
