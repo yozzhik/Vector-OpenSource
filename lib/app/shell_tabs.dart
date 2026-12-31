@@ -20,13 +20,108 @@ extension _ShellTabs on _MyHomePageState {
   }
 
   Future<void> editCustomTab([JsonObject? existing]) async {
-    final draft = await editTabDialog(context, widget.store.document, existing);
-    if (draft == null || !mounted) return;
-    final list = tabs,
-        index = existing == null ? list.length : list.indexOf(existing);
-    if (index < 0) return;
+    final doc = widget.store.document;
+    final space = doc.data['activeWs'];
+    final list = tabs;
+    final before = jsonEncode(existing);
+    final draft = await editTabDialog(context, doc, existing);
+    if (!mounted || draft == null) return;
+    if (!identical(doc, widget.store.document) ||
+        doc.data['activeWs'] != space ||
+        !identical(list, tabs) ||
+        jsonEncode(existing) != before) {
+      unavailable();
+      return;
+    }
+    await _saveShortcut(draft, existing);
+  }
+
+  Future<void> pinProjectNote(JsonObject project, JsonObject note) async {
+    final draft = <String, dynamic>{
+      'id': newEntityId('ct'),
+      'projectId': project['id'],
+      'type': 'shared',
+      'targetId': note['id'],
+      'title': note['title'],
+      'created': DateTime.now().millisecondsSinceEpoch,
+    };
+    final data = widget.store.document.data;
+    if (!identical(project, tabProject(data, draft)) ||
+        !identical(note, tabDocument(data, draft))) {
+      unavailable();
+      return;
+    }
+    await _saveShortcut(draft, null);
+  }
+
+  Future<void> _saveShortcut(JsonObject draft, JsonObject? existing) async {
+    final list = tabs, data = widget.store.document.data;
+    final index = existing == null ? list.length : list.indexOf(existing);
+    final space = data['activeWs'];
+    if (index < 0 || !TaskActionTarget.canWriteWorkspace(data)) {
+      unavailable();
+      return;
+    }
+    final shared = draft['type'] == 'shared', map = draft['type'] == 'map';
+    final project = tabProject(data, draft);
+    final field = tabCollection(draft);
+    final old = project?[field];
+    List? replacement;
+    if (map && draft['projectId'] == '') {
+      if (existing == null || existing['type'] != 'map') {
+        draft['mindMap'] = newMindMap(draft['title']);
+      }
+    } else if (map || shared) {
+      if (project == null) {
+        unavailable();
+        return;
+      }
+      if ((draft['targetId'] ?? '') == '') {
+        if (tabLocked(project) || old != null && old is! List) {
+          unavailable();
+          return;
+        }
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final item = map
+            ? newMindMap(draft['title'])
+            : <String, dynamic>{
+                'id': newEntityId('n'),
+                'title': draft['title'],
+                'body': '',
+                'created': now,
+                'updated': now,
+                'pinned': false,
+                'folderId': null,
+              };
+        draft['targetId'] = item['id'];
+        replacement = [...?old as List?, item];
+      } else {
+        if (tabDocument(data, draft) == null) {
+          unavailable();
+          return;
+        }
+        final match = list
+            .whereType<JsonObject>()
+            .where(
+              (row) =>
+                  row['type'] == draft['type'] &&
+                  row['targetId'] == draft['targetId'] &&
+                  row['projectId'] == draft['projectId'] &&
+                  row != existing,
+            )
+            .firstOrNull;
+        if (match != null) {
+          visit((page: AppPage.tab, id: match['id'] as String), reuse: true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Уже в «Моих вкладках»')),
+          );
+          return;
+        }
+      }
+    }
     if (await applyChange(
           () {
+            if (replacement != null) project![field] = replacement;
             if (existing == null) {
               list.add(draft);
             } else {
@@ -34,6 +129,13 @@ extension _ShellTabs on _MyHomePageState {
             }
           },
           () {
+            if (replacement != null) {
+              if (old == null) {
+                project!.remove(field);
+              } else {
+                project![field] = old;
+              }
+            }
             if (existing == null) {
               list.remove(draft);
             } else {
@@ -41,14 +143,43 @@ extension _ShellTabs on _MyHomePageState {
             }
           },
         ) &&
-        mounted) {
-      _go(AppPage.tab, draft['id']);
+        mounted &&
+        identical(list, tabs) &&
+        data['activeWs'] == space) {
+      if (shared && activeNote?.note == tabDocument(data, draft)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Заметка в «Моих вкладках»')),
+        );
+      } else {
+        visit((page: AppPage.tab, id: draft['id'] as String), reuse: true);
+      }
     }
   }
 
   Future<void> deleteTab(JsonObject t) async {
     final list = tabs, index = list.indexOf(t);
-    if (index < 0) return;
+    if (index < 0 ||
+        !TaskActionTarget.canWriteWorkspace(widget.store.document.data)) {
+      return;
+    }
+    if (t['type'] == 'map' && t['projectId'] == '') {
+      final remove = await showVectorDialog<bool>(
+        context: context,
+        builder: (ctx) => VectorDialog(
+          title: const Text('Удалить вкладку вместе с картой?'),
+          content: const Text('Эта карта хранится только во вкладке.'),
+          confirmLabel: 'Удалить карту',
+          onConfirm: () => Navigator.pop(ctx, true),
+        ),
+      );
+      if (!mounted ||
+          remove != true ||
+          !identical(tabs, list) ||
+          list.indexOf(t) != index ||
+          !TaskActionTarget.canWriteWorkspace(widget.store.document.data)) {
+        return;
+      }
+    }
     void restore() => list.insert(index.clamp(0, list.length), t);
     if (await applyChange(() => list.remove(t), restore) && mounted) {
       if (_page == AppPage.tab && _route.id == t['id']) {
@@ -192,7 +323,15 @@ extension _ShellTabs on _MyHomePageState {
                         },
                         child: Material(
                           animationDuration: Duration.zero,
-                          color: _page == AppPage.tab && _route.id == t['id']
+                          color:
+                              (_page == AppPage.tab && _route.id == t['id']) ||
+                                  (_page == AppPage.note &&
+                                      t['type'] == 'shared' &&
+                                      activeNote != null &&
+                                      identical(
+                                        activeNote!.note,
+                                        tabDocument(data, t),
+                                      ))
                               ? context.appearance.chrome(
                                   VectorColor.accentSoft,
                                 )

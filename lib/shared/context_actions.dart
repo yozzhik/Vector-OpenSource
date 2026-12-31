@@ -12,6 +12,22 @@ import 'vector_icon.dart';
 class ActionReveal extends StatefulWidget {
   const ActionReveal({super.key, required this.child, this.highlight = false});
   final bool highlight;
+
+  // A popup owns pointer and keyboard focus until it closes. Keep just its
+  // invoking row revealed through nested menus and asynchronous dialogs.
+  static Future<T> hold<T>(
+    BuildContext context,
+    Future<T> Function() body,
+  ) async {
+    final row = context.findAncestorStateOfType<_RevealState>();
+    row?.hold(1);
+    try {
+      return await body();
+    } finally {
+      if (row != null && row.mounted) row.hold(-1);
+    }
+  }
+
   final Widget child;
   @override
   State<ActionReveal> createState() => _RevealState();
@@ -19,6 +35,8 @@ class ActionReveal extends StatefulWidget {
 
 class _RevealState extends State<ActionReveal> {
   bool hover = false, focus = false, touch = false;
+  int holds = 0;
+  void hold(int delta) => setState(() => holds += delta);
   @override
   Widget build(BuildContext context) {
     final mobile =
@@ -42,6 +60,7 @@ class _RevealState extends State<ActionReveal> {
           onFocusChange: (v) => setState(() => focus = v),
           child: _Revealed(
             visible:
+                holds > 0 ||
                 hover ||
                 focus ||
                 touch ||
@@ -62,13 +81,19 @@ class _RevealState extends State<ActionReveal> {
                                   : 75,
                             ),
                             decoration: BoxDecoration(
-                              color: hover
+                              color: hover || holds > 0
                                   ? context.appearance
                                         .color(VectorColor.text1)
-                                        .withValues(alpha: .048)
+                                        .withValues(
+                                          alpha: context.appearance.light
+                                              ? .055
+                                              : .052,
+                                        )
                                   : Colors.transparent,
                               border:
                                   focus &&
+                                      !hover &&
+                                      holds == 0 &&
                                       FocusManager.instance.highlightMode ==
                                           FocusHighlightMode.traditional
                                   ? Border.all(

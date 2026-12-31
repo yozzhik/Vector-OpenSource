@@ -115,7 +115,248 @@ void prepare(WidgetTester t) {
   addTearDown(t.view.resetDevicePixelRatio);
 }
 
+Future<void> addTab(
+  WidgetTester t,
+  String kind,
+  String name, {
+  bool project = false,
+}) async {
+  final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(t.getCenter(find.text('Мои вкладки').first));
+  await t.pumpAndSettle();
+  await tap(t, find.byTooltip('Новая вкладка').last);
+  await mouse.removePointer();
+  await t.enterText(find.byType(TextFormField).first, name);
+  await tap(t, key('tab-type-$kind'));
+  if (project) {
+    await tap(t, key('tab-project-$kind'));
+    await tap(t, find.text('Студия').last);
+  }
+  await tap(t, find.text('Создать вкладку'));
+}
+
 void main() {
+  testWidgets(
+    'A standalone map survives reopening and undo restores incident edges',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.projects);
+      await addTab(t, 'map', 'Глава');
+      final tab = s.document.data['customTabs'].single;
+      await tap(t, find.text('Редактировать карту'));
+      await tap(t, find.text('Добавить узел'));
+      await t.enterText(find.byType(TextFormField).last, 'Вёрстка');
+      await tap(t, find.text('Готово').last);
+      await tap(t, find.byTooltip('Удалить узел'));
+      expect(find.text('Вёрстка'), findsNothing);
+      await tap(t, find.byTooltip('Вернуть узел'));
+      await tap(t, find.text('Сохранить'));
+      expect(tab['mindMap']['links'].length, 1);
+      expect(s.project['mindMaps'] ?? [], isEmpty);
+      await mount(t, s, AppPage.projects);
+      await tap(t, find.text('Глава').first);
+      expect(find.text('Вёрстка'), findsOneWidget);
+      await tap(t, find.byTooltip('Уменьшить карту'));
+      expect(find.text('80%'), findsWidgets);
+      await tap(t, find.byTooltip('Вся карта'));
+      await tap(t, find.text('Редактировать карту'));
+      await t.enterText(key('map-title'), 'Потерянная правка');
+      await tap(t, find.byTooltip('Закрыть без сохранения'));
+      await tap(t, find.text('Отбросить изменения'));
+      expect(tab['mindMap']['title'], 'Глава');
+    },
+  );
+  testWidgets(
+    'Project map tab has one source, rejects stale writes and cannot save after revocation',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.projects);
+      await addTab(t, 'map', 'Выпуск', project: true);
+      final tab = s.document.data['customTabs'].single;
+      final map = s.project['mindMaps'].single;
+      expect(tab['targetId'], map['id']);
+      expect(tab['mindMap'], isNull);
+      await tap(t, find.text('Редактировать карту'));
+      await t.enterText(key('map-title'), 'Черновик карты');
+      map['title'] = 'Изменено в проекте';
+      await tap(t, find.text('Сохранить'));
+      expect(find.textContaining('Проверьте доступ'), findsOneWidget);
+      expect(map['title'], 'Изменено в проекте');
+      map['title'] = 'Выпуск';
+      s.project['members'] = ['other'];
+      await tap(t, find.text('Сохранить'));
+      expect(s.project['mindMaps'].single['title'], 'Выпуск');
+    },
+  );
+  testWidgets(
+    'Shared shortcut edits the canonical note, avoids copies, and blocks a revoked project',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.projects);
+      await addTab(t, 'shared', 'Единая запись');
+      final tab = s.document.data['customTabs'].single;
+      final note = s.project['notes'].last;
+      expect(tab['targetId'], note['id']);
+      await tap(t, find.text('Редактировать'));
+      await t.enterText(key('note-body-input'), 'Собрать тираж в четверг');
+      await t.pump(const Duration(milliseconds: 1200));
+      await t.pumpAndSettle();
+      expect(note['body'], 'Собрать тираж в четверг');
+      expect(tab.toString(), isNot(contains('в четверг')));
+      await tap(t, find.byTooltip('Добавить заметку в «Мои вкладки»'));
+      expect(s.document.data['customTabs'].length, 1);
+      await mount(t, s, AppPage.projects);
+      await tap(t, find.text('Единая запись').first);
+      expect(find.textContaining('Собрать тираж'), findsWidgets);
+      await mount(t, s, AppPage.projects);
+      s.project['members'] = ['other'];
+      await tap(t, find.text('Единая запись').first);
+      expect(find.textContaining('Собрать тираж'), findsNothing);
+      expect(find.text('Редактировать'), findsNothing);
+    },
+  );
+  testWidgets('Link existing note from Lab without copying its body', (
+    t,
+  ) async {
+    prepare(t);
+    final s = _Store();
+    await mount(t, s, AppPage.note);
+    await tap(t, find.byTooltip('Добавить заметку в «Мои вкладки»'));
+    expect(s.document.data['customTabs'].single['targetId'], 'n');
+    expect(s.document.data['customTabs'].single['body'], isNull);
+    expect(s.project['notes'].length, 1);
+  });
+
+  testWidgets(
+    'Find the right child by path among 80 projects and retain the view',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      for (var i = 1; i <= 80; i++) {
+        s.document.data['projects'].add(
+          createProject(title: 'Площадка $i', color: '#abcdef', stages: false)
+            ..addAll({
+              'id': 'p$i',
+              'parentId': i.isOdd ? 'p' : null,
+              'members': [if (i != 78) 'me'],
+            }),
+        );
+      }
+      await mount(t, s, AppPage.projects);
+      final q = key('projects-query');
+      await t.enterText(q, 'Студия 79');
+      await t.pumpAndSettle();
+      expect(key('project-list-p79'), findsOneWidget);
+      expect(key('project-list-p78'), findsNothing);
+      await t.enterText(q, 'Площадка 78');
+      await t.pumpAndSettle();
+      expect(find.text('Проектов не найдено'), findsOneWidget);
+      await tap(t, find.text('Сбросить фильтры'));
+      await tap(t, key('projects-layout'));
+      expect(
+        s.localTabs[s.document.data['activeWs']]['appearance']['projectsList'],
+        false,
+      );
+      await tap(t, key('projects-filter'));
+      await tap(t, find.text('В работе').last);
+      expect(find.text('1 / 80'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'A busy day can be searched and filtered at 150% and returns to selected date',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      for (var i = 0; i < 60; i++) {
+        s.document.data['tasks'].add(
+          JsonObject.of(s.task)..addAll({
+            'id': 'task$i',
+            'title': 'Поручение $i',
+            'due': today,
+            'status': i.isEven ? 'done' : 'todo',
+          }),
+        );
+      }
+      await mount(
+        t,
+        s,
+        AppPage.events,
+        size: const Size(800, 650),
+        look: const VectorAppearance(scale: 150),
+      );
+      await tap(t, key('calendar-today'));
+      await tap(t, key('calendar-day-expand'));
+      await t.enterText(key('agenda-query'), 'Поручение 58');
+      await t.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate((w) => w is Text && w.data == 'Поручение 58'),
+        findsOneWidget,
+      );
+      await tap(t, key('agenda-filter-2'));
+      expect(
+        find.byWidgetPredicate((w) => w is Text && w.data == 'Поручение 58'),
+        findsNothing,
+      );
+      await tap(t, key('agenda-filter-3'));
+      expect(
+        find.byWidgetPredicate((w) => w is Text && w.data == 'Поручение 58'),
+        findsOneWidget,
+      );
+      await tap(t, key('agenda-back'));
+      expect(key('calendar-selected-day'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Parent project never displays tasks from a child', (t) async {
+    prepare(t);
+    final s = _Store();
+    s.document.data['projects'].add(
+      createProject(title: 'Ещё одна студия', color: '#abcdef', stages: false)
+        ..addAll({
+          'id': 'child',
+          'parentId': 'p',
+          'members': ['me'],
+        }),
+    );
+    s.document.data['tasks'].add(
+      JsonObject.of(s.task)..addAll({
+        'projectId': 'child',
+        'id': 'child-task',
+        'title': 'Только в подпроекте',
+      }),
+    );
+    for (final page in [AppPage.project, AppPage.projectBoard]) {
+      await mount(t, s, page);
+      expect(find.text('Только в подпроекте'), findsNothing);
+      expect(find.text('Проверить тираж'), findsWidgets);
+    }
+    expect(s.document.data['tasks'], hasLength(2));
+  });
+  testWidgets(
+    'Project chat opens room sidebar and preserves drafts and recipient',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.projectChat);
+      expect(key('chat-room-p'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'Ответ по тиражу');
+      await tap(t, key('chat-room-dm:other'));
+      expect(find.text('Ответ по тиражу'), findsNothing);
+      await t.enterText(find.byType(TextField), 'Личное');
+      await tap(t, find.byTooltip('Отправить'));
+      await tap(t, key('chat-room-p'));
+      expect(find.text('Ответ по тиражу'), findsOneWidget);
+      expect(s.document.data['chat'].single['recipient'], 'other');
+      await tap(t, find.byTooltip('Отправить'));
+      expect(s.document.data['chat'].last['room'], 'p');
+    },
+  );
+
   testWidgets(
     'Lab graph has a keyboard list and opens the exact note on Enter',
     (t) async {
@@ -378,6 +619,19 @@ void main() {
         await t.pumpAndSettle();
         expect(t.widget<Opacity>(opacity()).opacity, 1);
         expect(t.getRect(title), before);
+        for (final field in ['priority', 'owner', 'status', 'due']) {
+          final trigger = key('inline-$field-t');
+          await mouse.moveTo(t.getCenter(trigger));
+          await tap(t, trigger);
+          await mouse.moveTo(const Offset(20, 50));
+          await t.pumpAndSettle();
+          expect(t.widget<Opacity>(opacity()).opacity, 1, reason: field);
+          expect(t.getRect(title), before);
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+          await t.pumpAndSettle();
+          await mouse.moveTo(t.getCenter(row));
+          await t.pumpAndSettle();
+        }
         await tap(t, find.byTooltip('Показать подзадачи'));
         expect(find.text('Обложка'), findsOneWidget);
         await tap(

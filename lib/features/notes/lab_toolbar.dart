@@ -199,6 +199,16 @@ extension _LabToolbar on _ProjectNotesState {
                 icon: Icons.arrow_back,
                 onPressed: () => _backToIdeas(widget.capture!),
               ),
+            if (materials &&
+                note != null &&
+                widget.pinNote != null &&
+                _hasProject)
+              _iconButton(
+                tooltip: 'Добавить заметку в «Мои вкладки»',
+                icon: const Icon(Icons.bookmark_add_outlined, size: 17),
+                size: 30,
+                onPressed: () => widget.pinNote!(note),
+              ),
             if (materials && note != null) _focusButton(),
             if (materials && !edit && widget.store != null)
               Tooltip(

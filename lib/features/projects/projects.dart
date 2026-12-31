@@ -50,8 +50,9 @@ typedef ProjectCounts = ({int total, int done, String? due});
 /// project. Stop at archived ancestors and tolerate cycles in legacy files.
 Map<String, ProjectCounts> projectCounts(
   List<JsonObject> projects,
-  List<JsonObject> tasks,
-) {
+  List<JsonObject> tasks, {
+  bool includeChildren = true,
+}) {
   final byId = {for (final p in projects) p['id']: p};
   final direct = <String, ProjectCounts>{};
   for (final task in tasks) {
@@ -66,6 +67,7 @@ Map<String, ProjectCounts> projectCounts(
       due: _earlier(prev.due, due),
     );
   }
+  if (!includeChildren) return direct;
   final sums = <String, ProjectCounts>{};
   for (final entry in direct.entries) {
     String? id = entry.key;

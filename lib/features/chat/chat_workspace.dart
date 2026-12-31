@@ -37,10 +37,14 @@ class ChatWorkspace extends StatefulWidget {
   const ChatWorkspace({
     super.key,
     required this.store,
+    this.initialRoom = 'general',
+    this.projectHeader,
     this.onTask,
     this.reveal,
   });
   final WorkspaceStore store;
+  final String initialRoom;
+  final Widget? projectHeader;
   final ChatDraft? onTask;
   final ChatReveal? reveal;
   @override
@@ -48,7 +52,7 @@ class ChatWorkspace extends StatefulWidget {
 }
 
 class _Rooms extends State<ChatWorkspace> {
-  String room = 'general';
+  late String room = widget.reveal?.quote.room ?? widget.initialRoom;
   bool drawer = false;
   final drafts = <String, TextEditingValue>{};
   @override
@@ -63,6 +67,8 @@ class _Rooms extends State<ChatWorkspace> {
   @override
   Widget build(BuildContext context) {
     final data = widget.store.document.data;
+    final inProject =
+        widget.projectHeader != null && room == widget.initialRoom;
     final v = context.appearance, c = v.color;
     final projects = (data['projects'] as List)
         .whereType<JsonObject>()
@@ -218,121 +224,158 @@ class _Rooms extends State<ChatWorkspace> {
       builder: (_, box) {
         final small = box.maxWidth < 750;
         final side = !small && !v.chatHidden;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Row(
-              children: [
-                if (side)
-                  WorkspacePane(
-                    maximum: box.maxWidth - 450,
-                    child: panel(false),
-                  ),
-                Expanded(
-                  key: const ValueKey('room-content'),
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(18, 16, 24, 16),
-                        child: Row(
-                          children: [
-                            if (!side)
-                              IconButton(
-                                tooltip: 'Показать диалоги',
-                                onPressed: () => small
-                                    ? setState(() => drawer = true)
-                                    : context.changeLook(
-                                        (look) =>
-                                            look.copyWith(chatHidden: false),
-                                      ),
-                                icon: const VectorIcon(Icons.vertical_split),
+        Widget revealRooms() => IconButton(
+          key: const ValueKey('show-rooms'),
+          tooltip: 'Показать диалоги',
+          onPressed: () => small
+              ? setState(() => drawer = true)
+              : context.changeLook((look) => look.copyWith(chatHidden: false)),
+          icon: const VectorIcon(Icons.vertical_split),
+        );
+        return CallbackShortcuts(
+          bindings: {
+            if (small && drawer)
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  setState(() => drawer = false),
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: small && drawer,
+                child: Row(
+                  children: [
+                    if (side)
+                      WorkspacePane(
+                        maximum: box.maxWidth - 450,
+                        child: panel(false),
+                      ),
+                    Expanded(
+                      key: const ValueKey('room-content'),
+                      child: Column(
+                        children: [
+                          if (inProject)
+                            widget.projectHeader!
+                          else
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                16,
+                                24,
+                                16,
                               ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
                                 children: [
-                                  Text(
-                                    heading,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w600,
+                                  if (!side) revealRooms(),
+                                  if (widget.projectHeader != null)
+                                    IconButton(
+                                      tooltip: 'Вернуться в чат проекта',
+                                      onPressed: () => setState(
+                                        () => room = widget.initialRoom,
+                                      ),
+                                      icon: const VectorIcon(
+                                        Icons.arrow_back,
+                                        size: 17,
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          heading,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 24,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          peer != null
+                                              ? (v.english
+                                                    ? 'Local conversation'
+                                                    : 'Личный диалог на этом устройстве')
+                                              : data['workspace']?.toString() ??
+                                                    context.ui(
+                                                      'Рабочее пространство',
+                                                    ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: c(VectorColor.text2),
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  Text(
-                                    peer != null
-                                        ? (v.english
-                                              ? 'Local conversation'
-                                              : 'Личный диалог на этом устройстве')
-                                        : data['workspace']?.toString() ??
-                                              context.ui(
-                                                'Рабочее пространство',
-                                              ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c(VectorColor.text2),
-                                      fontSize: 13,
-                                    ),
-                                  ),
+                                  if (!small)
+                                    for (final m
+                                        in members
+                                            .where(
+                                              (m) => project != null
+                                                  ? (project['members'] as List)
+                                                        .contains(m['id'])
+                                                  : peer == null ||
+                                                        m == peer ||
+                                                        m['id'] == 'me',
+                                            )
+                                            .take(5))
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 2),
+                                        child: _Face(
+                                          m['id'],
+                                          name(m),
+                                          size: 25,
+                                        ),
+                                      ),
                                 ],
                               ),
                             ),
-                            if (!small)
-                              for (final m
-                                  in members
-                                      .where(
-                                        (m) => project != null
-                                            ? (project['members'] as List)
-                                                  .contains(m['id'])
-                                            : peer == null ||
-                                                  m == peer ||
-                                                  m['id'] == 'me',
-                                      )
-                                      .take(5))
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 2),
-                                  child: _Face(m['id'], name(m), size: 25),
-                                ),
-                          ],
-                        ),
+                          if (!inProject)
+                            Divider(height: 1, color: c(VectorColor.stroke1)),
+                          Expanded(
+                            child: GeneralChat(
+                              key: ValueKey(room),
+                              store: widget.store,
+                              embedded: !inProject,
+                              inProject: inProject,
+                              roomButton: inProject && !side
+                                  ? revealRooms()
+                                  : null,
+                              room: room,
+                              title: heading,
+                              drafts: drafts,
+                              direct: peer != null,
+                              onTask: peer == null ? widget.onTask : null,
+                              reveal: widget.reveal?.quote.room == room
+                                  ? widget.reveal
+                                  : null,
+                            ),
+                          ),
+                        ],
                       ),
-                      Divider(height: 1, color: c(VectorColor.stroke1)),
-                      Expanded(
-                        child: GeneralChat(
-                          key: ValueKey(room),
-                          store: widget.store,
-                          embedded: true,
-                          room: room,
-                          title: heading,
-                          drafts: drafts,
-                          direct: peer != null,
-                          onTask: peer == null ? widget.onTask : null,
-                          reveal: widget.reveal?.quote.room == room
-                              ? widget.reveal
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+              ),
+              if (small && drawer) ...[
+                GestureDetector(
+                  onTap: () => setState(() => drawer = false),
+                  child: const ColoredBox(color: Colors.black38),
+                ),
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: 0,
+                  width: box.maxWidth.clamp(0, 272).toDouble(),
+                  child: FocusScope(autofocus: true, child: panel(true)),
                 ),
               ],
-            ),
-            if (small && drawer) ...[
-              GestureDetector(
-                onTap: () => setState(() => drawer = false),
-                child: const ColoredBox(color: Colors.black38),
-              ),
-              Positioned(
-                top: 0,
-                bottom: 0,
-                left: 0,
-                width: box.maxWidth.clamp(0, 272).toDouble(),
-                child: panel(true),
-              ),
             ],
-          ],
+          ),
         );
       },
     );

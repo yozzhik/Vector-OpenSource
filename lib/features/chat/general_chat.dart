@@ -38,6 +38,7 @@ class GeneralChat extends StatefulWidget {
     required this.store,
     this.inProject = false,
     this.sender,
+    this.roomButton,
     this.onTask,
     this.reveal,
     this.embedded = false,
@@ -46,7 +47,7 @@ class GeneralChat extends StatefulWidget {
     this.room = 'general',
     this.title = 'Общий чат',
   });
-  final Widget? sender;
+  final Widget? sender, roomButton;
   final bool inProject;
   final ChatDraft? onTask;
   final ChatReveal? reveal;
@@ -511,12 +512,15 @@ class _GeneralChatState extends State<GeneralChat> {
       color: color(VectorColor.bg0),
       child: Column(
         children: [
+          if (project && queue == null && widget.roomButton != null)
+            Align(alignment: Alignment.centerLeft, child: widget.roomButton),
           if (project && queue != null)
             Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
+                  ?widget.roomButton,
                   const Spacer(),
                   if (queue.enabled)
                     TextButton(

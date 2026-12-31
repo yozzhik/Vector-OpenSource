@@ -1,5 +1,4 @@
 import '../../data/vector_document.dart';
-import '../../domain/project_metrics.dart';
 
 const projectStatuses = {
   'todo': 'К выполнению',
@@ -56,24 +55,11 @@ void sortWork(List<JsonObject> tasks, JsonObject project) {
   });
 }
 
-List<JsonObject> projectTreeRows(VectorDocument doc, String id) {
-  final projects = (doc.data['projects'] as List).cast<JsonObject>();
-  final ids = descendantIds(
-    projects.map(
-      (p) => (
-        id: p['id'] as String,
-        parentId: p['parentId'] as String?,
-        archived: p['archived'] == true,
-      ),
-    ),
-    id,
-    include: (p) => !p.archived,
-  );
-  return (doc.data['tasks'] as List)
-      .cast<JsonObject>()
-      .where((t) => ids.contains(t['projectId']))
-      .toList();
-}
+List<JsonObject> projectRows(VectorDocument doc, String id) =>
+    (doc.data['tasks'] as List)
+        .whereType<JsonObject>()
+        .where((row) => row['projectId'] == id)
+        .toList();
 
 // Reuse visible order slots, leaving rows outside the filter in place.
 void placeWork(

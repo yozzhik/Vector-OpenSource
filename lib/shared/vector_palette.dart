@@ -235,6 +235,7 @@ class VectorAppearance {
     this.primaryWidth = 280,
     this.secondaryWidth = 240,
     this.chatHidden = false,
+    this.projectsList,
     this.notesHidden = false,
     this.personalHidden = false,
     this.theme = VectorTheme.dark,
@@ -256,6 +257,7 @@ class VectorAppearance {
   final int primaryWidth;
   final int secondaryWidth;
   final bool chatHidden;
+  final bool? projectsList;
   final bool notesHidden;
   final bool personalHidden;
   final VectorTheme theme;
@@ -279,6 +281,7 @@ class VectorAppearance {
           ? (raw['secondaryWidth'] as int).clamp(204, 420)
           : 240,
       chatHidden: raw['chatHidden'] == true,
+      projectsList: raw['projectsList'] is bool ? raw['projectsList'] : null,
       notesHidden: raw['notesHidden'] == true,
       personalHidden: raw['personalHidden'] == true,
       theme:
@@ -310,6 +313,7 @@ class VectorAppearance {
     if (primaryWidth != 280) 'primaryWidth': primaryWidth,
     if (secondaryWidth != 240) 'secondaryWidth': secondaryWidth,
     if (chatHidden != false) 'chatHidden': chatHidden,
+    if (projectsList != null) 'projectsList': projectsList,
     if (notesHidden != false) 'notesHidden': notesHidden,
     if (personalHidden != false) 'personalHidden': personalHidden,
     if (theme != VectorTheme.dark) 'theme': theme.name,
@@ -330,6 +334,7 @@ class VectorAppearance {
     int? primaryWidth,
     int? secondaryWidth,
     bool? chatHidden,
+    bool? projectsList,
     bool? notesHidden,
     bool? personalHidden,
     VectorTheme? theme,
@@ -349,6 +354,7 @@ class VectorAppearance {
     primaryWidth: primaryWidth ?? this.primaryWidth,
     secondaryWidth: secondaryWidth ?? this.secondaryWidth,
     chatHidden: chatHidden ?? this.chatHidden,
+    projectsList: projectsList ?? this.projectsList,
     notesHidden: notesHidden ?? this.notesHidden,
     personalHidden: personalHidden ?? this.personalHidden,
     theme: theme ?? this.theme,
@@ -409,6 +415,7 @@ class VectorAppearance {
       primaryWidth == other.primaryWidth &&
       secondaryWidth == other.secondaryWidth &&
       chatHidden == other.chatHidden &&
+      projectsList == other.projectsList &&
       notesHidden == other.notesHidden &&
       personalHidden == other.personalHidden &&
       theme == other.theme &&
@@ -430,6 +437,7 @@ class VectorAppearance {
     primaryWidth,
     secondaryWidth,
     chatHidden,
+    projectsList,
     notesHidden,
     personalHidden,
     theme,

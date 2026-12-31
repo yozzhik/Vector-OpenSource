@@ -150,6 +150,17 @@ extension _ShellNavigation on _MyHomePageState {
     bool withinDiary = false,
     bool validate = false,
   }) {
+    if (target.page == AppPage.tab) {
+      final tab = uniqueTabItem(tabs, target.id);
+      if (tab != null && tab['type'] == 'shared') {
+        if (tabDocument(widget.store.document.data, tab) == null) {
+          unavailable();
+          return false;
+        }
+        target = noteRoute(tab['projectId'], tab['targetId']);
+        reuse = true;
+      }
+    }
     if (target.page == AppPage.diary && target.id == null) {
       target = diaryRoute(DateTime.now());
     }

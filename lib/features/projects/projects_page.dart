@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
 
 import '../../shared/vector_palette.dart';
 import '../../shared/calendar_date.dart';
 import '../../data/vector_document.dart';
+import '../../domain/task_list_target.dart';
 import '../../data/workspace_store.dart';
 import 'projects.dart';
 
@@ -33,9 +35,23 @@ class ProjectsPageState extends State<ProjectsPage> {
   @override
   void initState() {
     super.initState();
+    _refreshCounts();
+  }
+
+  @override
+  void didUpdateWidget(ProjectsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _refreshCounts();
+  }
+
+  void _refreshCounts() {
     counts = projectCounts(
       projects,
-      (widget.store.document.data['tasks'] as List).cast<JsonObject>(),
+      (widget.store.document.data['tasks'] as List)
+          .whereType<JsonObject>()
+          .where(visibleTaskRow)
+          .toList(),
+      includeChildren: false,
     );
   }
 
@@ -187,7 +203,141 @@ class ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
-  bool? _listMode;
+  final _query = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _scroll = ScrollController();
+  int _status = 0;
+  static const _filters = [
+    'Все проекты',
+    'В работе',
+    'Просроченные',
+    'Завершённые',
+    'Без задач',
+  ];
+  @override
+  void dispose() {
+    _query.dispose();
+    _scroll.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _filter([int? value]) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _status = value ?? _status);
+  }
+
+  void _reset() {
+    _query.clear();
+    _filter(0);
+  }
+
+  Widget _search(int found, int total) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('projects-query'),
+              controller: _query,
+              focusNode: _searchFocus,
+              onChanged: (_) => _filter(),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Проект или путь',
+                prefixIcon: const Icon(Icons.search, size: 17),
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Очистить поиск',
+                        icon: const Icon(Icons.close, size: 15),
+                        onPressed: () {
+                          _query.clear();
+                          _filter();
+                          _searchFocus.requestFocus();
+                        },
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '$found / $total',
+            style: TextStyle(
+              fontSize: 12,
+              color: context.appearance.color(VectorColor.text2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<int>(
+            key: const ValueKey('projects-filter'),
+            initialValue: _status,
+            tooltip: 'Фильтр проектов',
+            onSelected: _filter,
+            itemBuilder: (_) => [
+              for (final (i, label) in _filters.indexed)
+                CheckedPopupMenuItem(
+                  value: i,
+                  checked: _status == i,
+                  child: Text(label),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.filter_list,
+                    size: 17,
+                    color: _status != 0
+                        ? context.appearance.color(VectorColor.accent)
+                        : null,
+                  ),
+                  if (MediaQuery.sizeOf(context).width > 720) ...[
+                    const SizedBox(width: 6),
+                    Text(_filters[_status]),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  final _paths = <String, String>{};
+  Widget _projectName(JsonObject p) {
+    final path = _paths[p['id']] ?? '';
+    final title = p['title']?.toString() ?? '';
+    return Tooltip(
+      message: [if (path.isNotEmpty) path, title].join(' / '),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (path.isNotEmpty)
+            Text(
+              path,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: context.appearance.color(VectorColor.text3),
+              ),
+            ),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _menu(JsonObject p) => PopupMenuButton<String>(
     tooltip: 'Действия с проектом',
     enabled: !busy,
@@ -221,7 +371,7 @@ class ProjectsPageState extends State<ProjectsPage> {
     icon: const Icon(Icons.more_horiz, size: 16),
   );
 
-  Widget _project(JsonObject p, {required bool list}) {
+  Widget _project(JsonObject p, {required bool list, bool slim = false}) {
     final c = count(p), color = context.appearance.color;
     final tint = _color(p['color']?.toString() ?? '');
     final today = DateTime.now().toIso8601String().substring(0, 10);
@@ -275,63 +425,83 @@ class ProjectsPageState extends State<ProjectsPage> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Expanded(
-                    flex: 5,
-                    child: Text(
-                      p['title']?.toString() ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+                  Expanded(flex: 5, child: _projectName(p)),
+                  if (slim) ...[
+                    const SizedBox(width: 6),
+                    if (c.total > 0)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 112),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${c.done} / ${c.total}',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: color(VectorColor.text2),
+                              ),
+                            ),
+                            if (late || due == today)
+                              Text(
+                                caption,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: tone, fontSize: 11.5),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ] else ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: c.total == 0
+                          ? const SizedBox.shrink()
+                          : Row(
+                              children: [
+                                Text(
+                                  '${c.done} / ${c.total}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: color(VectorColor.text2),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Flexible(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 145,
+                                    ),
+                                    child: LinearProgressIndicator(
+                                      value: c.done / c.total,
+                                      minHeight: 4,
+                                      backgroundColor: color(
+                                        VectorColor.stroke2,
+                                      ),
+                                      color: complete
+                                          ? color(VectorColor.success)
+                                          : tint,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 186,
+                      child: Text(
+                        caption,
+                        maxLines: 2,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(color: tone, fontSize: 13),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 3,
-                    child: c.total == 0
-                        ? const SizedBox.shrink()
-                        : Row(
-                            children: [
-                              Text(
-                                '${c.done} / ${c.total}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: color(VectorColor.text2),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Flexible(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 145,
-                                  ),
-                                  child: LinearProgressIndicator(
-                                    value: c.done / c.total,
-                                    minHeight: 4,
-                                    backgroundColor: color(VectorColor.stroke2),
-                                    color: complete
-                                        ? color(VectorColor.success)
-                                        : tint,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 186,
-                    child: Text(
-                      caption,
-                      maxLines: 2,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(color: tone, fontSize: 13),
-                    ),
-                  ),
-                  const SizedBox(width: 9),
+                    const SizedBox(width: 9),
+                  ],
                   _menu(p),
                 ],
               ),
@@ -368,17 +538,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                       child: Icon(Icons.layers_outlined, size: 18, color: tint),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        p['title']?.toString() ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _projectName(p)),
                     _menu(p),
                   ],
                 ),
@@ -458,16 +618,58 @@ class ProjectsPageState extends State<ProjectsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final roots = projects.where((p) => p['parentId'] == null).toList();
+    final readable = projects
+        .where(
+          (p) =>
+              p['id'] is String &&
+              p['members'] is List &&
+              (p['members'] as List).contains('me'),
+        )
+        .toList();
+    final index = {for (final p in readable) p['id']: p};
+    _paths.clear();
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final words = _query.text.toLowerCase().trim().split(RegExp(r'\s+'));
     final groups = <String, List<JsonObject>>{
-      '': roots
-          .where((p) => p['hidden'] != true && p['archived'] != true)
-          .toList(),
-      'Скрытые': roots
-          .where((p) => p['hidden'] == true && p['archived'] != true)
-          .toList(),
-      'Архив': roots.where((p) => p['archived'] == true).toList(),
+      '': [],
+      'Скрытые': [],
+      'Архив': [],
     };
+    for (final p in readable) {
+      final path = <String>[];
+      var hidden = p['hidden'] == true, archived = p['archived'] == true;
+      final seen = {p['id']};
+      var parent = index[p['parentId']];
+      while (parent != null && seen.add(parent['id'])) {
+        path.add(parent['title']?.toString() ?? '');
+        hidden = hidden || parent['hidden'] == true;
+        archived = archived || parent['archived'] == true;
+        parent = index[parent['parentId']];
+      }
+      final trail = path.reversed.join(' / ');
+      _paths[p['id']] = trail;
+      final haystack = '$trail ${p['title']}'.toLowerCase();
+      if (!words.every(haystack.contains)) continue;
+      final c = count(p);
+      if (!switch (_status) {
+        1 => c.done < c.total,
+        2 => c.due != null && c.due!.isNotEmpty && c.due!.compareTo(today) < 0,
+        3 => c.total > 0 && c.total == c.done,
+        4 => c.total == 0,
+        _ => true,
+      }) {
+        continue;
+      }
+      groups[archived
+              ? 'Архив'
+              : hidden
+              ? 'Скрытые'
+              : '']!
+          .add(p);
+    }
+    final found = groups.values.fold<int>(0, (n, g) => n + g.length);
+    final searchable =
+        readable.length >= 5 || _status != 0 || _query.text.isNotEmpty;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -480,152 +682,204 @@ class ProjectsPageState extends State<ProjectsPage> {
               1,
               20,
             );
-            final canList = bounds.maxWidth >= 680;
+            final canList = bounds.maxWidth >= 340;
             final list =
                 canList &&
-                (_listMode ??
+                (context.appearance.projectsList ??
                     (context.appearance.compact ||
-                        roots.length >= 4 ||
+                        readable.length >= 4 ||
                         bounds.maxWidth >= 1040));
-            return CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
-                  sliver: SliverToBoxAdapter(
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      runSpacing: 8,
-                      children: [
-                        const WorkspaceTitle('Проекты', Icons.layers_outlined),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            if (canList && roots.isNotEmpty)
-                              IconButton(
-                                key: const ValueKey('projects-layout'),
-                                tooltip: list
-                                    ? 'Показать карточки'
-                                    : 'Показать списком',
-                                onPressed: () =>
-                                    setState(() => _listMode = !list),
-                                icon: Icon(
-                                  list
-                                      ? Icons.grid_view_rounded
-                                      : Icons.format_list_bulleted,
-                                  size: 19,
+            return CallbackShortcuts(
+              bindings: {
+                if (searchable)
+                  const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                      _searchFocus.requestFocus,
+                if (_searchFocus.hasFocus ||
+                    _query.text.isNotEmpty ||
+                    _status != 0)
+                  const SingleActivator(LogicalKeyboardKey.escape): _reset,
+              },
+              child: Column(
+                children: [
+                  if (searchable) _search(found, readable.length),
+                  Expanded(
+                    child: CustomScrollView(
+                      controller: _scroll,
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
+                          sliver: SliverToBoxAdapter(
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              runSpacing: 8,
+                              children: [
+                                const WorkspaceTitle(
+                                  'Проекты',
+                                  Icons.layers_outlined,
                                 ),
-                              ),
-                            PopupMenuButton<String>(
-                              tooltip: 'Сортировка проектов',
-                              onSelected: sort,
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'alpha',
-                                  child: Text('По алфавиту'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'count',
-                                  child: Text('По количеству дел'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'progress',
-                                  child: Text('По прогрессу'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'due',
-                                  child: Text('По ближайшему сроку'),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    if (canList && readable.isNotEmpty)
+                                      IconButton(
+                                        key: const ValueKey('projects-layout'),
+                                        tooltip: list
+                                            ? 'Показать карточки'
+                                            : 'Показать списком',
+                                        onPressed: () => context.changeLook(
+                                          (look) => look.copyWith(
+                                            projectsList: !list,
+                                          ),
+                                        ),
+                                        icon: Icon(
+                                          list
+                                              ? Icons.grid_view_rounded
+                                              : Icons.format_list_bulleted,
+                                          size: 19,
+                                        ),
+                                      ),
+                                    PopupMenuButton<String>(
+                                      tooltip: 'Сортировка проектов',
+                                      onSelected: sort,
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                          value: 'alpha',
+                                          child: Text('По алфавиту'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'count',
+                                          child: Text('По количеству дел'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'progress',
+                                          child: Text('По прогрессу'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'due',
+                                          child: Text('По ближайшему сроку'),
+                                        ),
+                                      ],
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(6),
+                                        child: Text('Сортировка'),
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      style: vectorActionStyle(
+                                        appearance: context.appearance,
+                                        primary: true,
+                                      ),
+                                      onPressed: busy ? null : () => edit(),
+                                      icon: const Icon(Icons.add, size: 15),
+                                      label: const Text('Новый проект'),
+                                    ),
+                                  ],
                                 ),
                               ],
-                              child: const Padding(
-                                padding: EdgeInsets.all(6),
-                                child: Text('Сортировка'),
+                            ),
+                          ),
+                        ),
+                        if (found == 0 && readable.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: WorkspaceEmpty(
+                              Icons.search,
+                              'Проектов не найдено',
+                              action: TextButton(
+                                onPressed: _reset,
+                                child: const Text('Сбросить фильтры'),
                               ),
                             ),
-                            TextButton.icon(
-                              style: vectorActionStyle(
-                                appearance: context.appearance,
-                                primary: true,
+                          ),
+                        if (readable.isEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 48,
                               ),
-                              onPressed: busy ? null : () => edit(),
-                              icon: const Icon(Icons.add, size: 15),
-                              label: const Text('Новый проект'),
+                              child: Column(
+                                children: [
+                                  const Text(
+                                    'Проектов пока нет',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Создайте первый проект с помощью кнопки вверху.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: context.appearance.color(
+                                        VectorColor.text3,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        for (final group in groups.entries)
+                          if (group.value.isNotEmpty) ...[
+                            if (group.key.isNotEmpty)
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  14,
+                                  24,
+                                  8,
+                                ),
+                                sliver: SliverToBoxAdapter(
+                                  child: Text(
+                                    '${group.key} · ${group.value.length}',
+                                  ),
+                                ),
+                              ),
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
+                              sliver: list
+                                  ? SliverList.builder(
+                                      itemCount: group.value.length,
+                                      itemBuilder: (_, i) => _project(
+                                        group.value[i],
+                                        list: true,
+                                        slim: bounds.maxWidth < 680,
+                                      ),
+                                    )
+                                  : SliverGrid.builder(
+                                      gridDelegate:
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                            crossAxisCount: cols,
+                                            mainAxisExtent:
+                                                (context.appearance.compact
+                                                    ? 136.0
+                                                    : 148.0) +
+                                                (MediaQuery.textScalerOf(
+                                                              context,
+                                                            ).scale(14) -
+                                                            14)
+                                                        .clamp(
+                                                          0,
+                                                          double.infinity,
+                                                        ) *
+                                                    6,
+                                            crossAxisSpacing: 12,
+                                            mainAxisSpacing: 12,
+                                          ),
+                                      itemCount: group.value.length,
+                                      itemBuilder: (_, i) =>
+                                          _project(group.value[i], list: false),
+                                    ),
                             ),
                           ],
-                        ),
                       ],
                     ),
                   ),
-                ),
-                if (roots.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 48,
-                      ),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'Проектов пока нет',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Создайте первый проект с помощью кнопки вверху.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: context.appearance.color(
-                                VectorColor.text3,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                for (final group in groups.entries)
-                  if (group.value.isNotEmpty) ...[
-                    if (group.key.isNotEmpty)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
-                        sliver: SliverToBoxAdapter(
-                          child: Text('${group.key} · ${group.value.length}'),
-                        ),
-                      ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      sliver: list
-                          ? SliverList.builder(
-                              itemCount: group.value.length,
-                              itemBuilder: (_, i) =>
-                                  _project(group.value[i], list: true),
-                            )
-                          : SliverGrid.builder(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: cols,
-                                    mainAxisExtent:
-                                        (context.appearance.compact
-                                            ? 136.0
-                                            : 148.0) +
-                                        (MediaQuery.textScalerOf(context)
-                                                        .scale(14) -
-                                                    14)
-                                                .clamp(0, double.infinity) *
-                                            6,
-                                    crossAxisSpacing: 12,
-                                    mainAxisSpacing: 12,
-                                  ),
-                              itemCount: group.value.length,
-                              itemBuilder: (_, i) =>
-                                  _project(group.value[i], list: false),
-                            ),
-                    ),
-                  ],
-              ],
+                ],
+              ),
             );
           },
         ),

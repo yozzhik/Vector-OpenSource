@@ -38,7 +38,11 @@
 | Личные документы и открытые вкладки | `lib/domain/personal_knowledge.dart`, `lib/features/notes/knowledge.dart`, `lib/app/shell_navigation.dart` |
 | Задачи у документа, карта связей и список соседей | `lib/features/notes/lab_task_panel.dart`, `lib/features/notes/lab_navigation.dart`, `lib/features/notes/lab_graph.dart`, `test/workspace_routes_test.dart` |
 | Список и карточки проектов, переключение колонок доски | `lib/features/projects/projects_page.dart`, `lib/features/projects/project_board.dart` |
-| Интеллект-карты в Лаборатории проекта | `lib/features/notes/lab_maps.dart`, `lib/features/notes/lab_tree.dart` |
+| Строки задач, поля и удержание подсветки при открытом меню | `lib/shared/context_actions.dart`, `lib/features/tasks/inline_task_fields.dart`, `lib/features/tasks/task_surface.dart`, `lib/features/projects/project_roadmap.dart` |
+| Состав проекта, собственные задачи и счётчики | `lib/features/projects/project_work.dart`, `lib/features/projects/project_workspace.dart`, `lib/features/projects/projects.dart` |
+| Сводка дня и полноэкранное расписание | `lib/features/calendar/events_page.dart`, `lib/features/calendar/day_agenda.dart` |
+| Карты проекта и отдельные карты во вкладках | `lib/features/notes/lab_maps.dart`, `lib/features/notes/lab_tree.dart`, `lib/app/shell_content.dart` |
+| Ссылки на общие документы, создание и повторное открытие | `lib/features/tabs/custom_tabs.dart`, `lib/app/shell_tabs.dart`, `lib/app/shell_navigation.dart`, `lib/features/notes/lab_toolbar.dart` |
 | Локальные комнаты, участники и сообщения | `lib/features/chat/chat_workspace.dart`, `lib/features/chat/general_chat.dart` |
 | Сквозные проверки панелей, задач, заметок, карт и чата | `test/workspace_routes_test.dart` |
 | Проверки оформления | `test/interface_settings_test.dart`, `test/secondary_views_test.dart` |

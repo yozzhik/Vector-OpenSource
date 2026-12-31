@@ -192,7 +192,7 @@ extension _TaskRow on MinePageState {
           ),
           child: InkWell(
             onTap: () => widget.openTask(task),
-            hoverColor: _c(VectorColor.hover),
+            hoverColor: Colors.transparent,
             focusColor: _c(VectorColor.active),
             borderRadius: tiles ? radius : null,
             child: Row(

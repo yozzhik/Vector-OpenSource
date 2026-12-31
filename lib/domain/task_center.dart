@@ -247,7 +247,7 @@ class TaskActionTarget {
 
   Map<String, String> get people {
     final ids = project == null ? null : _project?['members'];
-    if (project == null ? list != 'home' : ids is! List || ids.length < 2) {
+    if (project == null ? list != 'home' : ids is! List || ids.isEmpty) {
       return {};
     }
     final result = <String, String>{'': 'Не назначен'};

@@ -41,7 +41,10 @@ class TaskSurface extends StatelessWidget {
   final Future<bool> Function(VoidCallback, VoidCallback) commit;
   final Widget child;
 
-  Future<void> act(BuildContext row, Offset? where) async {
+  Future<void> act(BuildContext row, Offset? where) =>
+      ActionReveal.hold(row, () => _act(row, where));
+
+  Future<void> _act(BuildContext row, Offset? where) async {
     if (busy || !row.mounted || ModalRoute.of(row)?.isCurrent != true) return;
     final target = TaskActionTarget(store.document.data, task);
     final title = task['title'] as String? ?? '';
@@ -219,36 +222,42 @@ class TaskSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled =
         !busy && TaskActionTarget(store.document.data, task).writable;
-    void keyboard() {
-      final box = context.findRenderObject()! as RenderBox;
-      act(
-        context,
-        box.localToGlobal(Offset(box.size.width * .55, box.size.height / 2)),
-      );
-    }
-
     return ActionReveal(
       highlight: true,
-      child: CallbackShortcuts(
-        bindings: {
-          if (enabled) ...{
-            const SingleActivator(LogicalKeyboardKey.f10, shift: true):
-                keyboard,
-            const SingleActivator(LogicalKeyboardKey.contextMenu): keyboard,
-          },
+      child: Builder(
+        builder: (row) {
+          void keyboard() {
+            final box = row.findRenderObject()! as RenderBox;
+            act(
+              row,
+              box.localToGlobal(
+                Offset(box.size.width * .55, box.size.height / 2),
+              ),
+            );
+          }
+
+          return CallbackShortcuts(
+            bindings: {
+              if (enabled) ...{
+                const SingleActivator(LogicalKeyboardKey.f10, shift: true):
+                    keyboard,
+                const SingleActivator(LogicalKeyboardKey.contextMenu): keyboard,
+              },
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onSecondaryTapUp: enabled
+                  ? (e) => act(row, e.globalPosition)
+                  : null,
+              onLongPressStart: enabled
+                  ? (e) => act(row, e.globalPosition)
+                  : null,
+              child: task['subs'] is List && (task['subs'] as List).isNotEmpty
+                  ? _Subtasks(key: ObjectKey(task), surface: this)
+                  : child,
+            ),
+          );
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onSecondaryTapUp: enabled
-              ? (e) => act(context, e.globalPosition)
-              : null,
-          onLongPressStart: enabled
-              ? (e) => act(context, e.globalPosition)
-              : null,
-          child: task['subs'] is List && (task['subs'] as List).isNotEmpty
-              ? _Subtasks(key: ObjectKey(task), surface: this)
-              : child,
-        ),
       ),
     );
   }

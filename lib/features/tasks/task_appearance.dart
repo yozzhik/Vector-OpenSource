@@ -84,7 +84,7 @@ class TaskDueLabel extends StatelessWidget {
     final date = subtitle != null
         ? shortCalendarDate(due, today)
         : due.isEmpty
-        ? 'Без срока'
+        ? (interactive ? 'Срок' : 'Без срока')
         : now
         ? 'Сегодня'
         : !done && due == tomorrow
@@ -152,10 +152,8 @@ class TaskDueLabel extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               VectorIcon(
-                due.isEmpty
-                    ? Icons.edit_calendar_outlined
-                    : Icons.calendar_today_outlined,
-                size: 13,
+                Icons.calendar_today_outlined,
+                size: 14,
                 color: dateTone,
               ),
               const SizedBox(width: 5),

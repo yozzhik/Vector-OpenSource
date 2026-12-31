@@ -6,6 +6,7 @@ import '../../data/workspace_store.dart';
 import '../../domain/task_center.dart';
 import '../../domain/task_status.dart';
 import '../../shared/vector_palette.dart';
+import '../../shared/vector_icon.dart';
 import '../../shared/calendar_date.dart';
 import 'task_appearance.dart';
 import 'task_surface.dart';
@@ -35,7 +36,7 @@ Widget statusGlyph(BuildContext context, String? status) => Icon(
   switch (status) {
     'doing' => Icons.timelapse_outlined,
     'done' => Icons.task_alt,
-    _ => Icons.pending_actions_outlined,
+    _ => Icons.play_circle_outline,
   },
   size: 17,
   color: context.appearance.color(
@@ -69,7 +70,7 @@ class TaskFieldMenu {
     TaskField field,
     String current,
     Map<String, String> options,
-  ) async {
+  ) => ActionReveal.hold(context, () async {
     void stale() => ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Задача или доступ изменились. Проверьте список.'),
@@ -110,7 +111,7 @@ class TaskFieldMenu {
           undo = () => undoTaskStatus(data, change);
       }
     }, () => undo());
-  }
+  });
 
   /// The same choices are used by the quick composer before a task exists.
   static Future<String?> pickValue(
@@ -300,9 +301,13 @@ class InlineTaskFields extends StatelessWidget {
             style:
                 TextButton.styleFrom(
                   padding: EdgeInsets.symmetric(
-                    horizontal: field == TaskField.due ? 3 : 6,
+                    horizontal: field == TaskField.due ? 2 : 4,
                   ),
-                  minimumSize: const Size(34, 34),
+                  minimumSize: const Size(34, 32),
+                  alignment: field == TaskField.due
+                      ? Alignment.centerLeft
+                      : Alignment.center,
+                  overlayColor: context.appearance.color(VectorColor.text1),
                   foregroundColor: context.appearance.color(VectorColor.accent),
                   animationDuration: Duration.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -368,13 +373,11 @@ class InlineTaskFields extends StatelessWidget {
             owner,
             people,
             owner.isEmpty || name.isEmpty
-                ? Icon(
-                    Icons.person_add_alt_outlined,
-                    size: 17,
-                    color: context.appearance.color(VectorColor.text3),
+                ? _EmptyOwner(
+                    color: context.appearance.color(VectorColor.text2),
                   )
                 : CircleAvatar(
-                    radius: 11,
+                    radius: 12,
                     backgroundColor: participantColor(owner),
                     child: Text(
                       name.characters.first.toUpperCase(),
@@ -422,6 +425,40 @@ class InlineTaskFields extends StatelessWidget {
   }
 }
 
+class _EmptyOwner extends StatelessWidget {
+  const _EmptyOwner({required this.color});
+  final Color color;
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _OwnerRing(color.withValues(alpha: .45)),
+    child: SizedBox.square(
+      dimension: 24,
+      child: Center(
+        child: VectorIcon(Icons.person_outline, size: 15, color: color),
+      ),
+    ),
+  );
+}
+
+class _OwnerRing extends CustomPainter {
+  const _OwnerRing(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final oval = (Offset.zero & size).deflate(.5);
+    for (var i = 0; i < 16; i++) {
+      canvas.drawArc(oval, i * 3.14159265 / 8, .21, false, pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OwnerRing old) => old.color != color;
+}
+
 class _PriorityBars extends CustomPainter {
   const _PriorityBars(this.level, this.active, this.inactive);
   final int level;
@@ -433,8 +470,11 @@ class _PriorityBars extends CustomPainter {
     for (var i = 0; i < 3; i++) {
       final height = 4.0 * (i + 1);
       paint.color = i < level ? active : inactive;
-      canvas.drawRect(
-        Rect.fromLTWH(5.0 * i, size.height - height, 3, height),
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(5.5 * i, size.height - height, 3, height),
+          const Radius.circular(.8),
+        ),
         paint,
       );
     }

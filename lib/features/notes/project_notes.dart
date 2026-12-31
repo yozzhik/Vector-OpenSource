@@ -90,6 +90,7 @@ class ProjectNotes extends StatefulWidget {
     this.openBacklink,
     this.registerFlush,
     this.openEditors,
+    this.pinNote,
     this.projectHeader,
     this.layout,
     this.onLayoutChanged,
@@ -97,6 +98,7 @@ class ProjectNotes extends StatefulWidget {
   });
   final WorkspaceStore? store;
   final Iterable<Object>? openEditors;
+  final ValueChanged<JsonObject>? pinNote;
   final Future<List<String>> Function()? pickMarkdown;
   final ShowNoteTask? showNoteTask;
   final Future<bool> Function(VoidCallback, VoidCallback)? commitTask;

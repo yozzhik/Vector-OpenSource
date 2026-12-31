@@ -716,14 +716,32 @@ class _WorkspaceState extends State<ProjectWorkspace> {
       for (final item in (doc.data['projects'] as List).whereType<JsonObject>())
         if (readableTaskProject(item)) item['id'],
     };
-    final all = projectTreeRows(doc, id)
+    final all = projectRows(doc, id)
         .where(
           (row) => visibleTaskRow(row) && readable.contains(row['projectId']),
         )
         .toList();
     final tree = all.where(matchesPerson).toList();
     if (widget.lab != null) return widget.lab!(header(tree));
-    final direct = all.where((t) => t['projectId'] == id).toList();
+    if (view == ProjectView.chat) {
+      return ChatWorkspace(
+        key: ValueKey('project-room-$id'),
+        store: widget.store,
+        initialRoom: id,
+        projectHeader: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            context.appearance.compact ? 10 : 16,
+            16,
+            0,
+          ),
+          child: header(tree),
+        ),
+        reveal: widget.chatReveal,
+        onTask: widget.onChatTask,
+      );
+    }
+    final direct = all;
     final graph =
         view == ProjectView.list &&
             (staged || all.any((t) => t['stageId'] != null))
@@ -778,14 +796,8 @@ class _WorkspaceState extends State<ProjectWorkspace> {
                         .toList()
                       ..sort(manualOrder),
                   ),
-                  ProjectView.chat => GeneralChat(
-                    store: widget.store,
-                    room: id,
-                    onTask: widget.onChatTask,
-                    reveal: widget.chatReveal,
-                    title: p['title'],
-                    inProject: true,
-                    sender: avatar('me'),
+                  ProjectView.chat => throw StateError(
+                    'Project chat has a dedicated workspace',
                   ),
                   ProjectView.calendar => EventsPage(
                     initialDay: widget.calendarDay,
@@ -813,7 +825,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
             ),
             child:
                 (view == ProjectView.list && size.maxHeight < 520 ||
-                    view != ProjectView.chat && size.maxHeight < 330)
+                    size.maxHeight < 330)
                 ? SingleChildScrollView(
                     child: SizedBox(height: 640, child: content),
                   )

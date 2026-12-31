@@ -242,11 +242,9 @@ class TaskTitleTrack extends StatelessWidget {
                         child: Container(
                           width: state.hover == id ? 2 : 1,
                           height: state.lit ? 32 : 16,
-                          color: context.appearance.color(
-                            state.lit
-                                ? VectorColor.accent
-                                : VectorColor.stroke1,
-                          ),
+                          color: state.lit
+                              ? context.appearance.color(VectorColor.accent)
+                              : Colors.transparent,
                         ),
                       ),
                     ),

@@ -302,14 +302,24 @@ extension _ShellContent on _MyHomePageState {
     });
   }
 
-  Widget noteScreen() {
+  Widget noteScreen({JsonObject? linkedProject, JsonObject? linkedNote}) {
     final page = _live;
     final segments = Uri.tryParse(_route.id ?? '')?.pathSegments;
-    final project = (widget.store.document.data['projects'] as List)
-        .cast<JsonObject>()
-        .where((p) => p['id'] == segments?.firstOrNull)
-        .firstOrNull;
+    final project =
+        linkedProject ??
+        (widget.store.document.data['projects'] as List)
+            .cast<JsonObject>()
+            .where((p) => p['id'] == segments?.firstOrNull)
+            .firstOrNull;
     if (project == null) return const Center(child: Text('Проект не найден'));
+    if (!readableTaskProject(project)) {
+      return const Center(child: Text('Проект недоступен'));
+    }
+    final current = linkedNote ?? activeNote?.note;
+    if (current != null &&
+        !identical(uniqueTabItem(project['notes'], current['id']), current)) {
+      return const Center(child: Text('Заметка недоступна'));
+    }
     return ProjectWorkspace(
       key: ValueKey("lab:${project['id']}"),
       store: widget.store,
@@ -350,7 +360,8 @@ extension _ShellContent on _MyHomePageState {
         },
         key: ValueKey(project['id']),
         project: project,
-        current: activeNote?.note,
+        current: current,
+        pinNote: (note) => pinProjectNote(project, note),
         projects: (widget.store.document.data['projects'] as List)
             .cast<JsonObject>(),
         tasks: (widget.store.document.data['tasks'] as List).cast<JsonObject>(),
@@ -389,22 +400,65 @@ extension _ShellContent on _MyHomePageState {
     final data = widget.store.document.data;
     final projects = (data['projects'] as List).cast<JsonObject>();
     final project = projects.where((p) => p['id'] == projectId).firstOrNull;
-    final ids = projectId.isEmpty
-        ? null
-        : descendantIds(
-            projects.map(
-              (p) => (
-                id: p['id'] as String,
-                parentId: p['parentId'] as String?,
-                archived: p['archived'] == true,
-              ),
-            ),
-            projectId,
-            include: (p) => !p.archived,
-          );
+    final readableIds = {
+      for (final row in projects)
+        if (readableTaskProject(row)) row['id'],
+    };
+    final ids = projectId.isEmpty ? null : <String>{projectId};
     void open(JsonObject? t) => _refreshShell(() => _selected = t);
     Widget content;
     switch (tab['type']) {
+      case 'shared':
+        final note = tabDocument(data, tab);
+        if (note == null || project == null) {
+          return const Center(child: Text('Заметка недоступна'));
+        }
+        return noteScreen(linkedProject: project, linkedNote: note);
+      case 'map':
+        final map = tabDocument(data, tab);
+        if (map == null) return const Center(child: Text('Карта недоступна'));
+        final space = data['activeWs'];
+        bool writable() =>
+            mounted &&
+            identical(widget.store.document.data, data) &&
+            data['activeWs'] == space &&
+            identical(uniqueTabItem(tabs, tab['id']), tab) &&
+            identical(tabDocument(data, tab), map) &&
+            !tabLocked(tab) &&
+            !tabLocked(map) &&
+            TaskActionTarget.canWriteWorkspace(data) &&
+            (projectId.isEmpty ||
+                project != null &&
+                    identical(tabProject(data, tab), project) &&
+                    !tabLocked(project));
+        content = MindMapTab(
+          map: map,
+          projectTitle: project?['title'],
+          save: !writable()
+              ? null
+              : (next, snapshot) async {
+                  if (!writable() || jsonEncode(map) != snapshot) return false;
+                  if (projectId.isEmpty) {
+                    final name = tab['title'];
+                    return applyChange(
+                      () {
+                        tab['mindMap'] = next;
+                        if (map['title'] != next['title']) {
+                          tab['title'] = next['title'];
+                        }
+                      },
+                      () {
+                        tab['mindMap'] = map;
+                        tab['title'] = name;
+                      },
+                    );
+                  }
+                  final rows = project!['mindMaps'] as List;
+                  final i = rows.indexOf(map);
+                  return applyChange(() => rows[i] = next, () => rows[i] = map);
+                },
+        );
+
       case 'project':
         content = project == null
             ? const Center(child: Text('Проект не найден'))
@@ -442,7 +496,13 @@ extension _ShellContent on _MyHomePageState {
         final rows =
             (data['tasks'] as List)
                 .cast<JsonObject>()
-                .where((t) => ids == null || ids.contains(t['projectId']))
+                .where(
+                  (t) =>
+                      visibleTaskRow(t) &&
+                      (ids == null || ids.contains(t['projectId'])) &&
+                      (t['projectId'] == null ||
+                          readableIds.contains(t['projectId'])),
+                )
                 .toList()
               ..sort((a, b) {
                 String due(JsonObject t) =>

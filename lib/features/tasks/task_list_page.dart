@@ -563,7 +563,7 @@ class TaskListPageState extends State<TaskListPage>
               Expanded(
                 child: InkWell(
                   focusColor: c(VectorColor.accentSoft),
-                  hoverColor: c(VectorColor.hover),
+                  hoverColor: Colors.transparent,
                   onTap: () => widget.onOpen(task),
                   onDoubleTap: _busy ? null : () => _rename(task),
                   child: Padding(

@@ -27,6 +27,7 @@ import '../overview/overview_tasks.dart';
 import '../projects/projects.dart';
 
 part 'event_recovery.dart';
+part 'day_agenda.dart';
 
 class EventsPage extends StatefulWidget {
   const EventsPage({
@@ -104,6 +105,7 @@ class EventsPageState extends State<EventsPage> {
   }
 
   void showDay(String iso) {
+    _fullDay = false;
     final date = DateTime.tryParse(iso);
     if (date == null || isoDay(date) != iso) return;
     _returnDay = null;
@@ -229,7 +231,13 @@ class EventsPageState extends State<EventsPage> {
 
   DateTime month = DateTime.now();
   String? selected;
+  bool _fullDay = false;
   bool _weekGrid = false;
+  void _viewDay(String date) {
+    _pickDay(date);
+    setState(() => _fullDay = true);
+  }
+
   bool agenda = false, busy = false;
   static const months = [
     'Январь',
@@ -622,7 +630,10 @@ class EventsPageState extends State<EventsPage> {
             (item['localInterval'] != null || item['icsImport'] != null))
           'Весь день',
         if (planned) 'Блок задачи',
-        if (event && !planned) availabilityLabels[eventAvailability(item)]!,
+        if (event &&
+            !planned &&
+            (!_fullDay || eventAvailability(item) != 'UNKNOWN'))
+          availabilityLabels[eventAvailability(item)]!,
         if (done) 'Выполнено',
         source(item, event),
       ].where((v) => v.isNotEmpty).join(' · ');
@@ -793,6 +804,30 @@ class EventsPageState extends State<EventsPage> {
         label: const Text('Дневник'),
       ),
     );
+    if (_fullDay && picked != null && _reveal == null) {
+      return _DayAgenda(
+        date: picked,
+        events: dayEvents,
+        tasks: dayTasks,
+        source: source,
+        entry: (row, event) => entry(row, event: event),
+        choose: _viewDay,
+        close: () => setState(() => _fullDay = false),
+        tools: [
+          if (widget.openDiary != null && picked.compareTo(today) <= 0)
+            IconButton(
+              tooltip: 'Дневник',
+              onPressed: () => widget.openDiary!(picked),
+              icon: const VectorIcon(Icons.menu_book_outlined, size: 17),
+            ),
+          IconButton(
+            tooltip: 'Добавить событие',
+            onPressed: busy || _importing ? null : () => edit(),
+            icon: const VectorIcon(Icons.add, size: 18),
+          ),
+        ],
+      );
+    }
     final pickedPanel = picked == null
         ? null
         : box(
@@ -832,6 +867,12 @@ class EventsPageState extends State<EventsPage> {
               children: [
                 if (widget.openDiary != null && picked.compareTo(today) <= 0)
                   KeyedSubtree(key: _selectedJournal, child: journal(picked)),
+                IconButton(
+                  key: const ValueKey('calendar-day-expand'),
+                  tooltip: 'Развернуть день',
+                  onPressed: () => _viewDay(picked),
+                  icon: const VectorIcon(Icons.fullscreen, size: 18),
+                ),
                 TextButton.icon(
                   key: const ValueKey('calendar-add-selected'),
                   onPressed: busy || _importing ? null : () => edit(),
@@ -1181,6 +1222,108 @@ class EventsPageState extends State<EventsPage> {
       );
     }
 
+    Widget compactWeek() => Column(
+      children: [
+        for (final day in visibleDays)
+          Builder(
+            builder: (_) {
+              final id = isoDay(day);
+              final meetings = eventsByDay[id] ?? const <JsonObject>[];
+              final open = (byDay[id] ?? const <JsonObject>[])
+                  .where((t) => t['status'] != 'done' && t['done'] != true)
+                  .toList();
+              final event = meetings.firstOrNull;
+              final task = open.firstOrNull;
+              return Material(
+                color: id == today
+                    ? context.appearance.color(VectorColor.accentSoft)
+                    : Colors.transparent,
+                child: InkWell(
+                  key: ValueKey('calendar-day:$id'),
+                  onTap: () => _viewDay(id),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: color(VectorColor.stroke1)),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 65,
+                          child: Text(
+                            "${const ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][day.weekday - 1]} ${day.day}",
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: color(
+                                id == today
+                                    ? VectorColor.accent
+                                    : VectorColor.text1,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (event != null)
+                                Text(
+                                  [event['time'], event['title']]
+                                      .whereType<String>()
+                                      .where((s) => s.isNotEmpty)
+                                      .join('  '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: color(VectorColor.text1),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              if (task != null)
+                                Text(
+                                  task['title'].toString(),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: color(VectorColor.text2),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              if (event == null && task == null)
+                                Text(
+                                  'Свободно',
+                                  style: TextStyle(
+                                    color: color(VectorColor.text3),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (meetings.length + open.length > 0)
+                          Text(
+                            '${meetings.length + open.length}',
+                            style: TextStyle(
+                              color: color(VectorColor.text2),
+                              fontSize: 13,
+                            ),
+                          ),
+                        const VectorIcon(Icons.chevron_right, size: 15),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
     Widget calendar() => Column(
       children: [
         Row(
@@ -1548,7 +1691,9 @@ class EventsPageState extends State<EventsPage> {
             else if (widget.projectMode)
               const SizedBox(height: 13),
             if (!agenda)
-              calendar()
+              singleWeek && !widget.tabMode && bounds.maxWidth < 760
+                  ? compactWeek()
+                  : calendar()
             else ...[
               if (entries.isEmpty && nextDay == null && picked == null)
                 empty('На эти семь дней ничего не запланировано.')

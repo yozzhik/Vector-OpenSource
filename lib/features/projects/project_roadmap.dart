@@ -770,18 +770,6 @@ extension _Roadmap on _WorkspaceState {
     final compact = width < 530;
     final adjustable =
         width >= 735 && (active.isNotEmpty || expanded && done.isNotEmpty);
-    // Keep metadata aligned even when only some rows have a group.
-    final details =
-        !compact &&
-        (staged && current == 'all' ||
-            adjustable &&
-                active
-                    .followedBy(done)
-                    .any(
-                      (t) =>
-                          t['projectId'] != p['id'] ||
-                          group == null && names.containsKey(t['groupId']),
-                    ));
     Widget row(JsonObject t, List<JsonObject> siblings, {bool? located}) {
       final recommended =
           located == null && widget.selected == null && t == next;
@@ -816,6 +804,7 @@ extension _Roadmap on _WorkspaceState {
                   : color(VectorColor.bg1),
               child: InkWell(
                 onTap: () => widget.open(t),
+                hoverColor: Colors.transparent,
                 child: Container(
                   decoration: BoxDecoration(
                     border: Border(
@@ -877,7 +866,7 @@ extension _Roadmap on _WorkspaceState {
                           color: color(
                             completed ? VectorColor.accent : VectorColor.text3,
                           ),
-                          size: 18,
+                          size: dense ? 18 : 20,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -902,118 +891,130 @@ extension _Roadmap on _WorkspaceState {
                                       ),
                                     ),
                                   ),
-                                Tooltip(
-                                  triggerMode: TooltipTriggerMode.manual,
-                                  message: t['title'],
-                                  child: Text(
-                                    t['title'],
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: recommended ? 15.5 : 14,
-                                      height: 1.3,
-                                      fontWeight: recommended
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                      color: color(
-                                        completed
-                                            ? VectorColor.text3
-                                            : VectorColor.text1,
+                                LayoutBuilder(
+                                  builder: (_, constraints) {
+                                    final name = Tooltip(
+                                      triggerMode: TooltipTriggerMode.manual,
+                                      message: t['title'],
+                                      child: Text(
+                                        t['title'],
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: recommended
+                                              ? 15.5
+                                              : dense
+                                              ? 14
+                                              : 14.5,
+                                          height: 1.3,
+                                          fontWeight: recommended
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: color(
+                                            completed
+                                                ? VectorColor.text3
+                                                : VectorColor.text1,
+                                          ),
+                                          decoration: completed
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                        ),
                                       ),
-                                      decoration: completed
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
+                                    );
+                                    if (detail.isEmpty && blocker == null) {
+                                      return name;
+                                    }
+                                    final blocked = blocker != null;
+                                    final tight =
+                                        compact || constraints.maxWidth < 250;
+                                    final label = Tooltip(
+                                      message: [
+                                        if (detail.isNotEmpty) detail,
+                                        ?blocker,
+                                      ].join(' · '),
+                                      child: Container(
+                                        constraints: BoxConstraints(
+                                          maxWidth: tight
+                                              ? constraints.maxWidth
+                                              : (constraints.maxWidth * .36)
+                                                    .clamp(84, 200)
+                                                    .toDouble(),
+                                        ),
+                                        padding: tight
+                                            ? EdgeInsets.zero
+                                            : const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 3,
+                                              ),
+                                        decoration: BoxDecoration(
+                                          color: tight
+                                              ? null
+                                              : color(VectorColor.bg3),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (blocked) ...[
+                                              VectorIcon(
+                                                Icons.lock_outline,
+                                                size: 13,
+                                                color: color(VectorColor.warn),
+                                              ),
+                                              const SizedBox(width: 4),
+                                            ],
+                                            Flexible(
+                                              child: Text(
+                                                detail.isNotEmpty
+                                                    ? detail
+                                                    : blocker!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  height: 1.25,
+                                                  color: color(
+                                                    blocked
+                                                        ? VectorColor.warn
+                                                        : VectorColor.text2,
+                                                  ),
+                                                  fontSize: tight ? 11.5 : 12.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                    if (tight) {
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [name, label],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        Flexible(child: name),
+                                        const SizedBox(width: 9),
+                                        label,
+                                      ],
+                                    );
+                                  },
                                 ),
-                                if (compact &&
-                                    (detail.isNotEmpty || blocker != null))
-                                  Text(
-                                    blocker ?? detail,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: color(
-                                        blocker == null
-                                            ? VectorColor.text3
-                                            : VectorColor.warn,
-                                      ),
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
                               ],
                             ),
                           ),
                           toolsWidth:
                               // Gap, 96 px deadline, three 34 px controls and delete.
-                              6 +
-                              96 +
-                              3 * 34 +
-                              30 +
-                              42 +
-                              (details ? (width > 850 ? 165 : 128) : 0),
+                              6 + 96 + 3 * 34 + 30 + 42,
                           tools: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (width >= 640)
                                 const SubtaskHandle(count: true),
-                              if (details || (!compact && detail.isNotEmpty))
-                                SizedBox(
-                                  width: width > 850 ? 165 : 128,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        SizedBox(
-                                          width: 21,
-                                          child: recommended
-                                              ? VectorIcon(
-                                                  Icons.arrow_forward,
-                                                  size: 16,
-                                                  color: color(
-                                                    VectorColor.accent,
-                                                  ),
-                                                )
-                                              : blocker != null
-                                              ? VectorIcon(
-                                                  Icons.lock_outline,
-                                                  size: 14,
-                                                  color: color(
-                                                    VectorColor.warn,
-                                                  ),
-                                                )
-                                              : detail.isNotEmpty
-                                              ? VectorIcon(
-                                                  Icons.flag_outlined,
-                                                  size: 14,
-                                                  color: color(
-                                                    VectorColor.text3,
-                                                  ),
-                                                )
-                                              : null,
-                                        ),
-                                        Expanded(
-                                          child: Tooltip(
-                                            message: blocker == null
-                                                ? detail
-                                                : '$detail · $blocker',
-                                            child: Text(
-                                              detail,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: color(VectorColor.text3),
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
                               const SizedBox(width: 6),
                               InlineTaskFields(
                                 store: widget.store,
@@ -1043,7 +1044,8 @@ extension _Roadmap on _WorkspaceState {
       if (visit == null || !visit.target.current(doc.data)) return null;
       final task = visit.target.task;
       final pid = task['projectId'];
-      final possible = pid == p['id'] ? direct : projectTreeRows(doc, p['id']);
+      if (pid != p['id']) return null;
+      final possible = direct;
       if (!possible.contains(task)) return null;
       final owner = (doc.data['projects'] as List)
           .whereType<JsonObject>()
