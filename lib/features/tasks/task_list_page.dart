@@ -528,6 +528,8 @@ class TaskListPageState extends State<TaskListPage>
     final accented = located == null && widget.inspectedTask == null
         ? identical(_next, task)
         : selected;
+    Future<bool> commitField(VoidCallback change, VoidCallback rollback) =>
+        _editFields(task, change, rollback);
     return TaskSurface(
       quickActions: _quickActions(task),
       host: context,
@@ -538,6 +540,7 @@ class TaskListPageState extends State<TaskListPage>
       open: () => widget.onOpen(task),
       deleted: () => widget.onDeleted?.call(task),
       commit: _edit,
+      commitField: commitField,
       child: TaskRowFrame(
         child: Container(
           constraints: BoxConstraints(
@@ -620,8 +623,7 @@ class TaskListPageState extends State<TaskListPage>
                 reserveOwner: widget.list == 'home' && available >= 560,
                 store: widget.store,
                 task: task,
-                commit: (change, rollback) =>
-                    _editFields(task, change, rollback),
+                commit: commitField,
                 busy: _busy,
                 ownerLabel:
                     available >= 740 &&

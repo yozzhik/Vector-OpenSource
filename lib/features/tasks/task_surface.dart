@@ -23,6 +23,7 @@ class TaskSurface extends StatelessWidget {
     required this.busy,
     required this.open,
     required this.commit,
+    this.commitField,
     required this.child,
     this.deleted,
     this.quickActions = const {},
@@ -39,6 +40,10 @@ class TaskSurface extends StatelessWidget {
   quickActions;
   final ValueChanged<Offset>? move;
   final Future<bool> Function(VoidCallback, VoidCallback) commit;
+
+  /// Lists with field-level undo share it with the inline buttons. Rename,
+  /// delete and subtasks still use the ordinary row transaction.
+  final Future<bool> Function(VoidCallback, VoidCallback)? commitField;
   final Widget child;
 
   Future<void> act(BuildContext row, Offset? where) =>
@@ -122,8 +127,8 @@ class TaskSurface extends StatelessWidget {
       };
       await TaskFieldMenu(
         store,
-        commit,
-      ).pick(row, target, field, value, options);
+        commitField ?? commit,
+      ).pick(row, target, field, value, options, menuOrigin: where);
       return;
     }
     switch (action) {

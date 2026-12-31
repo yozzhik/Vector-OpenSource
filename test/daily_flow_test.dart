@@ -219,6 +219,125 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Shift+F10 changes a deadline by keyboard and undo restores the filtered row',
+    (t) async {
+      final store = _Store();
+      final task = _add(store, 'Подготовить каталог')..['due'] = '2000-01-02';
+      await _show(t, store);
+      await _tap(t, _key('daily-filter-late'));
+      final title = find.text('Подготовить каталог');
+      Focus.of(t.element(title)).requestFocus();
+      await t.pumpAndSettle();
+      await _shortcut(t, LogicalKeyboardKey.f10, LogicalKeyboardKey.shiftLeft);
+      Future<void> select(String key) async {
+        final item = find.byWidgetPredicate(
+          (w) => w is PopupMenuItem<String> && w.value == key,
+        );
+        expect(item, findsOneWidget);
+        for (var i = 0; i < 15; i++) {
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await t.pumpAndSettle();
+          final focused = FocusManager.instance.primaryFocus?.context;
+          if (focused
+                  ?.findAncestorWidgetOfExactType<PopupMenuItem<String>>()
+                  ?.value ==
+              key) {
+            await t.sendKeyEvent(LogicalKeyboardKey.enter);
+            await t.pumpAndSettle();
+            return;
+          }
+        }
+        fail('Cannot reach $key with arrow keys');
+      }
+
+      await select('dueField');
+      await select('tomorrow');
+      expect(task['due'], taskDay(DateTime.now(), offset: 1));
+      expect(title, findsNothing);
+      expect(find.text('Срок изменён · Подготовить каталог'), findsOneWidget);
+      await _tap(t, find.text('Отменить'));
+      expect(task['due'], '2000-01-02');
+      expect(title, findsOneWidget);
+      expect(store.writes, 2);
+    },
+  );
+
+  testWidgets(
+    'Owner submenu stays near right click and supports undo under a member filter',
+    (t) async {
+      final store = _Store();
+      store.document.data['members'].add({'id': 'art', 'name': 'Дизайнер'});
+      final task = _add(store, 'Проверить поля')..['assignee'] = 'me';
+      final other = _add(store, 'Второе дело')..['assignee'] = 'art';
+      t.view.physicalSize = const Size(1440, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await _show(t, store);
+      await _tap(t, _key('home-person-me'));
+      final title = find.text('Проверить поля');
+      final point = t.getCenter(title);
+      await t.tapAt(
+        point,
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await t.pumpAndSettle();
+      await _tap(t, find.text('Исполнитель…'));
+      final choice = _key('pick-owner-art');
+      final bounds = t.getRect(choice);
+      expect(point.dx, inInclusiveRange(bounds.left - 10, bounds.right + 10));
+      await _tap(t, choice);
+      expect(task['assignee'], 'art');
+      expect(title, findsNothing);
+      await _tap(t, find.text('Отменить'));
+      expect(title, findsOneWidget);
+      expect(task['assignee'], 'me');
+      expect(other['assignee'], 'art');
+      expect(store.writes, 2);
+    },
+  );
+
+  testWidgets(
+    'Field menu cancels cleanly, rolls back a failed write and guards stale undo',
+    (t) async {
+      final store = _Store();
+      final task = _add(store, 'Передать макет', list: 'personal');
+      await _show(t, store, list: 'personal', width: 374, scale: 1.5);
+      Future<void> menu() async {
+        await t.tap(
+          find.text('Передать макет'),
+          buttons: kSecondaryMouseButton,
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Исполнитель…'), findsNothing);
+        await _tap(t, find.text('Статус…'));
+      }
+
+      await menu();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(store.writes, 0);
+      store.failWrite = true;
+      await menu();
+      await _tap(t, _key('pick-status-done'));
+      expect(task['status'], 'todo');
+      expect(task['completed'], isNull);
+      expect(find.text('Отменить'), findsNothing);
+      store.failWrite = false;
+      await menu();
+      await _tap(t, _key('pick-status-done'));
+      expect(task['status'], 'done');
+      expect(task['completed'], isA<int>());
+      task['priority'] = 'med';
+      await _tap(t, find.text('Отменить'));
+      expect(task['status'], 'done');
+      expect(task['priority'], 'med');
+      expect(store.writes, 2);
+    },
+  );
+
   testWidgets('Reused ID and revoked write permission block stale actions', (
     t,
   ) async {
