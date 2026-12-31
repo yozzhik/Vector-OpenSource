@@ -5,92 +5,59 @@ extension _DailyControls on TaskListPageState {
     _view.filter = filter == _view.filter ? DailyFilter.all : filter;
   });
 
-  Widget _filters({bool vertical = false}) {
+  Widget _filters() {
     final c = context.appearance.color;
-    Widget option(DailyFilter filter) {
-      final selected = filter == _view.filter;
-      final n = _daily.counts[filter]!;
-      final (icon, role) = switch (filter) {
-        DailyFilter.all => (Icons.view_headline_rounded, VectorColor.text2),
-        DailyFilter.late => (Icons.schedule_outlined, VectorColor.danger),
-        DailyFilter.today => (
-          Icons.calendar_today_outlined,
-          VectorColor.accent,
-        ),
-        DailyFilter.important => (Icons.flag_outlined, VectorColor.warn),
-        DailyFilter.finished => (
-          Icons.check_circle_outline,
-          VectorColor.success,
-        ),
-      };
-      final tone = c(n == 0 ? VectorColor.text3 : role);
-      final ink = selected ? c(VectorColor.accent) : c(VectorColor.text2);
-      final style = vectorActionStyle(appearance: context.appearance).copyWith(
-        animationDuration: context.feedbackDuration,
-        minimumSize: WidgetStatePropertyAll(
-          Size(vertical ? double.infinity : 40, vertical ? 43 : 32),
-        ),
-        padding: WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: vertical ? 12 : 9),
-        ),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        foregroundColor: WidgetStatePropertyAll(ink),
-        backgroundColor: WidgetStatePropertyAll(
-          selected ? c(VectorColor.accentSoft) : Colors.transparent,
-        ),
-      );
-      return Semantics(
-        selected: selected,
-        child: TextButton(
-          key: ValueKey('daily-filter-${filter.name}'),
-          style: style,
-          onPressed: () => _selectDaily(filter),
-          child: vertical
-              ? Row(
-                  children: [
-                    Icon(icon, size: 17, color: tone),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Text(
-                        filter.label,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final filter in DailyFilter.values)
+          Builder(
+            builder: (_) {
+              final n = _daily.counts[filter]!;
+              final selected = filter == _view.filter;
+              final ink = selected
+                  ? c(VectorColor.accent)
+                  : n == 0
+                  ? c(VectorColor.text3)
+                  : c(switch (filter) {
+                      DailyFilter.late => VectorColor.danger,
+                      DailyFilter.finished => VectorColor.success,
+                      _ => VectorColor.text2,
+                    });
+              return Semantics(
+                selected: selected,
+                child: TextButton(
+                  key: ValueKey('daily-filter-${filter.name}'),
+                  style: vectorActionStyle(appearance: context.appearance)
+                      .copyWith(
+                        minimumSize: const WidgetStatePropertyAll(Size(40, 32)),
+                        animationDuration: context.feedbackDuration,
+                        padding: const WidgetStatePropertyAll(
+                          EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        foregroundColor: WidgetStatePropertyAll(ink),
+                        backgroundColor: WidgetStatePropertyAll(
+                          selected
+                              ? c(VectorColor.accentSoft)
+                              : Colors.transparent,
                         ),
                       ),
+                  onPressed: () => _selectDaily(filter),
+                  child: Text(
+                    '${filter.label}  $n',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
-                    Text(
-                      '$n',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: tone,
-                      ),
-                    ),
-                  ],
-                )
-              : Text(
-                  '${filter.label}  $n',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: selected
-                        ? ink
-                        : filter == DailyFilter.late && n > 0
-                        ? tone
-                        : null,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
-        ),
-      );
-    }
-
-    final choices = DailyFilter.values.map(option).toList();
-    return vertical
-        ? Column(children: choices)
-        : Wrap(spacing: 3, runSpacing: 3, children: choices);
+              );
+            },
+          ),
+      ],
+    );
   }
 
   Widget _dayPanel() {
@@ -106,29 +73,7 @@ extension _DailyControls on TaskListPageState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            decoration: context.workPanel(base: VectorColor.bg1),
-            padding: const EdgeInsets.fromLTRB(10, 18, 10, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 12, bottom: 13),
-                  child: Text(
-                    '${weekdays[now.weekday - 1]}, ${shortCalendarDate(today, today)}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 19,
-                      color: c(VectorColor.text1),
-                    ),
-                  ),
-                ),
-                _filters(vertical: true),
-              ],
-            ),
-          ),
           if (maximum > 0) ...[
-            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(18),
               decoration: context.workPanel(base: VectorColor.bg1),
@@ -142,6 +87,11 @@ extension _DailyControls on TaskListPageState {
                       fontWeight: FontWeight.w600,
                       color: c(VectorColor.text1),
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${shortCalendarDate(today, today)} – ${shortCalendarDate(days.keys.last, today)}',
+                    style: TextStyle(fontSize: 12, color: c(VectorColor.text3)),
                   ),
                   const SizedBox(height: 14),
                   for (final (i, entry) in days.entries.indexed)

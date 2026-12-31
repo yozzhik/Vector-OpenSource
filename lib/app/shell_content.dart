@@ -322,6 +322,7 @@ extension _ShellContent on _MyHomePageState {
       navigate: (v) => _navigateProject(v, project['id']),
       lab: (header) => ProjectNotes(
         openEditors: _draftFlushers.keys,
+        commitTask: _editTabTask,
         capture: page.capture,
         layout: _session.active.lab,
         onLayoutChanged: _rememberTaskView,
@@ -518,9 +519,11 @@ extension _ShellContent on _MyHomePageState {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: ['note', 'tasks'].contains(tab['type'])
-              ? 920
-              : double.infinity,
+          maxWidth: switch (tab['type']) {
+            'note' => context.appearance.editorWidth,
+            'tasks' => context.appearance.listWidth(1040),
+            _ => double.infinity,
+          },
         ),
         child: Column(
           children: [
@@ -536,7 +539,6 @@ extension _ShellContent on _MyHomePageState {
                           tab['title'],
                           tabIcons[tab['type']] ?? Icons.tab,
                         ),
-                        const Text('Пользовательская вкладка'),
                       ],
                     ),
                   ),

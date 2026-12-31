@@ -1,24 +1,7 @@
 part of 'project_workspace.dart';
 
-String _shortDate(String raw) {
-  final date = DateTime.tryParse(raw);
-  if (date == null) return raw;
-  const months = [
-    'янв',
-    'фев',
-    'мар',
-    'апр',
-    'мая',
-    'июн',
-    'июл',
-    'авг',
-    'сен',
-    'окт',
-    'ноя',
-    'дек',
-  ];
-  return '${date.day} ${months[date.month - 1]}';
-}
+String _shortDate(String raw) =>
+    shortCalendarDate(raw, taskDay(DateTime.now()));
 
 extension _ProjectHeader on _WorkspaceState {
   Widget header(List<JsonObject> tree) {
@@ -37,10 +20,30 @@ extension _ProjectHeader on _WorkspaceState {
       }
     }
     final dueTask = nearest;
+    final today = taskDay(DateTime.now());
+    final due = dueTask?['due'] as String?;
+    final late = due != null && due.compareTo(today) < 0;
+    final dueInk = color(
+      late
+          ? VectorColor.danger
+          : due == today
+          ? VectorColor.accent
+          : VectorColor.text2,
+    );
+    final when = due == null
+        ? ''
+        : due == today
+        ? context.ui('Сегодня')
+        : due == taskDay(DateTime.now(), offset: 1)
+        ? context.ui('Завтра')
+        : shortCalendarDate(due, today);
     final lab = widget.lab != null;
     return LayoutBuilder(
       builder: (_, box) {
-        final compact = box.maxWidth < 550;
+        final compact = box.maxWidth < 630;
+        final deadline = late && box.maxWidth > 860
+            ? '${context.appearance.english ? "Overdue" : "Просрочено"} · $when'
+            : when;
         final titleBar = Row(
           children: [
             Expanded(
@@ -146,16 +149,19 @@ extension _ProjectHeader on _WorkspaceState {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         VectorIcon(
-                          Icons.schedule,
+                          late ? Icons.schedule : Icons.calendar_today_outlined,
                           size: 15,
-                          color: color(VectorColor.text3),
+                          color: dueInk,
                         ),
                         if (!compact)
                           Text(
-                            '  ${_shortDate(dueTask['due'])}',
+                            '  $deadline',
                             style: TextStyle(
-                              fontSize: 12,
-                              color: color(VectorColor.text2),
+                              fontSize: 12.5,
+                              fontWeight: late
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: dueInk,
                             ),
                           ),
                       ],
@@ -278,7 +284,8 @@ extension _ProjectHeader on _WorkspaceState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             titleBar,
-            if (!lab) _brief(box.maxWidth),
+            if (!lab && (view != ProjectView.chat || box.maxWidth > 500))
+              _brief(box.maxWidth),
             const SizedBox(height: 6),
             tabs,
             Divider(height: 1, thickness: 1, color: color(VectorColor.stroke2)),

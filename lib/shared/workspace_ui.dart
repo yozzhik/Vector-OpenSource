@@ -68,35 +68,28 @@ class WorkspaceTitle extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: small
-                ? 26
-                : compact
-                ? 30
-                : 36,
+          SizedBox(
+            width: small ? 20 : 26,
             height: small
                 ? 26
                 : compact
                 ? 30
                 : 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: context.surfaceTint(ink, amount: .13),
-              borderRadius: BorderRadius.circular(small ? 7 : 10),
-            ),
-            child: ExcludeSemantics(
-              child: VectorIcon(
-                icon,
-                size: small
-                    ? 15
-                    : compact
-                    ? 18
-                    : 21,
-                color: ink,
+            child: Center(
+              child: ExcludeSemantics(
+                child: VectorIcon(
+                  icon,
+                  size: small
+                      ? 16
+                      : compact
+                      ? 20
+                      : 22,
+                  color: ink,
+                ),
               ),
             ),
           ),
-          SizedBox(width: small ? 8 : 11),
+          SizedBox(width: small ? 6 : 10),
           Flexible(
             child: Text(
               context.ui(title),
@@ -177,21 +170,8 @@ class WorkspaceEmpty extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DecoratedBox(
-                  decoration: context.workPanel(
-                    tone: c(VectorColor.accent),
-                    radius: 16,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: VectorIcon(
-                      icon,
-                      size: 27,
-                      color: c(VectorColor.accent),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
+                VectorIcon(icon, size: 27, color: c(VectorColor.accent)),
+                const SizedBox(height: 12),
                 Text(
                   title,
                   textAlign: TextAlign.center,

@@ -269,28 +269,58 @@ extension _Board on _WorkspaceState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            if (staged || groups.isNotEmpty)
-              filter(
-                'Фильтр по этапу или группе',
-                boardFilter,
-                labels,
-                (id) => refresh(() => boardFilter = id),
-                prefix:
-                    staged &&
-                        (boardFilter == 'all' ||
-                            stageNames.containsKey(boardFilter))
-                    ? 'Этап: '
-                    : 'Группа: ',
-              ),
-            if (members.length > 1) peopleFilter(),
-          ],
+        const SizedBox(height: 9),
+        LayoutBuilder(
+          builder: (_, available) => Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              if (staged || groups.isNotEmpty)
+                filter(
+                  'Фильтр по этапу или группе',
+                  boardFilter,
+                  labels,
+                  (id) => refresh(() => boardFilter = id),
+                  prefix:
+                      staged &&
+                          (boardFilter == 'all' ||
+                              stageNames.containsKey(boardFilter))
+                      ? 'Этап: '
+                      : 'Группа: ',
+                ),
+              if (members.length > 1) peopleFilter(),
+              if (available.maxWidth < 864)
+                for (final side in [-1, 1])
+                  IconButton(
+                    key: ValueKey('board-slide-$side'),
+                    tooltip: side < 0
+                        ? 'Предыдущая колонка'
+                        : 'Следующая колонка',
+                    icon: VectorIcon(
+                      side < 0 ? Icons.chevron_left : Icons.chevron_right,
+                      size: 16,
+                    ),
+                    onPressed: () {
+                      if (!_boardScroll.hasClients) return;
+                      final next = (_boardScroll.offset + 292 * side).clamp(
+                        0.0,
+                        _boardScroll.position.maxScrollExtent,
+                      );
+                      if (MediaQuery.disableAnimationsOf(context)) {
+                        _boardScroll.jumpTo(next);
+                      } else {
+                        _boardScroll.animateTo(
+                          next,
+                          duration: const Duration(milliseconds: 160),
+                          curve: Curves.easeOutCubic,
+                        );
+                      }
+                    },
+                  ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 7),
         Expanded(
           child: LayoutBuilder(
             builder: (_, c) {
@@ -301,6 +331,7 @@ extension _Board on _WorkspaceState {
                 double.infinity,
               );
               return SingleChildScrollView(
+                controller: _boardScroll,
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

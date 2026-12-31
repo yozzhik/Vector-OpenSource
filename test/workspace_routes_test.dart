@@ -90,7 +90,11 @@ Future<void> mount(
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = size;
-  final id = page == AppPage.project
+  final id =
+      page == AppPage.project ||
+          page == AppPage.projectChat ||
+          page == AppPage.projectCalendar ||
+          page == AppPage.projectBoard
       ? 'p'
       : page == AppPage.note
       ? 'p/n'
@@ -112,6 +116,186 @@ void prepare(WidgetTester t) {
 }
 
 void main() {
+  testWidgets(
+    'Lab graph has a keyboard list and opens the exact note on Enter',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      s.project['notes'].add(<String, dynamic>{
+        'id': 'n2',
+        'title': 'Черновик',
+        'body': 'Вторая версия',
+      });
+      await mount(t, s, AppPage.note);
+      await tap(t, find.text('Карта связей'));
+      await tap(t, find.byTooltip('Список связей'));
+      final target = key('graph-note:p:n2');
+      expect(target, findsOneWidget);
+      Focus.of(
+        t.element(find.descendant(of: target, matching: find.text('Черновик'))),
+      ).requestFocus();
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.textContaining('Вторая версия'), findsWidgets);
+    },
+  );
+
+  testWidgets('Settings jumps to backup and retains access to appearance', (
+    t,
+  ) async {
+    prepare(t);
+    await mount(
+      t,
+      _Store(),
+      AppPage.settings,
+      size: const Size(800, 712),
+      look: const VectorAppearance(scale: 150),
+    );
+    await tap(t, key('settings-jump'));
+    await tap(t, find.text('Резервная копия для себя').last);
+    expect(find.text('Экспорт в файл').hitTestable(), findsOneWidget);
+    expect(find.text('Внешний вид'), findsOneWidget);
+  });
+  testWidgets('Small board reaches last column with one click per column', (
+    t,
+  ) async {
+    prepare(t);
+    await mount(
+      t,
+      _Store(),
+      AppPage.projectBoard,
+      size: const Size(800, 712),
+      look: const VectorAppearance(scale: 150),
+    );
+    await tap(t, key('board-slide-1'));
+    await tap(t, key('board-slide-1'));
+    expect(t.getRect(key('column-done')).right, lessThanOrEqualTo(800));
+    await tap(t, key('board-slide--1'));
+    await tap(t, key('board-slide--1'));
+    expect(t.getRect(key('column-todo')).left, greaterThanOrEqualTo(0));
+  });
+  for (final route in [AppPage.events, AppPage.projectCalendar]) {
+    testWidgets(
+      'Narrow calendar can isolate a week without losing the month $route',
+      (t) async {
+        prepare(t);
+        await mount(
+          t,
+          _Store(),
+          route,
+          size: const Size(800, 712),
+          look: const VectorAppearance(scale: 150),
+        );
+        final cells = find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key as ValueKey<String>).value.startsWith('calendar-day:'),
+        );
+        final before = cells.evaluate().length;
+        expect(before, greaterThanOrEqualTo(28));
+        await tap(t, key('calendar-week-grid'));
+        expect(cells, findsNWidgets(7));
+        await tap(t, key('calendar-week-grid'));
+        expect(cells, findsNWidgets(before));
+      },
+    );
+  }
+
+  testWidgets(
+    'Workspace changes between compact rows and cards without changing data',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.projects);
+      final row = key('project-list-p');
+      expect(row, findsOneWidget);
+      await tap(t, key('projects-layout'));
+      expect(row, findsNothing);
+      await tap(t, key('projects-layout'));
+      expect(row, findsOneWidget);
+      await tap(t, row);
+      expect(find.text('Проверить тираж'), findsWidgets);
+    },
+  );
+
+  for (final narrow in [false, true]) {
+    testWidgets(
+      'Lab task pane keeps document, filters, checks access. Narrow $narrow',
+      (t) async {
+        prepare(t);
+        final s = _Store();
+        await mount(
+          t,
+          s,
+          AppPage.note,
+          size: narrow ? const Size(800, 712) : const Size(1680, 968),
+          look: VectorAppearance(scale: narrow ? 150 : 100),
+        );
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await t.sendKeyEvent(LogicalKeyboardKey.keyE);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pumpAndSettle();
+        final body = key('note-body-input');
+        await t.enterText(body, '# Идея с полями');
+        await tap(t, key('lab-tasks-toggle'));
+        await tap(t, key('lab-check-t'));
+        expect(s.task['status'], 'done');
+        expect(key('lab-row-t'), findsNothing);
+        await tap(t, key('lab-filter-2'));
+        expect(key('lab-row-t'), findsOneWidget);
+        await tap(t, key('lab-task-add'));
+        await t.enterText(key('lab-task-title'), 'Новое дело');
+        await tap(t, find.text('Добавить').last);
+        expect(find.text('Новое дело'), findsOneWidget);
+        expect(s.document.data['tasks'].last['projectId'], 'p');
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        expect(key('lab-task-add'), findsNothing);
+        expect(find.text('# Идея с полями'), findsOneWidget);
+        await tap(t, key('lab-tasks-toggle'));
+        await tap(t, key('lab-task-add'));
+        await t.enterText(key('lab-task-title'), 'Уже нельзя');
+        s.project['members'] = ['other'];
+        await tap(t, find.text('Добавить').last);
+        expect(s.document.data['tasks'], hasLength(2));
+      },
+    );
+  }
+  testWidgets(
+    'Project chat keeps input and send inside the visible area at 150%',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(
+        t,
+        s,
+        AppPage.projectChat,
+        size: const Size(800, 650),
+        look: const VectorAppearance(scale: 150),
+      );
+      final input = find.byType(TextField);
+      expect(input.hitTestable(), findsOneWidget);
+      final send = find.byTooltip('Отправить');
+      expect(send.hitTestable(), findsOneWidget);
+      await t.enterText(input, 'Проверить тираж');
+      await t.pumpAndSettle();
+      await t.tap(send);
+      await t.pumpAndSettle();
+      expect(s.document.data['chat'].single['room'], 'p');
+      expect(s.document.data['chat'].single['text'], 'Проверить тираж');
+    },
+  );
+  testWidgets('Project header distinguishes overdue dates and keeps the year', (
+    t,
+  ) async {
+    prepare(t);
+    final s = _Store();
+    s.task['due'] = '2000-12-31';
+    await mount(t, s, AppPage.project);
+    expect(find.textContaining('Просрочено · 31 дек 2000'), findsOneWidget);
+  });
+
   testWidgets(
     'List width is relative to the remaining desktop. Each splitter saves independently',
     (t) async {

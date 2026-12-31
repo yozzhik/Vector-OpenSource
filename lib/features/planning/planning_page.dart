@@ -758,7 +758,9 @@ class _PlanningPageState extends State<PlanningPage> {
 
           Expanded(
             child: DecoratedBox(
-              decoration: context.workPanel(base: VectorColor.bg1),
+              decoration: nodes.isEmpty
+                  ? const BoxDecoration()
+                  : context.workPanel(base: VectorColor.bg1),
               child: Padding(
                 padding: const EdgeInsets.all(1),
                 child: ClipRRect(

@@ -187,7 +187,41 @@ class ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
-  Widget card(JsonObject p) {
+  bool? _listMode;
+  Widget _menu(JsonObject p) => PopupMenuButton<String>(
+    tooltip: 'Действия с проектом',
+    enabled: !busy,
+    onSelected: (action) async {
+      if (action == 'edit') {
+        await edit(existing: p);
+        return;
+      }
+      if (action == 'child') {
+        await edit(parentId: p['id']);
+        return;
+      }
+      final old = p[action];
+      await persist(() => p[action] = old != true, () => p[action] = old);
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(value: 'edit', child: Text('Свойства проекта')),
+      if (p['parentId'] == null && p['archived'] != true)
+        const PopupMenuItem(value: 'child', child: Text('Новый подпроект')),
+      PopupMenuItem(
+        value: 'hidden',
+        child: Text(p['hidden'] == true ? 'Вернуть в список' : 'Скрыть'),
+      ),
+      PopupMenuItem(
+        value: 'archived',
+        child: Text(
+          p['archived'] == true ? 'Вернуть из архива' : 'Архивировать',
+        ),
+      ),
+    ],
+    icon: const Icon(Icons.more_horiz, size: 16),
+  );
+
+  Widget _project(JsonObject p, {required bool list}) {
     final c = count(p), color = context.appearance.color;
     final tint = _color(p['color']?.toString() ?? '');
     final today = DateTime.now().toIso8601String().substring(0, 10);
@@ -203,6 +237,109 @@ class ProjectsPageState extends State<ProjectsPage> {
           ? VectorColor.accent
           : VectorColor.text3,
     );
+    final caption = complete
+        ? 'Все задачи выполнены'
+        : c.total == 0
+        ? 'Пока нет задач'
+        : due == null || due.isEmpty
+        ? 'Без срока'
+        : due == today
+        ? 'Сегодня'
+        : '${late ? "Просрочено · " : ""}${shortCalendarDate(due, today)}';
+    if (list) {
+      return GestureDetector(
+        onSecondaryTapDown: (e) => widget.onContext?.call(p, e.globalPosition),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: ValueKey('project-list-${p['id']}'),
+            onTap: () => widget.open(p['id']),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                vertical: context.appearance.compact ? 3 : 8,
+                horizontal: 12,
+              ),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: color(VectorColor.stroke1)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: tint,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 5,
+                    child: Text(
+                      p['title']?.toString() ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: c.total == 0
+                        ? const SizedBox.shrink()
+                        : Row(
+                            children: [
+                              Text(
+                                '${c.done} / ${c.total}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: color(VectorColor.text2),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Flexible(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 145,
+                                  ),
+                                  child: LinearProgressIndicator(
+                                    value: c.done / c.total,
+                                    minHeight: 4,
+                                    backgroundColor: color(VectorColor.stroke2),
+                                    color: complete
+                                        ? color(VectorColor.success)
+                                        : tint,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 186,
+                    child: Text(
+                      caption,
+                      maxLines: 2,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(color: tone, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  _menu(p),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       onSecondaryTapDown: (e) => widget.onContext?.call(p, e.globalPosition),
       child: Material(
@@ -242,51 +379,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                         ),
                       ),
                     ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Действия с проектом',
-                      enabled: !busy,
-                      onSelected: (action) async {
-                        if (action == 'edit') {
-                          await edit(existing: p);
-                          return;
-                        }
-                        if (action == 'child') {
-                          await edit(parentId: p['id']);
-                          return;
-                        }
-                        final old = p[action];
-                        await persist(
-                          () => p[action] = old != true,
-                          () => p[action] = old,
-                        );
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: Text('Свойства проекта'),
-                        ),
-                        if (p['parentId'] == null && p['archived'] != true)
-                          const PopupMenuItem(
-                            value: 'child',
-                            child: Text('Новый подпроект'),
-                          ),
-                        PopupMenuItem(
-                          value: 'hidden',
-                          child: Text(
-                            p['hidden'] == true ? 'Вернуть в список' : 'Скрыть',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'archived',
-                          child: Text(
-                            p['archived'] == true
-                                ? 'Вернуть из архива'
-                                : 'Архивировать',
-                          ),
-                        ),
-                      ],
-                      icon: const Icon(Icons.more_horiz, size: 16),
-                    ),
+                    _menu(p),
                   ],
                 ),
                 if (c.total > 0) ...[
@@ -297,7 +390,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                       Text(
                         '${pct(c)}%',
                         style: TextStyle(
-                          fontSize: context.appearance.compact ? 23 : 28,
+                          fontSize: context.appearance.compact ? 17 : 20,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -.8,
                         ),
@@ -318,7 +411,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                   ),
                   LinearProgressIndicator(
                     value: c.done / c.total,
-                    minHeight: 6,
+                    minHeight: 4,
                     borderRadius: BorderRadius.circular(5),
                     color: complete ? color(VectorColor.success) : tint,
                   ),
@@ -387,6 +480,13 @@ class ProjectsPageState extends State<ProjectsPage> {
               1,
               20,
             );
+            final canList = bounds.maxWidth >= 680;
+            final list =
+                canList &&
+                (_listMode ??
+                    (context.appearance.compact ||
+                        roots.length >= 4 ||
+                        bounds.maxWidth >= 1040));
             return CustomScrollView(
               slivers: [
                 SliverPadding(
@@ -400,6 +500,21 @@ class ProjectsPageState extends State<ProjectsPage> {
                         Wrap(
                           spacing: 8,
                           children: [
+                            if (canList && roots.isNotEmpty)
+                              IconButton(
+                                key: const ValueKey('projects-layout'),
+                                tooltip: list
+                                    ? 'Показать карточки'
+                                    : 'Показать списком',
+                                onPressed: () =>
+                                    setState(() => _listMode = !list),
+                                icon: Icon(
+                                  list
+                                      ? Icons.grid_view_rounded
+                                      : Icons.format_list_bulleted,
+                                  size: 19,
+                                ),
+                              ),
                             PopupMenuButton<String>(
                               tooltip: 'Сортировка проектов',
                               onSelected: sort,
@@ -482,20 +597,32 @@ class ProjectsPageState extends State<ProjectsPage> {
                       ),
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
-                      sliver: SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisExtent:
-                              (context.appearance.compact ? 144.0 : 164.0) +
-                              (MediaQuery.textScalerOf(context).scale(14) - 14)
-                                      .clamp(0, double.infinity) *
-                                  6,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: group.value.length,
-                        itemBuilder: (_, i) => card(group.value[i]),
-                      ),
+                      sliver: list
+                          ? SliverList.builder(
+                              itemCount: group.value.length,
+                              itemBuilder: (_, i) =>
+                                  _project(group.value[i], list: true),
+                            )
+                          : SliverGrid.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    mainAxisExtent:
+                                        (context.appearance.compact
+                                            ? 136.0
+                                            : 148.0) +
+                                        (MediaQuery.textScalerOf(context)
+                                                        .scale(14) -
+                                                    14)
+                                                .clamp(0, double.infinity) *
+                                            6,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
+                              itemCount: group.value.length,
+                              itemBuilder: (_, i) =>
+                                  _project(group.value[i], list: false),
+                            ),
                     ),
                   ],
               ],

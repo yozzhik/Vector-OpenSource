@@ -229,6 +229,29 @@ extension _LabToolbar on _ProjectNotesState {
                   size: 30,
                 ),
               ),
+            if (materials && _panelAvailable)
+              TextFieldTapRegion(
+                child: KeyedSubtree(
+                  key: const ValueKey('lab-tasks-toggle'),
+                  child: _iconButton(
+                    tooltip: _tasksOpen
+                        ? 'Скрыть задачи проекта'
+                        : 'Задачи проекта',
+                    icon: VectorIcon(
+                      Icons.checklist_rounded,
+                      size: 20,
+                      color: _tasksOpen
+                          ? _color(VectorColor.accent)
+                          : _color(VectorColor.text2),
+                    ),
+                    onPressed: () => _refresh(() {
+                      _drawer = false;
+                      _tasksOpen = !_tasksOpen;
+                    }),
+                    size: 30,
+                  ),
+                ),
+              ),
             if (materials && edit && widget.showNoteTask != null)
               _selectionButton(),
             if (materials && note != null)

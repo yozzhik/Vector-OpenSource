@@ -659,9 +659,7 @@ class TaskListPageState extends State<TaskListPage>
               );
         Widget center(BuildContext context, BoxConstraints space) {
           final wide =
-              (!home ||
-                  _daily.counts[DailyFilter.all] != 0 ||
-                  _memberFilter != null) &&
+              _daily.upcoming.values.any((n) => n > 0) &&
               space.maxWidth >= 940 &&
               bounds.maxHeight >= 515 &&
               MediaQuery.textScalerOf(context).scale(14) <= 17.5;
@@ -736,7 +734,8 @@ class TaskListPageState extends State<TaskListPage>
                           ),
                         ],
                       ),
-                      if (!wide) ...[const SizedBox(height: 9), _filters()],
+                      const SizedBox(height: 9),
+                      _filters(),
                       if (_group != null && !docked)
                         Align(
                           alignment: Alignment.centerLeft,

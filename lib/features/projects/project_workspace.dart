@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../../shared/context_actions.dart';
+import '../../shared/calendar_date.dart';
 
 import 'package:flutter/gestures.dart' show GestureBinding, PointerScrollEvent;
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +24,7 @@ import '../../data/workspace_store.dart';
 import '../calendar/events_page.dart';
 import '../chat/general_chat.dart';
 import '../tasks/list_tasks.dart';
+import '../tasks/task_due_picker.dart' show taskDay;
 import '../tasks/inline_task_fields.dart';
 import '../tasks/task_surface.dart';
 import '../tasks/task_reveal.dart';
@@ -145,6 +147,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
   ProjectView localView = ProjectView.list;
   ProjectView get view => widget.view ?? localView;
   BuildContext? _selectedStage;
+  final _boardScroll = ScrollController();
   final _stageEdges = ValueNotifier((left: false, right: false));
 
   @override
@@ -296,6 +299,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
       saved.expandedScope = expanded ? scope : null;
     }
     _layoutButton.dispose();
+    _boardScroll.dispose();
     _stageEdges.dispose();
     for (final c in _drafts.values) {
       c.dispose();
@@ -807,7 +811,9 @@ class _WorkspaceState extends State<ProjectWorkspace> {
               margin,
               0,
             ),
-            child: size.maxHeight < 520
+            child:
+                (view == ProjectView.list && size.maxHeight < 520 ||
+                    view != ProjectView.chat && size.maxHeight < 330)
                 ? SingleChildScrollView(
                     child: SizedBox(height: 640, child: content),
                   )

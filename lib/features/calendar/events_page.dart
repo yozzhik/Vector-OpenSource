@@ -63,6 +63,7 @@ class EventsPage extends StatefulWidget {
 
 class EventsPageState extends State<EventsPage> {
   final _firstImported = GlobalKey();
+  final _selectedJournal = GlobalKey();
   final _pageScroll = ScrollController();
   final _sideScroll = ScrollController();
 
@@ -136,6 +137,15 @@ class EventsPageState extends State<EventsPage> {
           (reveal || widget.tabMode || (context.size?.width ?? 1000) < 870) &&
           _pageScroll.hasClients) {
         _pageScroll.jumpTo(0);
+        // When controls wrap, even the header of the chosen day can be
+        // below the fold. Scroll only far enough to reach its diary button.
+        final action = _selectedJournal.currentContext;
+        if (action != null && !_sideScroll.hasClients) {
+          Scrollable.ensureVisible(
+            action,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+        }
       }
     });
   }
@@ -219,6 +229,7 @@ class EventsPageState extends State<EventsPage> {
 
   DateTime month = DateTime.now();
   String? selected;
+  bool _weekGrid = false;
   bool agenda = false, busy = false;
   static const months = [
     'Январь',
@@ -473,19 +484,36 @@ class EventsPageState extends State<EventsPage> {
         : interval is Map && interval['allDay'] == false
         ? '${interval['begin']}  ${e['title']}'
         : [e['title'], if ((e['time'] ?? '') != '') e['time']].join(' · ');
-    return Row(
-      children: [
-        Icon(icon, size: 10, color: tint),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: tint, fontSize: 12),
+    // A project colour can be almost white or black. It is an accent, not
+    // necessarily a readable foreground on the active theme's surfaces.
+    final palette = context.appearance;
+    final ink = palette.color(VectorColor.text1);
+    final background = Color.alphaBlend(
+      tint.withValues(alpha: .16),
+      palette.color(VectorColor.bg1),
+    );
+    final a = background.computeLuminance() + .05,
+        b = tint.computeLuminance() + .05;
+    final foreground = palette.contrast || (a > b ? a / b : b / a) < 4.5
+        ? ink
+        : tint;
+    return LayoutBuilder(
+      builder: (_, box) => Row(
+        children: [
+          if (box.maxWidth >= 90) ...[
+            Icon(icon, size: 10, color: foreground),
+            const SizedBox(width: 4),
+          ],
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: foreground, fontSize: 12),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -534,9 +562,13 @@ class EventsPageState extends State<EventsPage> {
       rows.sort(compareTaskDeadlines);
     }
     final eventsByDay = <String, List<JsonObject>>{};
+    final singleWeek = _weekGrid && !agenda;
     final visibleDays = [
-      for (int i = 0; i < count; i++)
-        DateTime.utc(start.year, start.month, start.day + i),
+      if (singleWeek)
+        for (final date in week.days) DateTime.parse('${date}T00:00:00Z')
+      else
+        for (int i = 0; i < count; i++)
+          DateTime.utc(start.year, start.month, start.day + i),
     ];
     final from = isoDay(visibleDays.first), to = isoDay(visibleDays.last);
     for (final e in events) {
@@ -799,7 +831,7 @@ class EventsPageState extends State<EventsPage> {
               alignment: WrapAlignment.center,
               children: [
                 if (widget.openDiary != null && picked.compareTo(today) <= 0)
-                  journal(picked),
+                  KeyedSubtree(key: _selectedJournal, child: journal(picked)),
                 TextButton.icon(
                   key: const ValueKey('calendar-add-selected'),
                   onPressed: busy || _importing ? null : () => edit(),
@@ -959,10 +991,15 @@ class EventsPageState extends State<EventsPage> {
     );
     // Reserve room for the shell, the calendar controls and the confirmation.
     // Busy weeks still grow to fit all event lanes and the existing task rows.
-    final minWeekHeight = widget.tabMode
-        ? 112.0
+    final minWeekHeight = singleWeek
+        ? 90.0
+        : widget.tabMode
+        ? ((MediaQuery.sizeOf(context).height - 370) / weeks.length - 6).clamp(
+            46.0,
+            112.0,
+          )
         : ((MediaQuery.sizeOf(context).height - 368) / weeks.length - 6).clamp(
-            54.0,
+            38.0,
             112.0,
           );
     double weekHeight(int week) {
@@ -999,7 +1036,9 @@ class EventsPageState extends State<EventsPage> {
           overflow: TextOverflow.ellipsis,
         ),
       );
-      if (!widget.tabMode || !canMove(task)) return line;
+      if (!widget.tabMode || !canMove(task)) {
+        return Tooltip(message: task['title'].toString(), child: line);
+      }
       return Tooltip(
         message: 'Изменить срок · перетащите на дату',
         child: Draggable<JsonObject>(
@@ -1146,7 +1185,20 @@ class EventsPageState extends State<EventsPage> {
       children: [
         Row(
           children: [
-            for (final name in ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'])
+            for (final name
+                in visibleDays
+                    .take(7)
+                    .map(
+                      (date) => const [
+                        'ПН',
+                        'ВТ',
+                        'СР',
+                        'ЧТ',
+                        'ПТ',
+                        'СБ',
+                        'ВС',
+                      ][date.weekday - 1],
+                    ))
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(10),
@@ -1316,99 +1368,140 @@ class EventsPageState extends State<EventsPage> {
           children: [
             if (widget.tabMode) drafts,
             if (widget.projectMode) const SizedBox(height: 7),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
               children: [
-                IconButton(
-                  tooltip: 'Предыдущий месяц',
-                  constraints: widget.projectMode
-                      ? const BoxConstraints.tightFor(width: 28, height: 28)
-                      : null,
-                  padding: widget.projectMode ? EdgeInsets.zero : null,
-                  onPressed: () => _shiftMonth(-1),
-                  icon: const VectorIcon(Icons.chevron_left, size: 16),
-                ),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: SizedBox(
-                          width: widget.projectMode ? 158 : null,
-                          child: Text(
-                            '${months[month.month - 1]} ${month.year}',
-                            textAlign: widget.projectMode
-                                ? TextAlign.center
-                                : null,
-                            style: widget.projectMode
-                                ? const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Предыдущий месяц',
+                      constraints: widget.projectMode
+                          ? const BoxConstraints.tightFor(width: 28, height: 28)
+                          : null,
+                      padding: widget.projectMode ? EdgeInsets.zero : null,
+                      onPressed: () => _shiftMonth(-1),
+                      icon: const VectorIcon(Icons.chevron_left, size: 16),
+                    ),
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: SizedBox(
+                              width: widget.projectMode ? 158 : null,
+                              child: Text(
+                                '${months[month.month - 1]} ${month.year}',
+                                textAlign: widget.projectMode
+                                    ? TextAlign.center
+                                    : null,
+                                style: widget.projectMode
+                                    ? const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      )
+                                    : null,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Следующий месяц',
+                            constraints: widget.projectMode
+                                ? const BoxConstraints.tightFor(
+                                    width: 28,
+                                    height: 28,
                                   )
                                 : null,
-                            overflow: TextOverflow.ellipsis,
+                            padding: widget.projectMode
+                                ? EdgeInsets.zero
+                                : null,
+                            onPressed: () => _shiftMonth(1),
+                            icon: const VectorIcon(
+                              Icons.chevron_right,
+                              size: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!agenda)
+                      IconButton(
+                        key: const ValueKey('calendar-week-grid'),
+                        tooltip: _weekGrid
+                            ? 'Весь месяц'
+                            : 'Только выбранная неделя',
+                        isSelected: _weekGrid,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => setState(() => _weekGrid = !_weekGrid),
+                        icon: VectorIcon(
+                          _weekGrid
+                              ? Icons.calendar_month_outlined
+                              : Icons.date_range_outlined,
+                          size: 17,
+                          color: color(
+                            _weekGrid ? VectorColor.accent : VectorColor.text2,
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Следующий месяц',
-                        constraints: widget.projectMode
-                            ? const BoxConstraints.tightFor(
-                                width: 28,
-                                height: 28,
-                              )
-                            : null,
-                        padding: widget.projectMode ? EdgeInsets.zero : null,
-                        onPressed: () => _shiftMonth(1),
-                        icon: const VectorIcon(Icons.chevron_right, size: 16),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.projectMode)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          backgroundColor: color(VectorColor.bg3),
+                          foregroundColor: color(VectorColor.text1),
+                          side: BorderSide(color: color(VectorColor.stroke3)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          minimumSize: const Size(92, 26),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          textStyle: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        icon: const VectorIcon(Icons.add, size: 14),
+                        label: const Text("Событие"),
+                        onPressed: busy ? null : () => edit(),
+                      ),
+                    if (widget.tabMode &&
+                        (!widget.projectMode ||
+                            month.month != DateTime.now().month ||
+                            month.year != DateTime.now().year))
+                      TextButton(
+                        onPressed: () => _pickDay(today, goToday: true),
+                        child: const Text('Сегодня'),
+                      )
+                    else if (!widget.tabMode) ...[
+                      TextButton(
+                        key: const ValueKey('calendar-today'),
+                        onPressed: () => _pickDay(today, goToday: true),
+                        child: const Text('Сегодня'),
+                      ),
+                      VectorViewToggle(
+                        first: _weekGrid ? 'Неделя' : 'Месяц',
+                        second: 'Список',
+                        showSecond: agenda,
+                        onChanged: (value) => setState(() {
+                          agenda = value;
+                          _reveal = null;
+                          _resetLists();
+                          _rememberView();
+                        }),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                if (widget.projectMode)
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      backgroundColor: color(VectorColor.bg3),
-                      foregroundColor: color(VectorColor.text1),
-                      side: BorderSide(color: color(VectorColor.stroke3)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      minimumSize: const Size(92, 26),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      textStyle: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    icon: const VectorIcon(Icons.add, size: 14),
-                    label: const Text("Событие"),
-                    onPressed: busy ? null : () => edit(),
-                  ),
-                if (widget.tabMode &&
-                    (!widget.projectMode ||
-                        month.month != DateTime.now().month ||
-                        month.year != DateTime.now().year))
-                  TextButton(
-                    onPressed: () => _pickDay(today, goToday: true),
-                    child: const Text('Сегодня'),
-                  )
-                else if (!widget.tabMode) ...[
-                  TextButton(
-                    key: const ValueKey('calendar-today'),
-                    onPressed: () => _pickDay(today, goToday: true),
-                    child: const Text('Сегодня'),
-                  ),
-                  VectorViewToggle(
-                    first: 'Месяц',
-                    second: 'Список',
-                    showSecond: agenda,
-                    onChanged: (value) => setState(() {
-                      agenda = value;
-                      _reveal = null;
-                      _resetLists();
-                      _rememberView();
-                    }),
-                  ),
-                ],
               ],
             ),
             if (!pinned) overview,

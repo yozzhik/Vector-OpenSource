@@ -10,6 +10,14 @@ extension _LabNavigation on _ProjectNotesState {
         creatingFolder) {
       return false;
     }
+    if (_tasksOpen &&
+        !_focusMode &&
+        section == 0 &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        suggestions.isEmpty) {
+      _dismissTasks();
+      return true;
+    }
     final kb = HardwareKeyboard.instance;
     if (kb.isControlPressed &&
         kb.isShiftPressed &&
@@ -325,20 +333,49 @@ extension _LabNavigation on _ProjectNotesState {
                 final panelWidth = _narrow
                     ? math.min(310.0, bounds.maxWidth * .86)
                     : value.clamp(212.0, maxPanel);
+                final left = _narrow || !visible ? 0.0 : panelWidth;
+                final tasks =
+                    _tasksOpen &&
+                    !focused &&
+                    section == 0 &&
+                    _panelAvailable &&
+                    !(_narrow && visible);
+                final floating = tasks && bounds.maxWidth - left < 840;
+                final side = math.min(286.0, bounds.maxWidth);
                 return Stack(
                   fit: StackFit.expand,
                   children: [
                     if (!_narrow && (visible || progress > 0))
-                      panel(progress, panelWidth),
+                      ExcludeFocus(
+                        excluding: floating,
+                        child: Stack(children: [panel(progress, panelWidth)]),
+                      ),
                     Positioned.fill(
                       key: const ValueKey('lab-document'),
                       // Only slide the drawer. Reflow long documents once for a dock change.
-                      left: _narrow || !visible ? 0 : panelWidth,
+                      left: left,
+                      right: tasks && !floating ? side : 0,
                       child: ExcludeFocus(
-                        excluding: _narrow && visible,
+                        excluding: floating || _narrow && visible,
                         child: RepaintBoundary(child: content!),
                       ),
                     ),
+                    if (floating)
+                      Positioned.fill(
+                        child: ModalBarrier(
+                          color: Colors.black.withValues(alpha: .28),
+                          onDismiss: _dismissTasks,
+                          semanticsLabel: 'Закрыть список задач',
+                        ),
+                      ),
+                    if (tasks)
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: 0,
+                        width: side,
+                        child: _projectTaskPane(floating),
+                      ),
                     if (_narrow && progress > 0)
                       Positioned.fill(
                         child: GestureDetector(
@@ -352,7 +389,7 @@ extension _LabNavigation on _ProjectNotesState {
                       ),
                     if (_narrow && (visible || progress > 0))
                       panel(progress, panelWidth),
-                    if (!_narrow && visible && progress == 1)
+                    if (!floating && !_narrow && visible && progress == 1)
                       Positioned(
                         left: panelWidth - 3,
                         top: 0,

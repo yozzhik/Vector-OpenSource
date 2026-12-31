@@ -74,7 +74,7 @@ extension _ShellBar on _MyHomePageState {
                     ),
                   ),
                   if (width >= 900 &&
-                      (!crowded || (width > 1190 && tabs.length < 8)))
+                      (tabs.length < 3 || (width > 1350 && tabs.length < 8)))
                     Padding(
                       padding: const EdgeInsets.only(right: 18),
                       child: Text(
@@ -142,12 +142,23 @@ extension _ShellBar on _MyHomePageState {
                               builder: (context, box) {
                                 final available =
                                     box.maxWidth / tabs.length - 2;
-                                // Allow all titles to fit when there is room for usable labels.
-                                // Otherwise keep them readable and scroll the strip.
-                                final tabWidth = crowded && available < 115
-                                    ? (width < 700 ? 139.0 : 166.0)
-                                    : available.clamp(90.0, 216.0);
+                                // Fit whole tabs between the two paging controls.
+                                final paged =
+                                    available < (crowded ? 115 : 90) &&
+                                    tabs.length > 1;
+                                final viewport = (box.maxWidth - 48).clamp(
+                                  78.0,
+                                  double.infinity,
+                                );
+                                final visible =
+                                    (viewport / (width < 700 ? 108 : 132))
+                                        .floor()
+                                        .clamp(1, tabs.length);
+                                final tabWidth = paged
+                                    ? viewport / visible - 2
+                                    : available.clamp(76.0, 216.0);
                                 return _TabStrip(
+                                  stride: paged ? tabWidth + 2 : null,
                                   tabs: tabs,
                                   active: _session.active,
                                   item: (tab, position, node, focusAt) =>
@@ -158,6 +169,7 @@ extension _ShellBar on _MyHomePageState {
                                         tab: tab,
                                         active: tab == _session.active,
                                         width: tabWidth,
+                                        fill: paged,
                                         position: position,
                                         icon: icon(tab.route),
                                         title: tabTitle(
@@ -589,6 +601,7 @@ class _TabChip extends StatefulWidget {
     required this.tab,
     required this.active,
     required this.width,
+    required this.fill,
     required this.position,
     required this.focusNode,
     required this.focusAt,
@@ -607,6 +620,7 @@ class _TabChip extends StatefulWidget {
   final FocusNode focusNode;
   final ValueChanged<int> focusAt;
   final double width;
+  final bool fill;
   final IconData icon;
   final String title, hint;
   final VoidCallback open, close, unpin;
@@ -692,7 +706,7 @@ class _TabChipState extends State<_TabChip> {
                 child: Container(
                   height: 32,
                   constraints: BoxConstraints(
-                    minWidth: 76,
+                    minWidth: widget.fill ? widget.width : 76,
                     maxWidth: widget.width,
                   ),
                   foregroundDecoration: BoxDecoration(

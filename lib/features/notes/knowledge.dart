@@ -40,6 +40,20 @@ class KnowledgePage extends StatefulWidget {
 
 class _KnowledgeState extends State<KnowledgePage> {
   late final library = PersonalKnowledge(widget.store.document);
+  final _activeTabKey = GlobalKey();
+  String _breadcrumb(JsonObject note) {
+    final path = [name(note)];
+    final seen = <String>{};
+    var id = note['folder'];
+    while (id is String && seen.add(id)) {
+      final f = library.resolve(id);
+      if (f == null || f['kind'] != 'folder') break;
+      path.insert(0, name(f));
+      id = f['folder'];
+    }
+    return path.join(' / ');
+  }
+
   List<String> get _tabs => widget.session.tabs;
   Set<String> get folded => widget.session.folded;
   final title = TextEditingController(),
@@ -189,6 +203,16 @@ class _KnowledgeState extends State<KnowledgePage> {
     drawer = false;
     reading = false;
     if (!initial) refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !current || active != n || n == null) return;
+      final tab = _activeTabKey.currentContext;
+      if (tab != null) {
+        Scrollable.of(
+          tab,
+          axis: Axis.horizontal,
+        ).position.ensureVisible(tab.findRenderObject()!, alignment: .5);
+      }
+    });
   }
 
   Future<String?> ask(String label, [String value = '']) async {
@@ -543,58 +567,68 @@ class _KnowledgeState extends State<KnowledgePage> {
                               ),
                       ),
                     Expanded(
-                      child: ListView(
+                      child: SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         primary: false,
-                        children: [
-                          for (final id in _tabs)
-                            if (library.resolve(id) case final note?)
-                              Center(
-                                child: Container(
-                                  margin: const EdgeInsets.only(left: 5),
-                                  decoration: BoxDecoration(
-                                    color: note == n
-                                        ? c(VectorColor.accentSoft)
-                                        : null,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      TextButton(
-                                        onPressed: () => select(note),
-                                        child: ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 145,
-                                          ),
-                                          child: Text(
-                                            name(note),
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c(
-                                                note == n
-                                                    ? VectorColor.accent
-                                                    : VectorColor.text2,
+                        child: Row(
+                          children: [
+                            for (final id in _tabs)
+                              if (library.resolve(id) case final note?)
+                                Tooltip(
+                                  key: note == n
+                                      ? _activeTabKey
+                                      : ValueKey('personal-tab-$id'),
+                                  message: _breadcrumb(note),
+                                  child: Center(
+                                    child: Container(
+                                      margin: const EdgeInsets.only(left: 5),
+                                      decoration: BoxDecoration(
+                                        color: note == n
+                                            ? c(VectorColor.accentSoft)
+                                            : null,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          TextButton(
+                                            onPressed: () => select(note),
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxWidth: 145,
+                                              ),
+                                              child: Text(
+                                                name(note),
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: c(
+                                                    note == n
+                                                        ? VectorColor.accent
+                                                        : VectorColor.text2,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
+                                          icon(Icons.close, 'Закрыть', () {
+                                            _tabs.remove(id);
+                                            offsets.remove(id);
+                                            if (note == n) {
+                                              select(
+                                                library.resolve(
+                                                  _tabs.lastOrNull,
+                                                ),
+                                              );
+                                            } else {
+                                              refresh();
+                                            }
+                                          }),
+                                        ],
                                       ),
-                                      icon(Icons.close, 'Закрыть', () {
-                                        _tabs.remove(id);
-                                        offsets.remove(id);
-                                        if (note == n) {
-                                          select(
-                                            library.resolve(_tabs.lastOrNull),
-                                          );
-                                        } else {
-                                          refresh();
-                                        }
-                                      }),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     icon(

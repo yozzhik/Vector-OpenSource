@@ -6,11 +6,13 @@ class _TabStrip extends StatefulWidget {
   const _TabStrip({
     required this.tabs,
     required this.active,
+    required this.stride,
     required this.item,
   });
 
   final List<WorkingTab> tabs;
   final WorkingTab active;
+  final double? stride;
   final Widget Function(
     WorkingTab tab,
     int index,
@@ -67,7 +69,17 @@ class _TabStripState extends State<_TabStrip> {
 
   void _move(double delta) {
     final p = _scroll.position;
-    _scroll.jumpTo((p.pixels + delta).clamp(0, p.maxScrollExtent));
+    final step = widget.stride;
+    final to = step == null
+        ? p.pixels + delta
+        : ((p.pixels / step).round() +
+                  delta.sign *
+                      (delta.abs() / step).round().clamp(
+                        1,
+                        widget.tabs.length,
+                      )) *
+              step;
+    _scroll.jumpTo(to.clamp(0.0, p.maxScrollExtent).toDouble());
   }
 
   void _focusAt(int index) {

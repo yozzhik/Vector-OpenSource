@@ -42,7 +42,7 @@ class _FocusPageState extends State<FocusPage> {
     final color = context.appearance.color;
     Widget card(JsonObject item, int index, double width) {
       final links = item['links'] as List? ?? [];
-      final rows = focusLinks(item).toList();
+      final rows = focusLinks(item).where(targets.containsKey).toList();
       final (:done, :total) = focusProgress(rows, targets);
       return Container(
         key: ValueKey(item['id']),
@@ -65,14 +65,16 @@ class _FocusPageState extends State<FocusPage> {
                   ),
                 ),
                 const Spacer(),
-                SizedBox(
-                  width: 72,
-                  child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : done / total,
+                if (total > 0) ...[
+                  SizedBox(
+                    width: 72,
+                    child: LinearProgressIndicator(
+                      value: total == 0 ? 0 : done / total,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text('$done/$total'),
+                  const SizedBox(width: 6),
+                  Text('$done/$total'),
+                ],
                 IconButton(
                   tooltip: 'Удалить приоритет',
                   icon: const Icon(Icons.delete_outline, size: 15),
@@ -117,7 +119,7 @@ class _FocusPageState extends State<FocusPage> {
             const SizedBox(height: 8),
             TextFormField(
               initialValue: item['note'],
-              minLines: 3,
+              minLines: 1,
               maxLines: null,
               decoration: const InputDecoration.collapsed(
                 hintText: 'Почему это важно и что значит «решено»',
@@ -127,7 +129,7 @@ class _FocusPageState extends State<FocusPage> {
                 persist();
               },
             ),
-            const Divider(),
+            if (rows.isNotEmpty) const Divider(),
             for (final key in rows)
               if (targets.containsKey(key))
                 Row(
@@ -141,27 +143,28 @@ class _FocusPageState extends State<FocusPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(targets[key]!.title),
-                              Row(
-                                children: [
-                                  SizedBox(
-                                    width: 72,
-                                    child: LinearProgressIndicator(
-                                      value: targets[key]!.total == 0
-                                          ? 0
-                                          : targets[key]!.done /
-                                                targets[key]!.total,
+                              if (rows.length > 1 && targets[key]!.total > 0)
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 72,
+                                      child: LinearProgressIndicator(
+                                        value: targets[key]!.total == 0
+                                            ? 0
+                                            : targets[key]!.done /
+                                                  targets[key]!.total,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '${targets[key]!.done} из ${targets[key]!.total}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: color(VectorColor.text3),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${targets[key]!.done} из ${targets[key]!.total}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: color(VectorColor.text3),
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
                             ],
                           ),
                         ),
@@ -236,7 +239,27 @@ class _FocusPageState extends State<FocusPage> {
         child: ListView(
           padding: const EdgeInsets.all(32),
           children: [
-            const WorkspaceTitle('Приоритеты', Icons.track_changes),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
+              children: [
+                const WorkspaceTitle('Приоритеты', Icons.track_changes),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.add, size: 15),
+                  label: const Text('Добавить приоритет'),
+                  onPressed: () => change(() {
+                    editing = newEntityId('f');
+                    priorities.add({
+                      'id': editing,
+                      'title': 'Новый приоритет',
+                      'note': '',
+                      'links': [],
+                    });
+                  }),
+                ),
+              ],
+            ),
             if (priorities.isEmpty)
               const WorkspaceEmpty(
                 Icons.flag_outlined,
@@ -255,30 +278,18 @@ class _FocusPageState extends State<FocusPage> {
                   runSpacing: 14,
                   children: [
                     for (var i = 0; i < priorities.length; i++)
-                      card(priorities[i], i, (c.maxWidth - (n - 1) * 14) / n),
+                      card(
+                        priorities[i],
+                        i,
+                        ((c.maxWidth - (n - 1) * 14) / n)
+                            .clamp(0, 620)
+                            .toDouble(),
+                      ),
                   ],
                 );
               },
             ),
             const SizedBox(height: 14),
-            Align(
-              alignment: priorities.isEmpty
-                  ? Alignment.center
-                  : Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.add, size: 15),
-                label: const Text('Добавить приоритет'),
-                onPressed: () => change(() {
-                  editing = newEntityId('f');
-                  priorities.add({
-                    'id': editing,
-                    'title': 'Новый приоритет',
-                    'note': '',
-                    'links': [],
-                  });
-                }),
-              ),
-            ),
           ],
         ),
       ),

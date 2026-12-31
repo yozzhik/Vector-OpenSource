@@ -296,7 +296,24 @@ class _DraftState extends State<_Draft> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        line('Источники', size: 17, bold: true),
+        Row(
+          children: [
+            Expanded(child: line('Источники', size: 17, bold: true)),
+            Text(
+              '${entries.length}',
+              style: TextStyle(
+                fontSize: 13,
+                color: context.appearance.color(VectorColor.text3),
+              ),
+            ),
+            if (query.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Сбросить поиск источников',
+                icon: const Icon(Icons.close, size: 15),
+                onPressed: () => setState(query.clear),
+              ),
+          ],
+        ),
         const SizedBox(height: 12),
         field(query, 'Найти по названию', search: true),
         const SizedBox(height: 10),
@@ -364,6 +381,7 @@ class _DraftState extends State<_Draft> {
               ? const WorkspaceEmpty(
                   Icons.layers_outlined,
                   'Добавьте материалы слева',
+                  hint: 'Выберите проект или отдельные задачи. Здесь появится состав запроса.',
                 )
               : ListView(
                   primary: false,

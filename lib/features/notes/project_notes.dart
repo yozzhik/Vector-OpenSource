@@ -23,6 +23,9 @@ import '../../domain/note_search.dart';
 import '../../domain/task_center.dart' show TaskActionTarget;
 import '../../domain/note_markdown.dart';
 import '../../domain/task_source.dart';
+import '../../domain/task_status.dart';
+import '../../domain/task_list_target.dart';
+import '../tasks/list_tasks.dart' show createListTask;
 import '../projects/projects.dart';
 import 'note_preview.dart';
 import '../../shared/quote_menu.dart';
@@ -45,6 +48,7 @@ part 'lab_matches.dart';
 part 'lab_toolbar.dart';
 part 'lab_menu.dart';
 part 'lab_tasks.dart';
+part 'lab_task_panel.dart';
 part 'lab_import.dart';
 
 const _labRowHeight = 28.0;
@@ -77,6 +81,7 @@ class ProjectNotes extends StatefulWidget {
     this.store,
     this.pickMarkdown,
     this.showNoteTask,
+    this.commitTask,
     this.openTask,
     this.reveal,
     this.searchRequest,
@@ -94,6 +99,7 @@ class ProjectNotes extends StatefulWidget {
   final Iterable<Object>? openEditors;
   final Future<List<String>> Function()? pickMarkdown;
   final ShowNoteTask? showNoteTask;
+  final Future<bool> Function(VoidCallback, VoidCallback)? commitTask;
   final ValueChanged<JsonObject>? openTask;
   final RevealQuote? reveal;
   final LabBacklinkRequest? backlink;
@@ -125,6 +131,8 @@ class _ProjectNotesState extends State<ProjectNotes>
   bool _folded = false, _drawer = false, _narrow = false;
   _LibraryView _library = _LibraryView.tree;
   bool _focusMode = false;
+  bool _tasksOpen = false, _tasksBusy = false;
+  int _taskFilter = 1;
   String? _outlineSource;
   JsonObject? _outlineNote;
   List<NoteHeading> _readerSections = const [];

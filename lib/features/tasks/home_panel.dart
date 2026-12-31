@@ -55,7 +55,8 @@ extension _HomePanel on TaskListPageState {
         child: Material(
           borderRadius: BorderRadius.circular(7),
           animationDuration: Duration.zero,
-          color: selected && id != 'person-all' && id != 'group-all'
+          color:
+              selected && id != 'person-all' && id != 'group-all' && id != 'all'
               ? c(VectorColor.accentSoft)
               : Colors.transparent,
           child: InkWell(

@@ -79,7 +79,7 @@ extension _Today on OverviewPageState {
         ? 'Сегодня'
         : raw == isoDay(DateTime(now.year, now.month, now.day + 1))
         ? 'Завтра'
-        : '${date.isBefore(now) ? "Просрочено · " : "До "}${date.day.toString().padLeft(2, "0")}.${date.month.toString().padLeft(2, "0")}.${date.year}';
+        : '${date.isBefore(now) ? "Просрочено · " : "До "}${shortCalendarDate(raw, isoDay(now))}';
     return task['priority'] == 'high'
         ? '$deadline   ·   Высокая важность'
         : deadline;

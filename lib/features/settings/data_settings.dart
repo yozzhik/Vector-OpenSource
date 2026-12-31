@@ -12,6 +12,7 @@ import 'interface_settings.dart';
 import '../projects/task_columns.dart';
 import '../tabs/custom_tabs.dart' show tabIcons, tabTypes;
 import '../../shared/vector_palette.dart';
+import '../../shared/vector_icon.dart';
 import '../../data/workspace_store.dart';
 import '../../data/project_package.dart';
 
@@ -31,6 +32,10 @@ class _DataSettingsState extends State<DataSettings> {
   bool _busy = false;
   bool _projectOperation = false;
   bool _savingPreference = false;
+  final _sidebarAnchor = GlobalKey(),
+      _shareAnchor = GlobalKey(),
+      _backupAnchor = GlobalKey(),
+      _statsAnchor = GlobalKey();
   String? _appearanceError;
   String? _interfaceError;
 
@@ -338,9 +343,59 @@ class _DataSettingsState extends State<DataSettings> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  WorkspaceTitle(
-                    context.ui('Настройки'),
-                    Icons.settings_outlined,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: WorkspaceTitle(
+                          context.ui('Настройки'),
+                          Icons.settings_outlined,
+                        ),
+                      ),
+                      PopupMenuButton<GlobalKey>(
+                        key: const ValueKey('settings-jump'),
+                        tooltip: context.ui('Перейти к разделу'),
+                        onSelected: (key) {
+                          final anchor = key.currentContext;
+                          if (anchor != null) {
+                            Scrollable.ensureVisible(
+                              anchor,
+                              alignment: .03,
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 180),
+                            );
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          for (final (anchor, title) in [
+                            (_sidebarAnchor, 'Боковая панель'),
+                            (_shareAnchor, 'Обмен проектом'),
+                            (_backupAnchor, 'Резервная копия для себя'),
+                            (_statsAnchor, 'Данные'),
+                          ])
+                            PopupMenuItem(
+                              value: anchor,
+                              child: Text(context.ui(title)),
+                            ),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                context.ui('Разделы'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              const SizedBox(width: 5),
+                              const VectorIcon(Icons.expand_more, size: 16),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   Container(
@@ -381,11 +436,14 @@ class _DataSettingsState extends State<DataSettings> {
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      const Expanded(
-                        child: WorkspaceTitle(
-                          'Боковая панель',
-                          Icons.vertical_split,
-                          small: true,
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: _sidebarAnchor,
+                          child: const WorkspaceTitle(
+                            'Боковая панель',
+                            Icons.vertical_split,
+                            small: true,
+                          ),
                         ),
                       ),
                       if (bounds.maxWidth >= 320) reset,
@@ -428,7 +486,10 @@ class _DataSettingsState extends State<DataSettings> {
                         tabTypes[t['type']] ?? 'Вкладка',
                       ),
                   ],
-                  heading('Обмен проектом'),
+                  KeyedSubtree(
+                    key: _shareAnchor,
+                    child: heading('Обмен проектом'),
+                  ),
                   Text(
                     'Один проект · этапы, группы и задачи без заметок, файлов, участников и настроек.',
                     style: muted,
@@ -468,7 +529,10 @@ class _DataSettingsState extends State<DataSettings> {
                     ],
                   ),
                   if (_projectOperation) feedback(),
-                  heading('Резервная копия для себя'),
+                  KeyedSubtree(
+                    key: _backupAnchor,
+                    child: heading('Резервная копия для себя'),
+                  ),
                   Text(
                     'Все пространства, настройки и личный дневник с файлами, включая архив. JSON не зашифрован. Импорт заменит текущие данные. Локальные черновики защищены учётной записью Windows, доступны до 7 дней и не входят в экспорт.',
                     style: muted,
@@ -522,7 +586,7 @@ class _DataSettingsState extends State<DataSettings> {
                     ],
                   ),
                   if (!_projectOperation) feedback(),
-                  heading('Данные'),
+                  KeyedSubtree(key: _statsAnchor, child: heading('Данные')),
                   Wrap(
                     runSpacing: 10,
                     children: [

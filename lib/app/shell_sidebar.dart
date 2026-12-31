@@ -53,13 +53,18 @@ extension _ShellSidebar on _MyHomePageState {
     final label = context.ui(
       page == AppPage.projects ? 'Рабочая зона' : page.title,
     );
-    final active = page == _page;
+    final active =
+        page == _page ||
+        (compact &&
+            (_useRail || MediaQuery.sizeOf(context).height < 660) &&
+            page == AppPage.projects &&
+            projectOf(_route) != null);
     // Keep all main destinations above the fixed footer on short rails.
     final shortRail = compact && MediaQuery.sizeOf(context).height < 580;
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
-        vertical: primary ? 1 : 0,
+        vertical: primary && !shortRail ? 1 : 0,
       ),
       child: Tooltip(
         message: label,
@@ -86,8 +91,8 @@ extension _ShellSidebar on _MyHomePageState {
                       : c(VectorColor.text1).withValues(alpha: .035),
                   child: SizedBox(
                     height: shortRail
-                        ? ((MediaQuery.sizeOf(context).height - 176) / 12)
-                              .clamp(24.0, 32.0)
+                        ? ((MediaQuery.sizeOf(context).height - 201) / 12)
+                              .clamp(21.0, 32.0)
                         : context.appearance.compact
                         ? (primary ? 32 : 29)
                         : primary && !shortRail
@@ -108,7 +113,11 @@ extension _ShellSidebar on _MyHomePageState {
                         SizedBox(width: compact ? 8 : 7),
                         VectorIcon(
                           page.icon,
-                          size: primary ? 19 : 17,
+                          size: shortRail
+                              ? 16
+                              : primary
+                              ? 18
+                              : 17,
                           color: c(
                             active ? VectorColor.accent : VectorColor.text3,
                           ),
@@ -187,7 +196,7 @@ extension _ShellSidebar on _MyHomePageState {
                     SliverToBoxAdapter(
                       child: Column(
                         children: [
-                          const SizedBox(height: 14),
+                          SizedBox(height: compact ? 6 : 14),
                           for (final page in [
                             AppPage.overview,
                             AppPage.projects,
@@ -261,6 +270,11 @@ extension _ShellSidebar on _MyHomePageState {
                           ),
                         ),
                     ],
+                    if (compact &&
+                        !_useRail &&
+                        !hidden.contains(AppPage.projects.name) &&
+                        _page != AppPage.ai)
+                      _projectShortcuts(projects),
                     SliverToBoxAdapter(child: customSidebar(compact, hidden)),
                     if (organizer.isNotEmpty)
                       SliverToBoxAdapter(
@@ -285,7 +299,7 @@ extension _ShellSidebar on _MyHomePageState {
                                   count: counts.counts[page.name] ?? 0,
                                   overdue: counts.overdue.contains(page.name),
                                 ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: compact ? 3 : 12),
                           ],
                         ),
                       ),
@@ -296,6 +310,115 @@ extension _ShellSidebar on _MyHomePageState {
           ),
           Divider(height: 1, color: c(VectorColor.stroke1)),
           workspaceFooter(compact),
+        ],
+      ),
+    );
+  }
+
+  Widget _projectShortcuts(List<JsonObject> projects) {
+    final active = projectOf(_route);
+    final list = projects
+        .where(
+          (p) =>
+              p['hidden'] != true &&
+              p['archived'] != true &&
+              p['id'] is String &&
+              p['members'] is List &&
+              (p['members'] as List).contains('me'),
+        )
+        .toList();
+    final count = ((MediaQuery.sizeOf(context).height - 624) / 36)
+        .floor()
+        .clamp(0, 6);
+    final visible = list.take(count).toList();
+    if (visible.isNotEmpty &&
+        active != null &&
+        !visible.any((p) => p['id'] == active)) {
+      final current = list.where((p) => p['id'] == active).firstOrNull;
+      if (current != null) visible.last = current;
+    }
+    return SliverToBoxAdapter(
+      child: Column(
+        children: [
+          for (final p in visible)
+            Builder(
+              builder: (ctx) {
+                final id = p['id'] as String;
+                final name = p['title'].toString().trim();
+                final color = Color(
+                  int.tryParse(
+                        p['color'].toString().replaceFirst('#', 'ff'),
+                        radix: 16,
+                      ) ??
+                      0xfff0a262,
+                );
+                final selected = id == active;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Tooltip(
+                    message: name,
+                    child: Semantics(
+                      selected: selected,
+                      button: true,
+                      label: name,
+                      child: middleOpen(
+                        AppPage.project,
+                        GestureDetector(
+                          onSecondaryTapDown: (e) =>
+                              projectMenu(p, e.globalPosition),
+                          child: Material(
+                            color: context.surfaceTint(
+                              color,
+                              amount: selected ? .24 : .09,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(7),
+                              side: selected
+                                  ? BorderSide(color: color)
+                                  : BorderSide.none,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey('rail-project-$id'),
+                              onTap: () => sidebarGo(AppPage.project, id),
+                              child: SizedBox.square(
+                                dimension: 30,
+                                child: Center(
+                                  child: Text(
+                                    name.characters
+                                        .take(2)
+                                        .toString()
+                                        .toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color:
+                                          context.appearance.light ||
+                                              context.appearance.contrast
+                                          ? context.appearance.color(
+                                              VectorColor.text1,
+                                            )
+                                          : Color.lerp(
+                                              color,
+                                              Colors.white,
+                                              .38,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        id,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (visible.isNotEmpty)
+            const Divider(indent: 15, endIndent: 15, height: 12),
         ],
       ),
     );

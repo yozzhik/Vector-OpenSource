@@ -8,6 +8,7 @@ import '../../data/attachment_history.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../shared/vector_dialog.dart';
+import '../../shared/workspace_ui.dart';
 import '../../domain/attachments.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
@@ -582,18 +583,11 @@ class _LabFilesState extends State<LabFiles> {
         const SizedBox(height: 14),
         Expanded(
           child: items.isEmpty
-              ? Align(
-                  alignment: Alignment.topLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Нет файлов в этом представлении',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: color(VectorColor.text3),
-                      ),
-                    ),
-                  ),
+              ? const WorkspaceEmpty(
+                  Icons.attach_file,
+                  'Нет файлов в этом представлении',
+                  hint:
+                      'Проверьте выбранный раздел или добавьте файл в проект.',
                 )
               : switch (view) {
                   0 => GridView.builder(

@@ -564,10 +564,14 @@ class _GeneralChatState extends State<GeneralChat> {
             child: messages.isEmpty
                 ? WorkspaceEmpty(
                     Icons.chat_bubble_outline,
-                    project
+                    widget.direct
+                        ? 'Напишите первое сообщение'
+                        : widget.room != 'general'
                         ? 'Сообщений пока нет.'
                         : 'Начните обсуждение в общем чате.',
-                    hint: 'Enter — отправить · Shift+Enter — новая строка',
+                    hint: writable
+                        ? 'Enter — отправить · Shift+Enter — новая строка'
+                        : 'Только чтение',
                   )
                 : ReadingArea(
                     standard: 960,
@@ -613,7 +617,9 @@ class _GeneralChatState extends State<GeneralChat> {
                           enabled: writable,
                           focusNode: focus,
                           minLines: 1,
-                          maxLines: 4,
+                          maxLines: MediaQuery.sizeOf(context).height < 510
+                              ? 2
+                              : 4,
                           decoration: InputDecoration(
                             filled: true,
                             fillColor: color(VectorColor.bg3),
@@ -639,17 +645,25 @@ class _GeneralChatState extends State<GeneralChat> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Отправить',
-                      style: IconButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: input,
+                      builder: (_, value, _) => IconButton(
+                        tooltip: 'Отправить',
+                        style: IconButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          backgroundColor: color(VectorColor.accent),
+                          foregroundColor: color(VectorColor.onAccent),
+                          disabledBackgroundColor: color(VectorColor.bg3),
+                          disabledForegroundColor: color(VectorColor.text3),
                         ),
-                        backgroundColor: color(VectorColor.accent),
-                        foregroundColor: Colors.black,
+                        onPressed:
+                            sending || !writable || value.text.trim().isEmpty
+                            ? null
+                            : send,
+                        icon: const VectorIcon(Icons.send_outlined, size: 16),
                       ),
-                      onPressed: sending || !writable ? null : send,
-                      icon: const VectorIcon(Icons.send_outlined, size: 16),
                     ),
                   ],
                 ),
