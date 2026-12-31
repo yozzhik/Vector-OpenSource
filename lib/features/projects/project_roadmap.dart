@@ -1173,6 +1173,7 @@ extension _Roadmap on _WorkspaceState {
     final double inset = width < 530 ? 10 : 29;
     final frame = color(VectorColor.stroke1);
     final tiles = context.appearance.separateTasks;
+    final entry = _listEntry;
     final composer = Row(
       children: [
         Expanded(
@@ -1183,6 +1184,8 @@ extension _Roadmap on _WorkspaceState {
               child: ProjectQuickField(
                 key: ObjectKey(input),
                 controller: input,
+                editorFocus: entry.focus,
+                onEdit: entry.checkpoint,
                 bindings: picks(null),
                 targets: quickTargets,
                 submit: addTask,
@@ -1323,6 +1326,7 @@ extension _Roadmap on _WorkspaceState {
                   : null,
               child: Column(
                 children: [
+                  _projectRecovery(entry),
                   if (!inlineComposer)
                     DecoratedBox(
                       position: DecorationPosition.foreground,

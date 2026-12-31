@@ -84,6 +84,8 @@ class ProjectQuickField extends StatefulWidget {
     required this.bindings,
     required this.decoration,
     this.fieldKey,
+    this.onEdit,
+    this.editorFocus,
     required this.busy,
     this.showButton = false,
   });
@@ -93,6 +95,8 @@ class ProjectQuickField extends StatefulWidget {
   final void Function(String, QuickTask) submit;
   final InputDecoration decoration;
   final Key? fieldKey;
+  final VoidCallback? onEdit;
+  final FocusNode? editorFocus;
   final bool showButton, busy;
   @override
   State<ProjectQuickField> createState() => _ProjectQuickFieldState();
@@ -101,7 +105,7 @@ class ProjectQuickField extends StatefulWidget {
 class _ProjectQuickFieldState extends State<ProjectQuickField> {
   final overlay = OverlayPortalController();
   final scroll = ScrollController();
-  late final focus = FocusNode(onKeyEvent: _key)..addListener(_refresh);
+  late final focus = widget.editorFocus ?? FocusNode();
   Color color(VectorColor role) => context.appearance.color(role);
   QuickToken? active;
   int index = -1;
@@ -111,13 +115,22 @@ class _ProjectQuickFieldState extends State<ProjectQuickField> {
   @override
   void initState() {
     super.initState();
-    input.addListener(_refresh);
+    focus.onKeyEvent = _key;
+    focus.addListener(_refresh);
+    input.addListener(_edited);
+  }
+
+  void _edited() {
+    _refresh();
+    widget.onEdit?.call();
   }
 
   @override
   void dispose() {
-    input.removeListener(_refresh);
-    focus.dispose();
+    input.removeListener(_edited);
+    focus.removeListener(_refresh);
+    if (focus.onKeyEvent == _key) focus.onKeyEvent = null;
+    if (widget.editorFocus == null) focus.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -379,6 +392,7 @@ class _ProjectQuickFieldState extends State<ProjectQuickField> {
     },
     child: TextField(
       key: widget.fieldKey,
+      selectAllOnFocus: widget.onEdit == null ? null : false,
       controller: input,
       focusNode: focus,
       onTap: _refresh,

@@ -2,6 +2,7 @@
 
 | Область | Файлы |
 | --- | --- |
+| Черновик задачи в проекте, закрытие вкладки и восстановление | `lib/features/projects/project_task_draft.dart`, `project_quick_field.dart`, `project_roadmap.dart`, `lib/data/draft_book.dart`, `lib/shared/recovery_strip.dart`, `lib/app/workspace_controls.dart`, `test/draft_book_test.dart`, `test/project_draft_flow_test.dart`, `integration_test/project_draft_windows_test.dart` |
 | Возврат к этапу, положение колонки, клавиатура и длинные списки | `lib/app/working_tabs.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_page.dart`, `lib/data/workspace_store.dart`, `lib/features/projects/project_stage_rail.dart`, `lib/features/projects/project_roadmap.dart`, `test/project_workspace_test.dart`, `integration_test/stage_switch_windows_test.dart` |
 | Дневник после полуночи, вторая запись и возврат из поиска | `lib/features/diary/diary_page.dart`, `lib/features/diary/diary_notes.dart`, `lib/features/diary/diary_browser.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_page.dart`, `lib/app/vector_app.dart`, `test/diary_test.dart`, `integration_test/diary_midnight_windows_test.dart`, `integration_test/support/workspace_probe.dart` |
 | Фокус вкладок, панели и поиск | `lib/app/shell_page.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_bar.dart`, `lib/app/search/search_palette.dart`, `lib/features/tasks/task_inspector.dart`, `lib/features/notes/lab_navigation.dart`, `lib/features/diary/diary_page.dart` |

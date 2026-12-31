@@ -138,6 +138,10 @@ extension _WorkspaceControls on _MyHomePageState {
             DraftKind.newEvent ||
             DraftKind.eventEdit => (page: AppPage.events, id: null),
             DraftKind.idea => overview,
+            DraftKind.projectTask =>
+              target.id == 'all'
+                  ? (page: AppPage.project, id: target.project)
+                  : stageRoute(target.project!, target.id!),
             DraftKind.subtask => (page: AppPage.mine, id: target.id),
             DraftKind.home => (page: AppPage.home, id: null),
             DraftKind.personal => (page: AppPage.personal, id: null),
@@ -440,7 +444,7 @@ extension _WorkspaceControls on _MyHomePageState {
                   _BarButton(
                     'Закрыть · $title',
                     Icons.close,
-                    tab.pinned ? null : () => apply(() => session.close(tab)),
+                    tab.pinned ? null : () => apply(() => closeWorkingTab(tab)),
                   ),
                 ],
               ),

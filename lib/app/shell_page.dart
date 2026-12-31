@@ -456,6 +456,11 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _flushDrafts() async {
+    if (_pages.values.any((page) => page.hasUnsavedProjectInput)) {
+      throw StateError(
+        'Черновик задачи только в памяти. Сохраните задачу или отбросьте черновик.',
+      );
+    }
     for (final draft in _days.values.toList()) {
       await draft.flush();
     }
@@ -470,7 +475,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     if (_page == AppPage.diary) _days[_route.id]?.rememberPosition();
     await widget.store.save();
     await widget.store.saveTabs();
-    await widget.store.recovery?.flush();
+    await widget.store.recovery?.flushForExit();
   }
 
   @override
@@ -506,6 +511,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _viewWrite?.cancel();
     _clearDiary();
+    for (final page in _pages.values) {
+      page.releaseProjects();
+    }
     _watcher?.dispose();
     _shellFocus.dispose();
     _taskDetails.dispose();
@@ -526,6 +534,9 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         _source = widget.store.document;
         _session.discardDailyDrafts();
         _ideaInputs = Expando<OverviewDraft>();
+        for (final page in _pages.values) {
+          page.releaseProjects();
+        }
         _pages.removeWhere((tab, _) => tab != _session.active);
       } else {
         restoreTabs();

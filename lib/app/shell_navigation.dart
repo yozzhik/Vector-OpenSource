@@ -29,6 +29,15 @@ class _LivePage {
   final home = GlobalKey<TaskListPageState>();
   final personal = GlobalKey<TaskListPageState>();
   final projects = <String, ProjectSession>{};
+  bool get hasUnsavedProjectInput =>
+      projects.values.any((session) => session.hasUnsavedInput);
+  void releaseProjects() {
+    for (final session in projects.values) {
+      session.close();
+    }
+    projects.clear();
+  }
+
   final events = GlobalKey<EventsPageState>();
   int dayRequest = 0;
   final diaryHistory = DiarySearchHistory();
@@ -78,6 +87,9 @@ extension _ShellNavigation on _MyHomePageState {
     _drawerOrigin = null;
     _clearDiary();
     _source = widget.store.document;
+    for (final page in _pages.values) {
+      page.releaseProjects();
+    }
     _pages.clear();
     // Unfocusing the previous workspace must not strand Ctrl+K on the root.
     if (_shellFocus.context != null) _shellFocus.requestFocus();
@@ -131,13 +143,31 @@ extension _ShellNavigation on _MyHomePageState {
     }
   }
 
+  void closeWorkingTab(WorkingTab tab) {
+    if (_pages[tab]?.hasUnsavedProjectInput == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Черновик задачи только в памяти. Сохраните задачу или отбросьте черновик перед закрытием вкладки.',
+          ),
+        ),
+      );
+      return;
+    }
+    _session.close(tab);
+  }
+
   void changeTabs(VoidCallback action, {bool stageOnly = false}) {
     if (switchingSpace) return;
     _rememberInput();
     final old = _session.active, previous = _route;
     void apply() {
       action();
-      _pages.removeWhere((tab, _) => !_session.tabs.contains(tab));
+      _pages.removeWhere((tab, page) {
+        if (_session.tabs.contains(tab)) return false;
+        page.releaseProjects();
+        return true;
+      });
       if (old == _session.active && previous != _route) {
         _live.lastInput = null;
         _live.reveal = null;
@@ -161,9 +191,11 @@ extension _ShellNavigation on _MyHomePageState {
         // otherwise overwrite a newer draft on the next exit / update flush.
         if (_page == AppPage.note) {
           _session.recordNote(_route.id);
-          _pages.removeWhere(
-            (tab, _) => tab != _session.active && tab.route == _route,
-          );
+          _pages.removeWhere((tab, page) {
+            if (tab == _session.active || tab.route != _route) return false;
+            page.releaseProjects();
+            return true;
+          });
         }
         if (old != _session.active) _listChanges.value++;
         _shellFocus.requestFocus();
@@ -523,7 +555,7 @@ extension _ShellNavigation on _MyHomePageState {
       ): () =>
           changeTabs(reopenTab),
       const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
-          changeTabs(() => _session.close(_session.active)),
+          changeTabs(() => closeWorkingTab(_session.active)),
       const SingleActivator(LogicalKeyboardKey.keyD, control: true): () =>
           changeTabs(_session.bookmark),
       const SingleActivator(LogicalKeyboardKey.keyB, control: true):

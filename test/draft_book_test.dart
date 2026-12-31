@@ -38,6 +38,145 @@ void main() {
       await store.close();
       await dir.delete(recursive: true);
     });
+    final stage = draftTarget(DraftKind.projectTask, project: 'p', id: 'a');
+    final group = draftTarget(
+      DraftKind.projectTask,
+      project: 'p',
+      id: 'a',
+      child: 'g',
+    );
+    Map<String, dynamic> project() {
+      final p = <String, dynamic>{
+        'id': 'p',
+        'title': 'Альбом',
+        'created': 19,
+        'members': ['me'],
+        'stagesOn': true,
+        'stages': [
+          <String, dynamic>{'id': 'a', 'title': 'Запись', 'created': 42},
+        ],
+        'groups': [
+          <String, dynamic>{'id': 'g', 'title': 'Вокал', 'stageId': 'a'},
+        ],
+      };
+      store.document.data['projects'].add(p);
+      return p;
+    }
+
+    test('Same stage, independent tabs and rejected second writer', () async {
+      project();
+      await store.save();
+      final first = Object(), second = Object();
+      book.stage(first, stage, sample, taskId: 't1_1', offset: 3, anchor: 8);
+      book.stage(second, stage, 'Второе окно', taskId: 't2_1');
+      expect(book.pending, isEmpty);
+      book.parkProjectTask(first);
+      expect(book.offer(stage)!.text, sample);
+      final resumed = Object();
+      expect(book.resume(resumed, book.offer(stage)!), isTrue);
+      expect(book.offer(stage), isNull);
+      await book.flushForExit();
+      await expectLater(
+        WorkspaceStore.open(dir),
+        throwsA(isA<FileSystemException>()),
+      );
+      await restart();
+      expect(book.pending, hasLength(2));
+      final row = book.offer(stage)!;
+      expect(row.text, 'Второе окно');
+      expect(await book.discard(row), isTrue);
+      expect(book.offer(stage)!.anchor, 8);
+      expect(book.offer(stage)!.offset, 3);
+      await restart();
+      expect(book.offer(stage)!.text, sample);
+    });
+    test('Identical IDs across spaces stay private and only valid members may resume', () async {
+      final original = store.document.data['activeWs'];
+      project();
+      await store.save();
+      book.stage(Object(), stage, sample, taskId: 't1_1');
+      await book.flushForExit();
+      await store.selectSpace('second', createName: 'Вторая');
+      project();
+      await store.save();
+      expect(book.pending, isEmpty);
+      book.stage(Object(), stage, 'Вторая задача', taskId: 't1_1');
+      await restart();
+      expect(book.offer(stage)!.text, 'Вторая задача');
+      await store.selectSpace(original);
+      expect(book.offer(stage)!.text, sample);
+      store.document.data['projects'].single['members'] = [];
+      expect(book.pending, isEmpty);
+      await store.save();
+      await store.selectSpace('second');
+      expect(book.offer(stage)!.text, 'Вторая задача');
+    });
+    test('A renamed stage and group keep their IDs. Deletion or moving a group does not retarget text', () async {
+      final p = project();
+      book.stage(Object(), stage, sample, taskId: 't1_1');
+      book.stage(Object(), group, 'Дубль', taskId: 't1_2');
+      p['stages'].single['title'] = 'Монтаж';
+      p['groups'].single['title'] = 'Партия';
+      await store.save();
+      await restart();
+      expect(book.offer(stage)!.text, sample);
+      expect(book.offer(group)!.text, 'Дубль');
+      final current = store.document.data['projects'].single;
+      current['groups'].single['stageId'] = null;
+      expect(book.offer(group), isNull);
+      current['stages'].clear();
+      expect(book.pending, isEmpty);
+      await store.save();
+      await restart();
+      expect(book.pending, isEmpty);
+    });
+    test('A disk error keeps the latest local copy in memory, blocks exit, allows retry and safe discard', () async {
+      project();
+      await store.save();
+      final owner = Object();
+      book.stage(owner, stage, 'Первая', taskId: 't1_1');
+      await book.flush();
+      final tmp = Directory('${file.path}.tmp');
+      await tmp.create();
+      book.stage(owner, stage, sample, taskId: 't1_1');
+      await expectLater(
+        book.flushForExit(),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(book.status(owner), DraftStatus.failed);
+      book.parkProjectTask(owner);
+      expect(book.offer(stage)!.text, sample);
+      await tmp.delete();
+      await book.flushForExit();
+      await restart();
+      expect(book.offer(stage)!.text, sample);
+      book.stage(Object(), stage, 'Ещё одна', taskId: 't2_1');
+      await book.flush();
+      await tmp.create();
+      expect(await book.discard(book.offer(stage)!), isFalse);
+      expect(book.offer(stage)!.text, sample);
+      await tmp.delete();
+      expect(await book.discard(book.offer(stage)!), isTrue);
+      await restart();
+      expect(book.offer(stage)!.text, 'Ещё одна');
+    });
+    test('Document saved before removal of its encrypted copy does not offer a duplicate', () async {
+      project();
+      await store.save();
+      book.stage(Object(), stage, sample, taskId: 't1_1');
+      await book.flushForExit();
+      store.document.data['tasks'].add(<String, dynamic>{
+        'id': 't1_1',
+        'projectId': 'p',
+        'stageId': 'a',
+        'title': sample,
+        'status': 'todo',
+      });
+      await store.save();
+      await restart();
+      expect(book.pending, isEmpty);
+      expect(store.document.data['tasks'], hasLength(1));
+    });
     test('Two extras and primary entry survive the same uncommitted day independently', () async {
       final draft = DiaryDraft(store, day.id!);
       draft.addNote();

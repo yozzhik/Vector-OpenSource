@@ -22,6 +22,8 @@ import 'project_quick_field.dart';
 import 'task_columns.dart';
 import '../../domain/stage_dependencies.dart';
 import '../../data/vector_document.dart';
+import '../../data/draft_book.dart';
+import '../../shared/recovery_strip.dart';
 import '../../data/workspace_store.dart';
 import '../calendar/events_page.dart';
 import '../chat/general_chat.dart';
@@ -38,6 +40,7 @@ import 'project_work.dart';
 part 'project_header.dart';
 part 'project_roadmap.dart';
 part 'project_stage_rail.dart';
+part 'project_task_draft.dart';
 part 'stage_inspector.dart';
 part 'project_board.dart';
 
@@ -45,6 +48,19 @@ enum ProjectView { list, board, calendar, chat }
 
 /// Transient state owned by the working tab, scoped to this project.
 class ProjectSession {
+  final _entries = <DraftTarget, _ProjectTaskDraft>{};
+  bool get hasUnsavedInput => _entries.values.any(
+    (entry) =>
+        entry.controller.text.isNotEmpty &&
+        entry.book?.status(entry) == DraftStatus.memoryOnly,
+  );
+  void close() {
+    for (final entry in _entries.values) {
+      entry.release();
+    }
+    _entries.clear();
+  }
+
   final drafts = <(String, String?), TextEditingValue>{};
   final picks = <(String, String?), QuickBindings>{};
   final groups = <String, String>{};
@@ -120,11 +136,12 @@ class _WorkspaceState extends State<ProjectWorkspace> {
   // A list draft and the three board columns belong to their destination.
   // Switching filters never silently retargets a pending submission.
   final _local = ProjectSession();
-  QuickBindings picks(String? column) =>
-      (widget.session ?? _local).picks.putIfAbsent((
-        column == null ? _listFilter : boardFilter,
-        column,
-      ), QuickBindings.new);
+  QuickBindings picks(String? column) => column == null
+      ? _listEntry.bindings
+      : (widget.session ?? _local).picks.putIfAbsent((
+          boardFilter,
+          column,
+        ), QuickBindings.new);
 
   List<QuickTarget>? quickTargets() {
     final data = widget.store.document.data;
@@ -137,7 +154,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
 
   final _drafts = <(String, String?), TextEditingController>{};
   String get _listFilter => selectedGroups[scope] ?? scope;
-  TextEditingController get input => _draft(_listFilter, null);
+  TextEditingController get input => _listEntry.controller;
   TextEditingController cardInput(String column) => _draft(boardFilter, column);
   TextEditingController _draft(String filter, String? column) =>
       _drafts.putIfAbsent((filter, column), TextEditingController.new);
@@ -336,6 +353,7 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     _layoutButton.dispose();
     _boardScroll.dispose();
     _stageEdges.dispose();
+    _local.close();
     for (final c in _drafts.values) {
       c.dispose();
     }
@@ -471,6 +489,8 @@ class _WorkspaceState extends State<ProjectWorkspace> {
 
   Future<void> addTask(String raw, QuickTask parsed, {String? column}) async {
     if (raw.trim().isEmpty || busy) return;
+    final entry = column == null ? _listEntry : null;
+    if (entry != null && !entry.canSubmit(raw)) return;
     final controller = column == null ? input : cardInput(column);
     final choices = picks(column);
     final destination = column == null ? _listFilter : boardFilter;
@@ -498,8 +518,15 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     if (column == 'done') {
       t['completed'] = DateTime.now().millisecondsSinceEpoch;
     }
-    if (await commit(() => tasks.add(t), () => tasks.remove(t)) && mounted) {
-      if (controller.text == raw) {
+    if (entry != null) t['id'] = entry.begin(raw);
+    final targetTasks = tasks;
+    final success = await commit(
+      () => targetTasks.add(t),
+      () => targetTasks.remove(t),
+    );
+    entry?.complete(success);
+    if (success && mounted) {
+      if (entry == null && controller.text == raw) {
         choices.clear();
         controller.clear();
       }

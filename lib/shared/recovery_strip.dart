@@ -76,6 +76,7 @@ class RecoveryStrip extends StatelessWidget {
           DraftKind.idea =>
             item.target.project == null ? 'Мысль' : 'Заметка в проект',
           DraftKind.note => 'Правки заметки',
+          DraftKind.projectTask => description ?? 'Задача проекта',
           DraftKind.subtask => 'Подзадача',
           DraftKind.diary => description ?? 'Запись дня',
           _ => 'Новое дело',
@@ -117,7 +118,7 @@ class RecoveryStrip extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          compact
+                          compact && target.kind != DraftKind.projectTask
                               ? (description ?? 'Черновик')
                               : 'Черновик · $label',
                           maxLines: 1,
@@ -158,7 +159,11 @@ class RecoveryStrip extends StatelessWidget {
                       }
                       restore(item);
                     },
-                    child: const Text('Восстановить'),
+                    child: Text(
+                      target.kind == DraftKind.projectTask
+                          ? 'Продолжить'
+                          : 'Восстановить',
+                    ),
                   ),
                   TextButton(
                     style: TextButton.styleFrom(
@@ -198,8 +203,11 @@ class RecoveryStrip extends StatelessWidget {
 
 TextEditingValue resumedValue(LocalDraft item) => TextEditingValue(
   text: item.text,
-  selection: TextSelection.collapsed(
-    offset: item.offset < 0
+  selection: TextSelection(
+    baseOffset: (item.anchor ?? item.offset) < 0
+        ? item.text.length
+        : (item.anchor ?? item.offset).clamp(0, item.text.length),
+    extentOffset: item.offset < 0
         ? item.text.length
         : item.offset.clamp(0, item.text.length),
   ),

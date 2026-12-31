@@ -46,6 +46,47 @@ class QuickBindings {
   final picks = <String, QuickTarget>{};
   final _seen = <String, QuickTarget?>{};
 
+  // Only for the encrypted local draft. A later name match is not proof
+  // that the selected member or stage is still the same object.
+  Map<String, dynamic>? snapshot(String text) {
+    if (picks.isEmpty && _seen.isEmpty) return null;
+    Map<String, dynamic> encode(QuickTarget target) => {
+      'kind': target.kind.name,
+      'id': target.id,
+      'label': target.label,
+      'path': target.path,
+      'parent': target.parent,
+    };
+    return {
+      'picks': {
+        for (final e in picks.entries)
+          if (text.contains(e.key)) e.key: encode(e.value),
+      },
+      'seen': {
+        for (final e in _seen.entries)
+          e.key: e.value == null ? null : encode(e.value!),
+      },
+    };
+  }
+
+  void restore(Map<String, dynamic>? value) {
+    clear();
+    if (value == null) return;
+    QuickTarget read(Map row) => (
+      kind: QuickKind.values.byName(row['kind']),
+      id: row['id'],
+      label: row['label'],
+      path: row['path'],
+      parent: row['parent'],
+    );
+    for (final e in (value['picks'] as Map).entries) {
+      picks[e.key] = read(e.value);
+    }
+    for (final e in (value['seen'] as Map).entries) {
+      _seen[e.key] = e.value == null ? null : read(e.value);
+    }
+  }
+
   void remember(String text, Iterable<QuickToken> tokens) {
     final current = <String, QuickTarget?>{};
     for (final token in tokens) {

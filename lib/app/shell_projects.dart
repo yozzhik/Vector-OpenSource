@@ -16,6 +16,7 @@ extension _ShellProjects on _MyHomePageState {
     _refreshShell(() => switchingSpace = true);
     try {
       await _flushDrafts();
+      await widget.store.recovery?.flushForExit();
       await widget.store.selectSpace(id, createName: name);
       if (mounted) {
         _refreshShell(() {

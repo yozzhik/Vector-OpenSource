@@ -29,6 +29,7 @@ enum DraftKind {
   newEvent,
   eventEdit,
   subtask,
+  projectTask,
 }
 
 extension EventDraftKind on DraftKind {
@@ -60,6 +61,9 @@ class LocalDraft {
   String? get priority => _data['priority'];
   String? get due => _data['due'];
   int get offset => _data['offset'];
+  int? get anchor => _data['anchor'];
+  String? get taskId => _data['taskId'];
+  JsonObject? get bindings => _data['bindings'];
   int get time => _data['time'];
   String get space => _data['space'];
   DraftTarget get target => draftTarget(
@@ -126,6 +130,9 @@ class DraftBook {
     return true;
   }
 
+  bool allowsProjectTask(DraftTarget t) =>
+      t.kind == DraftKind.projectTask && _allowed(t);
+
   bool _allowed(DraftTarget t) {
     final data = _data, space = data['activeWs'];
     final ws = _one(data['workspaces'], 'id', space);
@@ -151,6 +158,23 @@ class DraftBook {
       return false;
     }
     switch (t.kind) {
+      case DraftKind.projectTask:
+        final stage = t.id;
+        if (p == null || stage == null || stage.isEmpty || t.origin != null) {
+          return false;
+        }
+        if (stage == 'all') return t.child == null;
+        if (p['stagesOn'] != true) return false;
+        if (stage != 'none') {
+          final row = _one(p['stages'], 'id', stage);
+          if (row == null || _locked(row)) return false;
+        }
+        if (t.child == null) return true;
+        final group = _one(p['groups'], 'id', t.child);
+        return t.child!.isNotEmpty &&
+            group != null &&
+            !_locked(group) &&
+            (group['stageId'] ?? 'none') == stage;
       case DraftKind.newEvent:
       case DraftKind.eventEdit:
         final id = t.id, rows = data['events'];
@@ -268,6 +292,14 @@ class DraftBook {
         ? parent
         : _one(parent?['extraNotes'], 'id', t.child);
     return _hash([
+      if (t.kind == DraftKind.projectTask) ...[
+        t.kind.name,
+        t.project,
+        t.id,
+        t.child,
+        _one(p?['stages'], 'id', t.id)?['created'],
+        if (t.child != null) _one(p?['groups'], 'id', t.child)?['created'],
+      ],
       if (t.child != null) ...[
         t.id,
         t.child,
@@ -364,6 +396,14 @@ class DraftBook {
 
   bool _alreadyWritten(LocalDraft item) {
     final t = item.target;
+    if (t.kind == DraftKind.projectTask) {
+      // The document and the protected book commit independently. A crash
+      // between the two must never offer a submitted task a second time.
+      final id = item.taskId;
+      return id == null ||
+          !RegExp(r'^t\d+_\d+$').hasMatch(id) ||
+          (_data['tasks'] as List).any((row) => row['id'] == id);
+    }
     if (t.kind != DraftKind.diary) return false;
     final parent = _days(t).singleOrNull;
     final row = t.child == null
@@ -486,6 +526,15 @@ class DraftBook {
   }
 
   /// A dismissed form remains an offer, never a document mutation.
+  void parkProjectTask(Object owner) {
+    if (_closed || _resetting) return;
+    final item = _items[_owners[owner]];
+    if (item == null || item.target.kind != DraftKind.projectTask) return;
+    _live.remove(item._slot);
+    _owners[owner] = null;
+    _events.add(null);
+  }
+
   void parkEvent(Object owner) {
     if (_closed || _resetting) return;
     final item = _items[_owners[owner]];
@@ -581,6 +630,9 @@ class DraftBook {
     String? priority,
     String? due,
     int offset = -1,
+    int? anchor,
+    String? taskId,
+    JsonObject? bindings,
     EventDraft? event,
   }) {
     if (!_allowed(target) ||
@@ -627,6 +679,9 @@ class DraftBook {
           : _version(target, emptyDay: emptyDay),
       'text': text,
       'offset': offset,
+      'anchor': ?anchor,
+      'taskId': ?taskId,
+      'bindings': ?bindings,
       'title': title,
       'toProject': toProject,
       'priority': priority,
@@ -643,7 +698,15 @@ class DraftBook {
     _failed[owner] = false;
     _items[slot] = item;
     _live.add(slot);
-    _change();
+    // The field paints its own text. Other views only need transitions
+    // between missing, pending, saved and failed, not each keystroke.
+    _change(
+      notify:
+          target.kind != DraftKind.projectTask ||
+          !same ||
+          _disk == _revision ||
+          _error,
+    );
   }
 
   void finish(Object owner, {String? matching}) {
@@ -660,9 +723,9 @@ class DraftBook {
     _change();
   }
 
-  void _change() {
+  void _change({bool notify = true}) {
     _revision++;
-    _events.add(null);
+    if (notify) _events.add(null);
     // Throttle rather than debounce: long uninterrupted typing also gets
     // checkpoints. Only one snapshot may be in flight.
     _timer ??= _zone.createTimer(const Duration(milliseconds: 160), flush);
@@ -701,6 +764,17 @@ class DraftBook {
       _events.add(null);
     });
   });
+
+  /// Exit, update and workspace switches must not silently abandon unsaved
+  /// project input or a pending removal of its last protected copy.
+  Future<void> flushForExit() async {
+    await flush();
+    if (_disk != _revision || _error && _items.isNotEmpty) {
+      throw const FileSystemException(
+        'Не удалось записать локальные черновики. Повторите сохранение.',
+      );
+    }
+  }
 
   // Invalidate before replacing the workspace, even if an import reuses IDs.
   Future<void> reset([Future<void> Function()? commit]) async {

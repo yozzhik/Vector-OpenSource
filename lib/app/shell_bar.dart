@@ -181,7 +181,7 @@ extension _ShellBar on _MyHomePageState {
                                         hint: tabTitle(tab.route, full: true),
                                         open: () => activateTab(tab),
                                         close: () => changeTabs(
-                                          () => _session.close(tab),
+                                          () => closeWorkingTab(tab),
                                         ),
                                         unpin: () =>
                                             changeTabs(() => _session.pin(tab)),
@@ -523,7 +523,7 @@ extension _ShellBar on _MyHomePageState {
         case 'pin':
           _session.pin(tab);
         case 'close':
-          _session.close(tab);
+          closeWorkingTab(tab);
         case 'restore':
           reopenTab();
         case 'others':
@@ -533,7 +533,7 @@ extension _ShellBar on _MyHomePageState {
               .where((t) => t != tab)
               .toList();
           for (final t in closing.reversed) {
-            _session.close(t);
+            closeWorkingTab(t);
           }
       }
     });

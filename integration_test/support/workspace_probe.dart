@@ -115,6 +115,7 @@ class WorkspaceProbe {
     await t.sendKeyEvent(
       key,
       physicalKey: {
+        LogicalKeyboardKey.keyA: PhysicalKeyboardKey.keyA,
         LogicalKeyboardKey.keyB: PhysicalKeyboardKey.keyB,
         LogicalKeyboardKey.keyE: PhysicalKeyboardKey.keyE,
         LogicalKeyboardKey.keyM: PhysicalKeyboardKey.keyM,
