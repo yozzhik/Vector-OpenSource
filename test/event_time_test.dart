@@ -108,6 +108,78 @@ void main() {
   });
   tearDown(() => temp.deleteSync(recursive: true));
 
+  test(
+    'Real isolate returns civil time or the actionable clock error',
+    () async {
+      expect(await calculateEventEnd(hours(begin: '23:30'), 60), (
+        end: tomorrow,
+        finish: '00:30',
+      ));
+      await expectLater(
+        calculateEventEnd(hours(zone: null), 30),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test('Elapsed presets preserve civil dates across year and midnight', () {
+    final h = hours(begin: '23:30');
+    expect(eventEndAfter(h, 30), (end: tomorrow, finish: '00:00'));
+    expect(eventEndAfter(h, 60), (end: tomorrow, finish: '00:30'));
+    expect(
+      resolveHours(
+        hours(begin: '23:30', finish: '00:00', last: tomorrow),
+      )['end'],
+      date,
+    );
+    expect(
+      () => eventEndAfter(hours(day: '2099-12-31', begin: '23:30'), 60),
+      throwsFormatException,
+    );
+    expect(() => eventEndAfter(hours(zone: null), 30), throwsFormatException);
+    expect(() => eventEndAfter(hours(begin: '1:'), 30), throwsFormatException);
+    expect(() => eventEndAfter(h, 0), throwsFormatException);
+  });
+
+  test('Elapsed presets cross the skipped hour and reject ambiguous ends', () {
+    const zone = 'Europe/Berlin';
+    expect(
+      eventEndAfter(hours(day: '2026-03-29', begin: '01:30', zone: zone), 60),
+      (end: '2026-03-29', finish: '03:30'),
+    );
+    expect(
+      () => eventEndAfter(
+        hours(day: '2026-10-25', begin: '01:30', zone: zone),
+        60,
+      ),
+      throwsFormatException,
+    );
+  }, skip: !Platform.isWindows);
+
+  test(
+    'Changes during editing and duplicate identities prevent save and delete',
+    () async {
+      final e = (await edit(hours()))!;
+      final op = EventEdit(data, e, e['id']);
+      e['note'] = 'Новее';
+      expect(op.available(data, null), isFalse);
+      await expectLater(
+        op.commit(
+          store,
+          title: 'Старое',
+          note: '',
+          projectId: null,
+          delete: true,
+        ),
+        throwsFormatException,
+      );
+      expect(events.single['note'], 'Новее');
+      final next = EventEdit(data, e, e['id']);
+      events.add({...e});
+      expect(next.available(data, null), isFalse);
+    },
+  );
+
   test('Manual Moscow meeting, overlaps, transparent interval, then busy. Task deadline is independent', () async {
     const zone = 'Europe/Moscow';
     final w = window(zone: zone);

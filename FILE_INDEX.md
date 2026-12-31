@@ -7,6 +7,7 @@
 | Заголовки, поверхности, счётчики, пустые состояния, кнопки и диалоги | `lib/shared/workspace_ui.dart`, `lib/shared/vector_dialog.dart`, `lib/shared/vector_view_toggle.dart` |
 | Сводка сроков и адаптация рабочего окна | `lib/domain/daily_tasks.dart`, `lib/features/tasks/daily_controls.dart`, `lib/features/tasks/task_list_page.dart`, `test/workspace_design_test.dart` |
 | Панели и вкладки | `lib/app/shell_page.dart`, `lib/app/shell_sidebar.dart`, `lib/app/shell_bar.dart`, `lib/app/shell_tabs.dart` |
+| Окно события, даты, часовой пояс, отложенные правки | `lib/features/calendar/event_dialog.dart`, `event_schedule.dart`, `event_recovery.dart`, `lib/domain/event_time.dart`, `lib/domain/event_access.dart`, `lib/data/event_draft.dart`, `lib/data/draft_book.dart`, `test/event_editor_test.dart`, `test/event_time_test.dart`, `test/draft_book_test.dart` |
 | Дата календаря, записи дня и поиск по истории | `lib/features/calendar/events_page.dart`, `lib/features/diary/diary_page.dart`, `lib/features/diary/diary_browser.dart`, `lib/features/diary/diary_notes.dart`, `lib/app/working_tabs.dart`, `test/diary_test.dart` |
 | Возврат дополнительных записей после сбоя | `lib/features/diary/diary_recovery.dart`, `lib/shared/recovery_strip.dart`, `lib/data/draft_book.dart`, `test/resume_flow_test.dart` |
 | Локальные копии черновиков, защита Windows, срок и версия | `lib/data/draft_book.dart`, `lib/data/windows_draft_protection.dart`, `lib/data/workspace_store.dart`, `test/draft_book_test.dart` |

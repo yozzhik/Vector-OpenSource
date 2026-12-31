@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/calendar_zones.dart';
+import '../../data/draft_book.dart';
+import '../../data/event_draft.dart';
+import '../../shared/calendar_date.dart';
+import '../../shared/recovery_strip.dart' show resumedValue;
+import '../../shared/vector_icon.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../domain/event_time.dart';
@@ -10,16 +17,20 @@ import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
 import '../../shared/vector_view_toggle.dart';
 
+part 'event_schedule.dart';
+
 class EventDialog extends StatefulWidget {
   const EventDialog({
     super.key,
     required this.store,
     required this.edit,
     required this.day,
+    this.resume,
   });
   final WorkspaceStore store;
   final EventEdit edit;
   final String day;
+  final LocalDraft? resume;
   @override
   State<EventDialog> createState() => _EventDialogState();
 }
@@ -40,10 +51,7 @@ class _EventDialogState extends State<EventDialog> {
   late final finish = TextEditingController(text: local?['finish']);
   late String start = eventDay(event?['start'] ?? widget.day);
   late String end = eventDay(local?['endDay'] ?? event?['end'] ?? start);
-  late bool allDay =
-      local?['allDay'] ??
-      source?['allDay'] ??
-      (event != null && oldTime.isEmpty);
+  late bool allDay = local?['allDay'] ?? source?['allDay'] ?? oldTime.isEmpty;
   late String? zone = local?['zone'] ?? source?['zone'];
   late String? project = event == null
       ? widget.edit.originProject as String?
@@ -53,8 +61,54 @@ class _EventDialogState extends State<EventDialog> {
   bool dirty = false, saving = false;
   String? error;
 
+  final _beginFocus = FocusNode();
+  bool calculating = false, leaving = false;
+  DraftBook? get book => widget.store.recovery;
+  EventHours get hours => (
+    start: start,
+    end: end,
+    allDay: allDay,
+    begin: begin.text,
+    finish: finish.text,
+    zone: zone,
+  );
+  bool get available =>
+      widget.edit.available(widget.store.document.data, project);
+  DraftTarget get target => draftTarget(
+    event == null ? DraftKind.newEvent : DraftKind.eventEdit,
+    id: widget.edit.id,
+    origin: widget.edit.originProject as String?,
+    project: project == '' ? null : project,
+  );
+
+  (String, String, String?, EventHours, String?, bool) get _values =>
+      (title, note.text, project, hours, localChoice, editingTime);
+  late final (String, String, String?, EventHours, String?, bool) _initial;
+
+  @override
+  void initState() {
+    super.initState();
+    _initial = _values;
+    final item = widget.resume;
+    if (item == null) return;
+    final form = item.event!;
+    title = item.title!;
+    note.value = resumedValue(item);
+    begin.text = form.begin;
+    finish.text = form.finish;
+    start = form.start;
+    end = form.end;
+    allDay = form.allDay;
+    zone = form.zone;
+    localChoice = form.availability;
+    editingTime = form.editingTime;
+    project = item.target.project;
+    dirty = true;
+  }
+
   @override
   void dispose() {
+    _beginFocus.dispose();
     for (final c in [note, begin, finish]) {
       c.dispose();
     }
@@ -62,16 +116,89 @@ class _EventDialogState extends State<EventDialog> {
   }
 
   void change([VoidCallback? fn]) {
-    if (saving || !mounted) return;
+    if (saving || leaving || !mounted || !available) return;
     setState(() {
       fn?.call();
-      dirty = true;
+      dirty = _values != _initial;
       error = null;
     });
+    if (!available) return;
+    if (!dirty) {
+      book?.finish(widget.edit);
+      return;
+    }
+    book?.stage(
+      widget.edit,
+      target,
+      note.text,
+      title: title,
+      offset: note.selection.extentOffset,
+      event: EventDraft(
+        start: start,
+        end: end,
+        allDay: allDay,
+        begin: begin.text,
+        finish: finish.text,
+        zone: zone,
+        availability: localChoice,
+        editingTime: editingTime,
+      ),
+    );
+  }
+
+  Future<void> dismiss() async {
+    if (saving || leaving) return;
+    final vault = book;
+    if (!dirty || vault == null || !available) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() => leaving = true);
+    if (vault.status(widget.edit) != DraftStatus.saved) {
+      await vault.flush();
+    }
+    if (!mounted) return;
+    if (vault.status(widget.edit) != DraftStatus.saved) {
+      final discard = await showVectorDialog<bool>(
+        context: context,
+        builder: (ctx) => VectorDialog(
+          title: const Text('Закрыть без копии?'),
+          content: const Text(
+            'Не удалось записать черновик на устройстве. После закрытия несохранённый ввод будет потерян.',
+          ),
+          confirmLabel: 'Закрыть без копии',
+          cancelLabel: 'Вернуться',
+          destructive: true,
+          onConfirm: () => Navigator.pop(ctx, true),
+        ),
+      );
+      if (!mounted) return;
+      if (discard != true) {
+        setState(() => leaving = false);
+        return;
+      }
+      vault.finish(widget.edit);
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> remove() async {
+    if (saving || leaving || !available) return;
+    final yes = await showVectorDialog<bool>(
+      context: context,
+      builder: (ctx) => VectorDialog(
+        title: const Text('Удалить событие?'),
+        content: Text('«${event?['title']}» будет удалено из календаря.'),
+        confirmLabel: 'Удалить',
+        destructive: true,
+        onConfirm: () => Navigator.pop(ctx, true),
+      ),
+    );
+    if (yes == true && mounted && available) await save(delete: true);
   }
 
   Future<void> save({bool delete = false}) async {
-    if (saving) return;
+    if (saving || leaving || calculating || !available) return;
     setState(() {
       saving = true;
       error = null;
@@ -84,17 +211,9 @@ class _EventDialogState extends State<EventDialog> {
         projectId: project,
         localTransp: localChoice,
         delete: delete,
-        hours: editingTime
-            ? (
-                start: start,
-                end: end,
-                allDay: allDay,
-                begin: begin.text,
-                finish: finish.text,
-                zone: zone,
-              )
-            : null,
+        hours: editingTime ? hours : null,
       );
+      book?.finish(widget.edit);
       if (mounted) Navigator.pop(context, (event: result));
     } catch (e) {
       if (mounted) {
@@ -108,15 +227,16 @@ class _EventDialogState extends State<EventDialog> {
     }
   }
 
+  void _calculating(bool value) => setState(() => calculating = value);
+  void _showScheduleError(String message) => setState(() => error = message);
   Future<void> pickDate(bool first) async {
-    final now = DateTime.now();
     final initial = DateTime.tryParse(first ? start : end);
     final picked = await showDatePicker(
       context: context,
       initialDate:
           initial != null && initial.year >= 1970 && initial.year <= 2099
           ? initial
-          : now,
+          : DateTime.now(),
       firstDate: DateTime(1970),
       lastDate: DateTime(2099, 12, 31),
     );
@@ -130,113 +250,6 @@ class _EventDialogState extends State<EventDialog> {
         end = day;
       }
     });
-  }
-
-  Widget dateButton(bool first) {
-    final raw = first ? start : end;
-    final date = DateTime.tryParse(raw);
-    final label = date == null
-        ? 'Указать дату'
-        : raw.split('-').reversed.join('.');
-    final hint = first
-        ? 'Начало'
-        : allDay
-        ? 'Последний день'
-        : 'Окончание';
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 37),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        side: BorderSide(color: _c(VectorColor.stroke3)),
-      ),
-      onPressed: () => pickDate(first),
-      icon: const Icon(Icons.calendar_today_outlined, size: 15),
-      label: Text(label, semanticsLabel: '$hint $label'),
-    );
-  }
-
-  Widget clock(TextEditingController c, String label) => SizedBox(
-    width: 90,
-    child: TextField(
-      controller: c,
-      decoration: InputDecoration(labelText: label, hintText: 'ЧЧ:ММ'),
-      keyboardType: TextInputType.datetime,
-      onChanged: (_) => change(),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp('[0-9:]')),
-        LengthLimitingTextInputFormatter(5),
-      ],
-    ),
-  );
-
-  Widget _dates() {
-    final next = DateTime.tryParse('${start}T00:00:00Z')
-        ?.add(const Duration(days: 1))
-        .toIso8601String()
-        .substring(0, 10);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 6,
-          children: [
-            VectorViewToggle(
-              first: 'С указанием времени',
-              second: 'Весь день',
-              showSecond: allDay,
-              onChanged: (v) => change(() => allDay = v),
-            ),
-            if (!allDay && next != null)
-              TextButton(
-                style: vectorActionStyle(appearance: context.appearance),
-                onPressed: () => change(() => end = next),
-                child: const Text('Конец на следующий день'),
-              ),
-          ],
-        ),
-        if (event != null &&
-            local == null &&
-            source == null &&
-            oldTime.isNotEmpty)
-          Text(
-            'Было указано «$oldTime». Уточните интервал или выберите весь день.',
-            style: _quiet,
-          ),
-        const SizedBox(height: 10),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 9,
-          runSpacing: 10,
-          children: [
-            dateButton(true),
-            if (!allDay) clock(begin, 'Начало'),
-            const Icon(Icons.arrow_forward, size: 15),
-            dateButton(false),
-            if (!allDay) clock(finish, 'Конец'),
-            if (allDay) Text('Последний день включён', style: _quiet),
-          ],
-        ),
-        if (!allDay) ...[
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: calendarZones.containsKey(zone) ? zone : null,
-            decoration: const InputDecoration(
-              labelText: 'Часовой пояс',
-              hintText: 'Выберите пояс',
-            ),
-            items: [
-              for (final z in calendarZones.keys)
-                DropdownMenuItem(value: z, child: Text(z)),
-            ],
-            onChanged: (v) => change(() => zone = v),
-          ),
-        ],
-      ],
-    );
   }
 
   Widget _busy() {
@@ -280,17 +293,66 @@ class _EventDialogState extends State<EventDialog> {
     );
   }
 
+  Widget _project(List<JsonObject> projects) {
+    final byId = {for (final p in projects) p['id']: p};
+    final count = <String, int>{}, ordinal = <String, int>{};
+    String titleOf(JsonObject p) => p['title']?.toString() ?? '';
+    for (final p in projects) {
+      count.update(titleOf(p), (n) => n + 1, ifAbsent: () => 1);
+    }
+    String name(JsonObject p) {
+      final title = titleOf(p);
+      if (count[title] == 1) return title;
+      final parent = byId[p['parentId']];
+      final prefix = parent == null ? '' : '${titleOf(parent)} / ';
+      final index = ordinal.update(title, (n) => n + 1, ifAbsent: () => 1);
+      return '$index · $prefix$title';
+    }
+
+    return DropdownButtonFormField<String>(
+      key: const ValueKey('event-project'),
+      isExpanded: true,
+      initialValue: project ?? '',
+      decoration: const InputDecoration(
+        labelText: 'Проект',
+        prefixIcon: Icon(Icons.folder_outlined, size: 16),
+        prefixIconConstraints: BoxConstraints(minWidth: 32),
+      ),
+      items: [
+        const DropdownMenuItem(value: '', child: Text('Без проекта')),
+        for (final p in projects)
+          DropdownMenuItem(
+            value: p['id'] as String,
+            child: Text(name(p), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) => change(() => project = v == '' ? null : v),
+    );
+  }
+
+  bool get _compact => MediaQuery.sizeOf(context).height < 545;
+
   Widget _body(List<JsonObject> projects) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        DialogTitleField(
-          label: 'Название события',
-          initialValue: title,
-          onChanged: (value) => change(() => title = value),
+        const SizedBox(height: 7),
+        Row(
+          children: [
+            Expanded(
+              flex: 5,
+              child: DialogTitleField(
+                label: 'Название события',
+                initialValue: title,
+                onChanged: (value) => change(() => title = value),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(flex: 3, child: _project(projects)),
+          ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: _compact ? 9 : 12),
         if (source case final meta?) ...[
           Text(
             [
@@ -337,39 +399,50 @@ class _EventDialogState extends State<EventDialog> {
             'Отметка без часов. При подборе день можно исключить по названию.',
             style: _quiet,
           ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: project ?? '',
-          decoration: const InputDecoration(labelText: 'Проект'),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('Без проекта')),
-            for (final p in projects)
-              DropdownMenuItem(
-                value: p['id'] as String,
-                child: Text(
-                  p['title']?.toString() ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (v) => change(() => project = v == '' ? null : v),
-        ),
-        const SizedBox(height: 12),
+        SizedBox(height: _compact ? 9 : 12),
         TextField(
           controller: note,
           minLines: 1,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Заметка'),
+          maxLines: _compact ? 2 : 3,
+          decoration: const InputDecoration(
+            labelText: 'Заметка',
+            hintText: 'Место, подготовка и детали',
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+          ),
           onChanged: (_) => change(),
         ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 9),
-            child: Text(error!, style: TextStyle(color: _c(VectorColor.warn))),
-          ),
       ],
+    );
+  }
+
+  Widget _status() {
+    final c = context.appearance.color;
+    return StreamBuilder<void>(
+      stream: book?.changes,
+      builder: (ctx, _) {
+        final status = book?.status(widget.edit);
+        final warning =
+            status == DraftStatus.failed || status == DraftStatus.memoryOnly;
+        final text = switch (status) {
+          DraftStatus.pending => 'Запись копии…',
+          DraftStatus.saved => 'Черновик на устройстве',
+          DraftStatus.failed => 'Сбой записи копии',
+          DraftStatus.memoryOnly => 'Только в памяти',
+          null => 'Не сохранено',
+        };
+        return Tooltip(
+          message: 'В календарь попадёт только после подтверждения',
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: c(warning ? VectorColor.danger : VectorColor.text2),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -377,52 +450,128 @@ class _EventDialogState extends State<EventDialog> {
   Widget build(BuildContext context) => StreamBuilder<void>(
     stream: widget.store.changes,
     builder: (ctx, _) {
-      if (saving) {
-        return const PopScope(
-          canPop: false,
-          child: Center(
-            child: Material(
-              color: Colors.transparent,
-              child: Text('Сохранение события…'),
-            ),
-          ),
-        );
-      }
+      final valid = available;
       final data = widget.store.document.data;
-      final valid = widget.edit.available(data, project);
-      return CallbackShortcuts(
-        bindings: {
-          if (valid)
-            const SingleActivator(
-              LogicalKeyboardKey.enter,
-              control: true,
-            ): () =>
-                save(),
+      final protected = dirty && book != null && valid;
+      return PopScope(
+        canPop: !protected && !saving && !leaving,
+        onPopInvokedWithResult: (popped, result) {
+          if (!popped) unawaited(dismiss());
         },
-        child: VectorDialog(
-          title: Row(
-            children: [
-              Text(event == null ? 'Новое событие' : 'Событие'),
-              if (dirty) ...[
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Text(
-                    'Не сохранено',
-                    style: TextStyle(fontSize: 12, color: _c(VectorColor.warn)),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): dismiss,
+            if (valid)
+              const SingleActivator(
+                LogicalKeyboardKey.enter,
+                control: true,
+              ): () =>
+                  save(),
+          },
+          child: VectorDialog(
+            title: Row(
+              children: [
+                Container(
+                  width: 35,
+                  height: 35,
+                  decoration: BoxDecoration(
+                    color: _c(VectorColor.accentSoft),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Center(
+                    child: VectorIcon(
+                      Icons.calendar_month_outlined,
+                      size: 20,
+                      color: _c(VectorColor.accent),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              event == null ? 'Новое событие' : 'Событие',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (dirty && valid) Flexible(child: _status()),
+                        ],
+                      ),
+                      if (valid)
+                        Text(
+                          _summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _quiet,
+                        ),
+                    ],
                   ),
                 ),
               ],
-            ],
+            ),
+            compact: _compact,
+            contentWidth: 638,
+            content: valid
+                ? AbsorbPointer(
+                    absorbing: saving || leaving,
+                    child: ExcludeFocus(
+                      excluding: saving || leaving,
+                      child: _body(
+                        calendarProjects(data)
+                            .where(
+                              (p) =>
+                                  p['readOnly'] != true &&
+                                  p['readonly'] != true,
+                            )
+                            .toList(),
+                      ),
+                    ),
+                  )
+                : const Text(
+                    'Событие изменилось или доступ к проекту закрыт. Откройте календарь заново.',
+                  ),
+            onDelete: !valid || event == null || saving ? null : remove,
+            onDismiss: dismiss,
+            cancelLabel: protected ? 'Отложить' : 'Отмена',
+            confirmLabel: saving
+                ? 'Сохранение…'
+                : event == null
+                ? 'Добавить событие'
+                : 'Сохранить',
+            confirmHint: 'Сохранить · Ctrl+Enter',
+            // Keep the field subtree mounted when a validation hint appears.
+            alert: error == null || !valid
+                ? const SizedBox.shrink()
+                : Semantics(
+                    liveRegion: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        error!,
+                        key: const ValueKey('event-error'),
+                        style: TextStyle(
+                          color: _c(VectorColor.danger),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+            onConfirm:
+                !valid ||
+                    saving ||
+                    leaving ||
+                    calculating ||
+                    title.trim().isEmpty
+                ? null
+                : () => save(),
           ),
-          contentWidth: 558,
-          content: valid
-              ? _body(calendarProjects(data))
-              : const Text(
-                  'Событие или проект больше недоступны. Откройте календарь заново.',
-                ),
-          onDelete: !valid || event == null ? null : () => save(delete: true),
-          confirmLabel: event == null ? 'Добавить событие' : 'Сохранить',
-          onConfirm: !valid || title.trim().isEmpty ? null : () => save(),
         ),
       );
     },

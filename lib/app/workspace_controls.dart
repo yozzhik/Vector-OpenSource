@@ -119,6 +119,8 @@ extension _WorkspaceControls on _MyHomePageState {
         final routes = <AppRoute>{};
         for (final target in book.pending) {
           final route = switch (target.kind) {
+            DraftKind.newEvent ||
+            DraftKind.eventEdit => (page: AppPage.events, id: null),
             DraftKind.idea => overview,
             DraftKind.home => (page: AppPage.home, id: null),
             DraftKind.personal => (page: AppPage.personal, id: null),
@@ -145,9 +147,17 @@ extension _WorkspaceControls on _MyHomePageState {
               unavailable();
               return;
             }
-            if (visit(route, separate: true, reuse: true, validate: true) &&
-                route.page == AppPage.diary) {
-              _live.dayRequest++;
+            if (!visit(route, separate: true, reuse: true, validate: true)) {
+              return;
+            }
+            if (route.page == AppPage.diary) _live.dayRequest++;
+            if (route.page == AppPage.events) {
+              final page = _live;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && identical(page, _live)) {
+                  page.events.currentState?.revealDrafts();
+                }
+              });
             }
           }),
           itemBuilder: (_) => [

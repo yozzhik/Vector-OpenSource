@@ -119,9 +119,10 @@ void main() {
       await t.pumpAndSettle();
       final dateText = find.descendant(
         of: dialog,
-        matching: find.textContaining(RegExp(r'^\d\d\.\d\d\.\d{4}$')),
+        matching: find.byKey(const ValueKey('event-start')),
       );
-      await t.tap(dateText.first);
+      expect(dateText, findsOneWidget);
+      await t.tap(dateText);
       await t.pumpAndSettle();
       expect(find.text('Выберите дату'), findsOneWidget);
       await t.sendKeyEvent(LogicalKeyboardKey.escape);

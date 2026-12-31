@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector/data/draft_book.dart';
+import 'package:vector/data/event_draft.dart';
+import 'package:vector/domain/event_time.dart';
 import 'package:vector/data/workspace_store.dart';
 import 'package:vector/data/windows_draft_protection.dart';
 import 'package:vector/features/diary/diary_page.dart';
@@ -201,6 +203,182 @@ void main() {
       });
       await store.save();
     }
+
+    const form = EventDraft(
+      start: '2031-12-31',
+      end: '2032-01-01',
+      allDay: false,
+      begin: '23:30',
+      finish: '0:',
+      zone: 'UTC',
+      availability: 'TRANSPARENT',
+      editingTime: true,
+    );
+    test('Two same-name events remain private across shutdown, re-park and discard', () async {
+      await seedNote();
+      for (final n in [1, 2]) {
+        final owner = Object();
+        book.stage(
+          owner,
+          draftTarget(
+            DraftKind.newEvent,
+            project: 'p',
+            origin: 'p',
+            id: 'ev700_$n',
+          ),
+          '$sample $n',
+          title: 'План',
+          offset: 2,
+          event: form,
+        );
+        expect(book.pendingEvents, isEmpty);
+      }
+      await restart();
+      expect(store.document.data['events'], isEmpty);
+      expect(jsonEncode(store.document.data), isNot(contains(sample)));
+      expect(
+        utf8.decode(await file.readAsBytes(), allowMalformed: true),
+        isNot(contains(sample)),
+      );
+      expect(book.pendingEvents, hasLength(2));
+      final row = book.pendingEvents.firstWhere(
+        (x) => x.target.id == 'ev700_1',
+      );
+      expect(row.event!.encode(), form.encode());
+      expect(row.text, '$sample 1');
+      final editor = Object();
+      expect(book.resume(editor, row), isTrue);
+      expect(book.resume(Object(), row), isFalse);
+      book.parkEvent(editor);
+      expect(book.pendingEvents, hasLength(2));
+      expect(await book.discard(row), isTrue);
+      await restart();
+      expect(book.pendingEvents.single.target.id, 'ev700_2');
+      store.document.data['events'].add(<String, dynamic>{
+        'id': 'ev700_2',
+        'title': 'План',
+      });
+      expect(book.pendingEvents, isEmpty);
+    });
+
+    test('Event transfers require source, origin, destination and a fresh revision', () async {
+      await seedNote();
+      for (final id in ['q', 'r']) {
+        store.document.data['projects'].add(<String, dynamic>{
+          'id': id,
+          'title': 'Проект',
+          'members': ['me'],
+        });
+      }
+      store.document.data['events'].add(<String, dynamic>{
+        'id': 'a',
+        'projectId': 'p',
+        'title': 'План',
+        'start': '2031-12-30',
+        'end': '2031-12-30',
+        'note': 'Оригинал',
+      });
+      await store.save();
+      final t = draftTarget(
+        DraftKind.eventEdit,
+        id: 'a',
+        origin: 'q',
+        project: 'r',
+      );
+      book.stage(Object(), t, sample, title: 'План', event: form);
+      await restart();
+      final row = book.pendingEvents.single;
+      final data = store.document.data;
+      for (final p in data['projects']) {
+        p['members'].clear();
+        expect(book.resume(Object(), row), isFalse);
+        p['members'].add('me');
+        p['archived'] = true;
+        expect(book.pendingEvents, isEmpty);
+        p.remove('archived');
+      }
+      expect(book.pendingEvents.single, row);
+      data['events'].single['note'] = 'Новее';
+      expect(book.resume(Object(), row), isFalse);
+      await store.save();
+      await restart();
+      expect(book.pendingEvents, isEmpty);
+      expect(store.document.data['events'].single['note'], 'Новее');
+    });
+
+    test(
+      'A task block or a missing original cannot become a pending event edit',
+      () async {
+        final owner = Object();
+        final t = draftTarget(DraftKind.eventEdit, id: 'block');
+        book.stage(owner, t, sample, title: 'План', event: form);
+        store.document.data['events'].add(<String, dynamic>{
+          'id': 'block',
+          'taskPlan': {'taskId': 't'},
+        });
+        book.stage(owner, t, sample, title: 'План', event: form);
+        book.parkEvent(owner);
+        expect(book.pendingEvents, isEmpty);
+        expect(
+          EventDraft.read({...form.encode(), 'start': '2031-02-31'}),
+          isNull,
+        );
+      },
+    );
+
+    test('A confirmed event uses the draft ID, including a stale checkpoint after a crash', () async {
+      final target = draftTarget(DraftKind.newEvent, id: 'ev801_2');
+      book.stage(Object(), target, sample, title: 'Встреча', event: form);
+      await restart();
+      final item = book.pendingEvents.single;
+      final checkpoint = await file.readAsBytes();
+      final op = EventEdit(store.document.data, null, item.target.id!);
+      expect(book.resume(op, item), isTrue);
+      final event = await op.commit(
+        store,
+        title: item.title!,
+        note: item.text,
+        hours: (
+          start: form.start,
+          end: form.end,
+          allDay: false,
+          begin: form.begin,
+          finish: '00:00',
+          zone: form.zone,
+        ),
+        projectId: null,
+      );
+      expect(event!['id'], target.id);
+      expect(event['end'], form.start);
+      expect(event['localInterval']['endDay'], form.end);
+      await store.close();
+      // A force stop between committing the document and clearing drafts.dat.
+      await file.writeAsBytes(checkpoint, flush: true);
+      await start();
+      expect(book.pendingEvents, isEmpty);
+      expect(store.document.data['events'].single['id'], target.id);
+      expect(store.document.data['events'].single['note'], sample);
+    });
+
+    test(
+      'Event checkpoint budget includes the title and structured interval',
+      () async {
+        final owner = Object();
+        final target = draftTarget(DraftKind.newEvent, id: 'ev400_9');
+        book.stage(
+          owner,
+          target,
+          '',
+          title: 'ю' * (DraftBook.maxBytes ~/ 2),
+          event: form,
+        );
+        expect(book.status(owner), DraftStatus.memoryOnly);
+        book.parkEvent(owner);
+        await restart();
+        expect(book.pendingEvents, isEmpty);
+        expect(store.document.data['events'], isEmpty);
+      },
+    );
 
     test(
       'latest encrypted snapshot is opt in, never exported or indexed',

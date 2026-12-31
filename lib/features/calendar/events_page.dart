@@ -18,9 +18,12 @@ import '../../shared/vector_view_toggle.dart';
 import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 import '../../data/vector_document.dart';
+import '../../data/draft_book.dart';
 import '../../data/workspace_store.dart';
 import '../overview/overview_tasks.dart';
 import '../projects/projects.dart';
+
+part 'event_recovery.dart';
 
 class EventsPage extends StatefulWidget {
   const EventsPage({
@@ -222,35 +225,119 @@ class EventsPageState extends State<EventsPage> {
     });
   }
 
-  Future<void> edit([JsonObject? existing]) async {
+  String get _creationDay {
+    if (selected != null) return selected!;
+    final now = DateTime.now();
+    // A month change clears selection. Stay in the displayed month
+    // instead of silently creating an event in today's calendar.
+    if (!agenda && (month.year != now.year || month.month != now.month)) {
+      return isoDay(DateTime(month.year, month.month));
+    }
+    return isoDay(now);
+  }
+
+  void revealDrafts() {
+    if (_pageScroll.hasClients) _pageScroll.jumpTo(0);
+  }
+
+  void _unavailable() {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Событие, доступ или версия изменились. Откройте календарь заново.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _restore(LocalDraft item) async {
+    final t = item.target;
+    final original = t.kind == DraftKind.eventEdit
+        ? events.where((row) => row['id'] == t.id).singleOrNull
+        : null;
+    if (t.kind == DraftKind.eventEdit && original == null) {
+      _unavailable();
+      return;
+    }
+    await edit(original, item);
+  }
+
+  Future<void> edit([JsonObject? existing, LocalDraft? resume]) async {
     if (busy || _importing) return;
     final store = widget.store;
+    final book = store.recovery;
     final op = EventEdit(
       store.document.data,
       existing,
-      existing?['id'] ?? newEntityId('ev'),
-      originProject: widget.tabProjectId,
+      existing?['id'] ?? resume?.target.id ?? newEntityId('ev'),
+      originProject: resume == null
+          ? widget.tabProjectId
+          : resume.target.origin,
     );
     busy = true;
     try {
       if (existing == null || existing['taskPlan'] == null) {
+        if (resume == null && existing != null && book != null) {
+          final pending = book.pendingEvents
+              .where(
+                (e) =>
+                    e.target.kind == DraftKind.eventEdit &&
+                    e.target.id == existing['id'],
+              )
+              .firstOrNull;
+          if (pending != null) {
+            final choice = await showVectorDialog<bool>(
+              context: context,
+              builder: (ctx) => VectorDialog(
+                title: const Text('Правки события'),
+                content: const Text(
+                  'Есть незавершённые правки. Восстановить их в форме? Изменения попадут в календарь только после сохранения.',
+                ),
+                confirmLabel: 'Восстановить',
+                cancelLabel: 'Назад',
+                onConfirm: () => Navigator.pop(ctx, true),
+              ),
+            );
+            if (!mounted || choice != true) return;
+            busy = false;
+            await _restore(pending);
+            return;
+          }
+        }
+        if (resume != null &&
+            (!op.available(store.document.data, resume.target.project) ||
+                book == null ||
+                !book.resume(op, resume))) {
+          _unavailable();
+          return;
+        }
         final result = await showVectorDialog<({JsonObject? event})>(
           context: context,
           builder: (_) => EventDialog(
             store: store,
             edit: op,
-            day: selected ?? isoDay(DateTime.now()),
+            resume: resume,
+            day: _creationDay,
           ),
         );
         if (mounted && result != null) {
-          setState(() {
-            final day = result.event?['start'] as String?;
-            if (day != null) {
-              selected = day;
-              month = DateTime.tryParse(day) ?? month;
+          final day = result.event?['start'];
+          if (day is String) {
+            final date = eventDay(day);
+            if (!agenda || resume != null) {
+              showDay(date);
+            } else {
+              setState(() {
+                selected = date;
+                month = DateTime.tryParse(date) ?? month;
+              });
               _rememberView();
             }
-          });
+          } else {
+            setState(() {});
+          }
         }
         return;
       }
@@ -305,6 +392,11 @@ class EventsPageState extends State<EventsPage> {
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
+      if (op.committed) {
+        book?.finish(op);
+      } else {
+        book?.parkEvent(op);
+      }
       if (mounted) setState(() => busy = false);
     }
   }
@@ -1043,9 +1135,19 @@ class EventsPageState extends State<EventsPage> {
     return LayoutBuilder(
       builder: (ctx, bounds) {
         final wide = bounds.maxWidth >= 870;
+        final book = widget.store.recovery;
+        final drafts = book == null
+            ? const SizedBox.shrink()
+            : _EventRecovery(
+                book: book,
+                data: widget.store.document.data,
+                project: widget.tabProjectId,
+                restore: _restore,
+              );
         final body = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.tabMode) drafts,
             if (widget.projectMode) const SizedBox(height: 7),
             Row(
               children: [
@@ -1254,6 +1356,7 @@ class EventsPageState extends State<EventsPage> {
                 appearance: context.appearance,
                 primary: true,
               ),
+              key: const ValueKey('calendar-create-event'),
               onPressed: busy ? null : () => edit(),
               icon: const VectorIcon(Icons.add, size: 15),
               label: const Text('Событие'),
@@ -1268,6 +1371,7 @@ class EventsPageState extends State<EventsPage> {
             child: Column(
               children: [
                 heading,
+                drafts,
                 const SizedBox(height: 12),
                 Expanded(
                   child: Row(
@@ -1301,6 +1405,7 @@ class EventsPageState extends State<EventsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               heading,
+              drafts,
               const SizedBox(height: 12),
               if (wide) ...[
                 body,

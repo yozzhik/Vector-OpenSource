@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../domain/task_center.dart';
+import '../domain/event_access.dart';
+import 'event_draft.dart';
 import 'vector_document.dart';
 import 'windows_draft_protection.dart';
 
@@ -17,13 +19,18 @@ Future<Uint8List> _protect(Uint8List data, bool seal) =>
 
 enum DraftStatus { pending, saved, memoryOnly, failed }
 
-enum DraftKind { idea, home, personal, note, diary }
+enum DraftKind { idea, home, personal, note, diary, newEvent, eventEdit }
+
+extension EventDraftKind on DraftKind {
+  bool get isEvent => this == DraftKind.newEvent || this == DraftKind.eventEdit;
+}
 
 typedef DraftTarget = ({
   DraftKind kind,
   String? project,
   String? id,
   String? child,
+  String? origin,
 });
 
 DraftTarget draftTarget(
@@ -31,7 +38,8 @@ DraftTarget draftTarget(
   String? project,
   String? id,
   String? child,
-}) => (kind: kind, project: project, id: id, child: child);
+  String? origin,
+}) => (kind: kind, project: project, id: id, child: child, origin: origin);
 
 class LocalDraft {
   LocalDraft._(this._data);
@@ -49,7 +57,9 @@ class LocalDraft {
     project: _data['project'],
     id: _data['id'],
     child: _data['child'],
+    origin: _data['origin'],
   );
+  EventDraft? get event => EventDraft.read(_data['event']);
   String get _slot => _data['slot'];
 }
 
@@ -131,6 +141,24 @@ class DraftBook {
       return false;
     }
     switch (t.kind) {
+      case DraftKind.newEvent:
+      case DraftKind.eventEdit:
+        final id = t.id, rows = data['events'];
+        if (id == null || id.isEmpty || rows is! List || t.child != null) {
+          return false;
+        }
+        final matches = rows.whereType<JsonObject>().where(
+          (row) => row['id'] == id,
+        );
+        if (t.kind == DraftKind.newEvent) {
+          return matches.isEmpty &&
+              RegExp(r'^ev\d+_\d+$').hasMatch(id) &&
+              canEditEvent(data, null, t.origin, t.project);
+        }
+        final row = matches.singleOrNull;
+        return row != null &&
+            row['taskPlan'] == null &&
+            canEditEvent(data, row, t.origin, t.project);
       case DraftKind.note:
         final n = _one(p?['notes'], 'id', t.id);
         return p != null &&
@@ -198,6 +226,20 @@ class DraftBook {
 
   String _version(DraftTarget t, {bool emptyDay = false}) {
     final p = _one(_data['projects'], 'id', t.project);
+    if (t.kind.isEvent) {
+      final original = _one(_data['events'], 'id', t.id);
+      return _hash([
+        t.kind.name,
+        t.id,
+        original,
+        _one(_data['workspaces'], 'id', _data['activeWs'])?['created'],
+        _one(_data['members'], 'id', 'me')?['created'],
+        for (final id in [t.project, t.origin, original?['projectId']]) ...[
+          id,
+          if (id != null) _one(_data['projects'], 'id', id)?['created'],
+        ],
+      ]);
+    }
     final parent = switch (t.kind) {
       DraftKind.note => _one(p?['notes'], 'id', t.id),
       DraftKind.diary => _days(t).singleOrNull,
@@ -290,6 +332,7 @@ class DraftBook {
       item.time <= _now && _now - item.time < lifetime.inMilliseconds;
   bool _valid(LocalDraft item) =>
       item.space == _data['activeWs'] &&
+      (!item.target.kind.isEvent || item.event != null && item.title != null) &&
       _fresh(item) &&
       _allowed(item.target) &&
       item._data['version'] == _version(item.target) &&
@@ -408,6 +451,31 @@ class DraftBook {
     }
   }
 
+  Iterable<LocalDraft> get pendingEvents sync* {
+    for (final item in _items.values.toList().reversed) {
+      if (!_live.contains(item._slot) &&
+          item.target.kind.isEvent &&
+          _valid(item)) {
+        yield item;
+      }
+    }
+  }
+
+  /// A dismissed form remains an offer, never a document mutation.
+  void parkEvent(Object owner) {
+    if (_closed || _resetting) return;
+    final item = _items[_owners[owner]];
+    if (item == null || !item.target.kind.isEvent) return;
+    _live.remove(item._slot);
+    _owners[owner] = null;
+    if (!_valid(item)) {
+      _items.remove(item._slot);
+      _change();
+    } else {
+      _events.add(null);
+    }
+  }
+
   LocalDraft? offer(DraftTarget target) {
     for (final item in _items.values.toList().reversed) {
       final t = item.target;
@@ -489,8 +557,10 @@ class DraftBook {
     String? priority,
     String? due,
     int offset = -1,
+    EventDraft? event,
   }) {
-    if (!_allowed(target)) {
+    if (!_allowed(target) ||
+        (target.kind.isEvent && (title == null || event == null))) {
       finish(owner);
       return;
     }
@@ -521,6 +591,8 @@ class DraftBook {
       'project': target.project,
       'id': target.id,
       'child': target.child,
+      'origin': ?target.origin,
+      'event': ?event?.encode(),
       'time': _now,
       'dayBase': ?base,
       if (emptyDay) 'emptyDay': true,

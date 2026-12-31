@@ -255,7 +255,9 @@ void main() {
       expect(
         find.descendant(
           of: dialog,
-          matching: find.text('${pad(d.day)}.${pad(d.month)}.${d.year}'),
+          matching: find.byTooltip(
+            'Начало · ${pad(d.day)}.${pad(d.month)}.${d.year}',
+          ),
         ),
         findsWidgets,
       );

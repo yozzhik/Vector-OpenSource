@@ -4,6 +4,7 @@ import '../data/calendar_zones.dart';
 import '../data/vector_document.dart';
 import '../data/workspace_store.dart';
 import 'ics_import.dart';
+import 'event_access.dart';
 
 const availabilityLabels = {
   'OPAQUE': 'Занят',
@@ -148,6 +149,45 @@ JsonObject resolveHours(EventHours h) {
   }
 }
 
+// Keep the isolate closure independent of the widget tree and its controllers.
+Future<({String end, String finish})> calculateEventEnd(
+  EventHours hours,
+  int minutes,
+) => WorkspaceStore.runIsolated(() => eventEndAfter(hours, minutes));
+
+/// A duration is elapsed time, not an addition on the wall clock. Round
+/// trip the result so a repeated local hour is never silently selected.
+({String end, String finish}) eventEndAfter(EventHours hours, int minutes) {
+  final begin = eventClock(hours.begin);
+  if (begin == null) {
+    throw const FormatException('Введите время начала в формате ЧЧ:ММ.');
+  }
+  final zone = hours.zone;
+  if (zone == null || !calendarZones.containsKey(zone)) {
+    throw const FormatException('Выберите часовой пояс для расчёта окончания.');
+  }
+  if (minutes <= 0) {
+    throw const FormatException('Укажите длительность больше нуля.');
+  }
+  final zones = CalendarZones();
+  try {
+    _parseDay(hours.start);
+    final wall = DateTime.parse('${hours.start}T$begin:00Z');
+    final until = zones.instant(wall, zone).add(Duration(minutes: minutes));
+    final result = zones.civil(until, zone);
+    _parseDay(_day(result));
+    if (zones.instant(result, zone) != until) {
+      throw const FormatException('Проверьте время окончания.');
+    }
+    return (
+      end: _day(result),
+      finish: result.toIso8601String().substring(11, 16),
+    );
+  } finally {
+    zones.close();
+  }
+}
+
 Future<JsonObject> _calculate(EventHours h) =>
     WorkspaceStore.runIsolated(() => resolveHours(h));
 
@@ -166,12 +206,7 @@ class EventEdit {
 
   bool available(JsonObject current, Object? target) {
     if (!identical(data, current) || data['activeWs'] != space) return false;
-    final projects = calendarProjects(data);
-    for (final pid in [originProject, original?['projectId'], target]) {
-      if (pid != null && pid != '' && !projects.any((p) => p['id'] == pid)) {
-        return false;
-      }
-    }
+    if (!canEditEvent(data, original, originProject, target)) return false;
     final events = (data['events'] as List).whereType<JsonObject>();
     if (original == null) return !events.any((e) => e['id'] == id);
     return events.contains(original) &&
