@@ -1,0 +1,2138 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "vector",
+      "bom-ref": "vector",
+      "version": "1.0.0+1",
+      "licenses": [
+        {
+          "expression": "GPL-3.0-only"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "args",
+      "name": "args",
+      "version": "2.7.0",
+      "scope": "required",
+      "purl": "pkg:pub/args@2.7.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/args-2.7.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "async",
+      "name": "async",
+      "version": "2.13.1",
+      "scope": "required",
+      "purl": "pkg:pub/async@2.13.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e2eb0491ba5ddb6177742d2da23904574082139b07c1e33b8503b9f46f3e1a37"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/async-2.13.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "boolean_selector",
+      "name": "boolean_selector",
+      "version": "2.1.2",
+      "scope": "excluded",
+      "purl": "pkg:pub/boolean_selector@2.1.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8aab1771e1243a5063b8b0ff68042d67334e3feab9e95b9490f9a6ebf73b42ea"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/boolean_selector-2.1.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2016, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "characters",
+      "name": "characters",
+      "version": "1.4.1",
+      "scope": "required",
+      "purl": "pkg:pub/characters@1.4.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/characters-1.4.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2019, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "cli_util",
+      "name": "cli_util",
+      "version": "0.6.2",
+      "scope": "required",
+      "purl": "pkg:pub/cli_util@0.6.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d074d976edc0137e8730a064b22c8e5ea25c7ef7dde32bd94ab736934fb815f5"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/cli_util-0.6.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "clock",
+      "name": "clock",
+      "version": "1.1.3",
+      "scope": "required",
+      "purl": "pkg:pub/clock@1.1.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/clock-1.1.3.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "collection",
+      "name": "collection",
+      "version": "1.19.1",
+      "scope": "required",
+      "purl": "pkg:pub/collection@1.19.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/collection-1.19.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "cross_file",
+      "name": "cross_file",
+      "version": "0.3.5+5",
+      "scope": "required",
+      "purl": "pkg:pub/cross_file@0.3.5%2B5",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f141ea4f277af142a0356955707f6556f37b03947d39d55585981a06ca437bd6"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/cross_file-0.3.5%2B5.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "crypto",
+      "name": "crypto",
+      "version": "3.0.8",
+      "scope": "required",
+      "purl": "pkg:pub/crypto@3.0.8",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/crypto-3.0.8.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "cupertino_icons",
+      "name": "cupertino_icons",
+      "version": "1.0.9",
+      "scope": "required",
+      "purl": "pkg:pub/cupertino_icons@1.0.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "41e005c33bd814be4d3096aff55b1908d419fde52ca656c8c47719ec745873cd"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/cupertino_icons-1.0.9.tar.gz"
+        }
+      ],
+      "copyright": "Copyright (c) 2016 Vladimir Kharlampidi"
+    },
+    {
+      "type": "library",
+      "bom-ref": "cupertino_ui",
+      "name": "cupertino_ui",
+      "version": "1.1.8",
+      "scope": "required",
+      "purl": "pkg:pub/cupertino_ui@1.1.8",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/cupertino_ui-1.1.8.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "fake_async",
+      "name": "fake_async",
+      "version": "1.3.3",
+      "scope": "excluded",
+      "purl": "pkg:pub/fake_async@1.3.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5368f224a74523e8d2e7399ea1638b37aecfca824a3cc4dfdf77bf1fa905ac44"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/fake_async-1.3.3.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "ffi",
+      "name": "ffi",
+      "version": "2.2.0",
+      "scope": "required",
+      "purl": "pkg:pub/ffi@2.2.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/ffi-2.2.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2019, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "file",
+      "name": "file",
+      "version": "7.0.1",
+      "scope": "excluded",
+      "purl": "pkg:pub/file@7.0.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a3b4f84adafef897088c160faf7dfffb7696046cb13ae90b508c2cbc95d3b8d4"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file-7.0.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2017, the Dart project authors. All rights reserved."
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector",
+      "name": "file_selector",
+      "version": "1.1.0",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector@1.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bd15e43e9268db636b53eeaca9f56324d1622af30e5c34d6e267649758c84d9a"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector-1.1.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_android",
+      "name": "file_selector_android",
+      "version": "0.5.2+13",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_android@0.5.2%2B13",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "944cc90a64dff8198abf280d96efb79ef1ebc634a4f8b7f23ed6e3b1c26faded"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_android-0.5.2%2B13.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_ios",
+      "name": "file_selector_ios",
+      "version": "0.5.3+7",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_ios@0.5.3%2B7",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5b42ec0ef7626124b4624ea244341e9df780406793c204e89fa68a2e71af115c"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_ios-0.5.3%2B7.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_linux",
+      "name": "file_selector_linux",
+      "version": "0.9.4+1",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_linux@0.9.4%2B1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "da76400e7872ce7637ffdce12749ec24169c25f6195c28372208e65a24bcd2ab"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_linux-0.9.4%2B1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_macos",
+      "name": "file_selector_macos",
+      "version": "0.9.5+2",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_macos@0.9.5%2B2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d785431f1910aac8a50e5c492cae912320158030a88703c67b9ef7f1f96fd7ba"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_macos-0.9.5%2B2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_platform_interface",
+      "name": "file_selector_platform_interface",
+      "version": "2.7.0",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_platform_interface@2.7.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "35e0bd61ebcdb91a3505813b055b09b79dfdc7d0aee9c09a7ba59ae4bb13dc85"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_platform_interface-2.7.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_web",
+      "name": "file_selector_web",
+      "version": "0.9.5",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_web@0.9.5",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "73181fbc5257776d8ecaa6a94ab3c8e920ad143b9132a6d984a9271dfc6928d3"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_web-0.9.5.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "file_selector_windows",
+      "name": "file_selector_windows",
+      "version": "0.9.3+6",
+      "scope": "required",
+      "purl": "pkg:pub/file_selector_windows@0.9.3%2B6",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fbefc5fb92c6d3cbe8d284a2cd971b593bb07d2cd6da8557b81a862250b4acec"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/file_selector_windows-0.9.3%2B6.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter",
+      "name": "flutter",
+      "version": "0.0.0",
+      "scope": "required",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter_driver",
+      "name": "flutter_driver",
+      "version": "0.0.0",
+      "scope": "excluded",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter_lints",
+      "name": "flutter_lints",
+      "version": "6.0.0",
+      "scope": "excluded",
+      "purl": "pkg:pub/flutter_lints@6.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3105dc8492f6183fb076ccf1f351ac3d60564bff92e20bfc4af9cc1651f4e7e1"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/flutter_lints-6.0.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors. All rights reserved."
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter_localizations",
+      "name": "flutter_localizations",
+      "version": "0.0.0",
+      "scope": "required",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter_svg",
+      "name": "flutter_svg",
+      "version": "2.6.0",
+      "scope": "required",
+      "purl": "pkg:pub/flutter_svg@2.6.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3122d9b4bca546250b635096913d35a5e7ffd646a71fc31f83460a74d6132ac8"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/flutter_svg-2.6.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright (c) 2018 Dan Field"
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter_test",
+      "name": "flutter_test",
+      "version": "0.0.0",
+      "scope": "excluded",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "flutter_web_plugins",
+      "name": "flutter_web_plugins",
+      "version": "0.0.0",
+      "scope": "required",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fuchsia_remote_debug_protocol",
+      "name": "fuchsia_remote_debug_protocol",
+      "version": "0.0.0",
+      "scope": "excluded",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "http",
+      "name": "http",
+      "version": "1.7.0",
+      "scope": "required",
+      "purl": "pkg:pub/http@1.7.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/http-1.7.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "http_parser",
+      "name": "http_parser",
+      "version": "4.1.3",
+      "scope": "required",
+      "purl": "pkg:pub/http_parser@4.1.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4cd9cbf928bc9317e66a752acb5a2bc04b35a69d3297526d6e754eca29b672be"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/http_parser-4.1.3.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "integration_test",
+      "name": "integration_test",
+      "version": "0.0.0",
+      "scope": "excluded",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "intl",
+      "name": "intl",
+      "version": "0.20.3",
+      "scope": "required",
+      "purl": "pkg:pub/intl@0.20.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/intl-0.20.3.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "leak_tracker",
+      "name": "leak_tracker",
+      "version": "11.0.2",
+      "scope": "excluded",
+      "purl": "pkg:pub/leak_tracker@11.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "33e2e26bdd85a0112ec15400c8cbffea70d0f9c3407491f672a2fad47915e2de"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/leak_tracker-11.0.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2022, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "leak_tracker_flutter_testing",
+      "name": "leak_tracker_flutter_testing",
+      "version": "3.0.10",
+      "scope": "excluded",
+      "purl": "pkg:pub/leak_tracker_flutter_testing@3.0.10",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1dbc140bb5a23c75ea9c4811222756104fbcd1a27173f0c34ca01e16bea473c1"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/leak_tracker_flutter_testing-3.0.10.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2022, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "leak_tracker_testing",
+      "name": "leak_tracker_testing",
+      "version": "3.0.2",
+      "scope": "excluded",
+      "purl": "pkg:pub/leak_tracker_testing@3.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8d5a2d49f4a66b49744b23b018848400d23e54caf9463f4eb20df3eb8acb2eb1"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/leak_tracker_testing-3.0.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2022, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "lints",
+      "name": "lints",
+      "version": "6.1.0",
+      "scope": "excluded",
+      "purl": "pkg:pub/lints@6.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "12f842a479589fea194fe5c5a3095abc7be0c1f2ddfa9a0e76aed1dbd26a87df"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/lints-6.1.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2021, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "listen",
+      "name": "listen",
+      "version": "1.0.1",
+      "scope": "required",
+      "purl": "pkg:pub/listen@1.0.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/listen-1.0.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "matcher",
+      "name": "matcher",
+      "version": "0.12.20",
+      "scope": "excluded",
+      "purl": "pkg:pub/matcher@0.12.20",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "31bd099b47c10cd1aeb55146a2d46ce0277630ecef3f7dae54ad7873f36696cd"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/matcher-0.12.20.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "material_color_utilities",
+      "name": "material_color_utilities",
+      "version": "0.13.0",
+      "scope": "required",
+      "purl": "pkg:pub/material_color_utilities@0.13.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9c337007e82b1889149c82ed242ed1cb24a66044e30979c44912381e9be4c48b"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/material_color_utilities-0.13.0.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "material_ui",
+      "name": "material_ui",
+      "version": "1.14.0",
+      "scope": "required",
+      "purl": "pkg:pub/material_ui@1.14.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/material_ui-1.14.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "meta",
+      "name": "meta",
+      "version": "1.19.0",
+      "scope": "required",
+      "purl": "pkg:pub/meta@1.19.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/meta-1.19.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2016, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "path",
+      "name": "path",
+      "version": "1.9.1",
+      "scope": "required",
+      "purl": "pkg:pub/path@1.9.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/path-1.9.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "path_parsing",
+      "name": "path_parsing",
+      "version": "1.1.0",
+      "scope": "required",
+      "purl": "pkg:pub/path_parsing@1.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "883402936929eac138ee0a45da5b0f2c80f89913e6dc3bf77eb65b84b409c6ca"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/path_parsing-1.1.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright (c) 2018 Dan Field"
+    },
+    {
+      "type": "library",
+      "bom-ref": "petitparser",
+      "name": "petitparser",
+      "version": "7.3.0",
+      "scope": "required",
+      "purl": "pkg:pub/petitparser@7.3.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/petitparser-7.3.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright (c) 2006-2026 Lukas Renggli."
+    },
+    {
+      "type": "library",
+      "bom-ref": "platform",
+      "name": "platform",
+      "version": "3.2.0",
+      "scope": "excluded",
+      "purl": "pkg:pub/platform@3.2.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/platform-3.2.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2017, the Dart project authors. All rights reserved."
+    },
+    {
+      "type": "library",
+      "bom-ref": "plugin_platform_interface",
+      "name": "plugin_platform_interface",
+      "version": "2.1.8",
+      "scope": "required",
+      "purl": "pkg:pub/plugin_platform_interface@2.1.8",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/plugin_platform_interface-2.1.8.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors. All rights reserved."
+    },
+    {
+      "type": "library",
+      "bom-ref": "process",
+      "name": "process",
+      "version": "5.0.6",
+      "scope": "excluded",
+      "purl": "pkg:pub/process@5.0.6",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/process-5.0.6.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "sky_engine",
+      "name": "sky_engine",
+      "version": "0.0.0",
+      "scope": "required",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/flutter/flutter/tree/7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "source_span",
+      "name": "source_span",
+      "version": "1.10.2",
+      "scope": "required",
+      "purl": "pkg:pub/source_span@1.10.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/source_span-1.10.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "stack_trace",
+      "name": "stack_trace",
+      "version": "1.12.2",
+      "scope": "excluded",
+      "purl": "pkg:pub/stack_trace@1.12.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/stack_trace-1.12.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "stream_channel",
+      "name": "stream_channel",
+      "version": "2.1.4",
+      "scope": "excluded",
+      "purl": "pkg:pub/stream_channel@2.1.4",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "969e04c80b8bcdf826f8f16579c7b14d780458bd97f56d107d3950fdbeef059d"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/stream_channel-2.1.4.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "string_scanner",
+      "name": "string_scanner",
+      "version": "1.4.1",
+      "scope": "required",
+      "purl": "pkg:pub/string_scanner@1.4.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/string_scanner-1.4.1.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "sync_http",
+      "name": "sync_http",
+      "version": "0.3.2",
+      "scope": "excluded",
+      "purl": "pkg:pub/sync_http@0.3.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c98e5af8b82c620279a77463f3559eddd61017cc1c6502b57b62a07fff84b221"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/sync_http-0.3.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2017, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "term_glyph",
+      "name": "term_glyph",
+      "version": "1.2.2",
+      "scope": "required",
+      "purl": "pkg:pub/term_glyph@1.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7f554798625ea768a7518313e58f83891c7f5024f88e46e7182a4558850a4b8e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/term_glyph-1.2.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2017, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "test_api",
+      "name": "test_api",
+      "version": "0.7.14",
+      "scope": "excluded",
+      "purl": "pkg:pub/test_api@0.7.14",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/test_api-0.7.14.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2018, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "typed_data",
+      "name": "typed_data",
+      "version": "1.4.0",
+      "scope": "required",
+      "purl": "pkg:pub/typed_data@1.4.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f9049c039ebfeb4cf7a7104a675823cd72dba8297f264b6637062516699fa006"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/typed_data-1.4.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "vector_graphics",
+      "name": "vector_graphics",
+      "version": "1.3.2",
+      "scope": "required",
+      "purl": "pkg:pub/vector_graphics@1.3.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "51a00c9930636deb1c03e2ea7d47145fcc86e04a8824184f60596f4c94fd125a"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/vector_graphics-1.3.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "vector_graphics_codec",
+      "name": "vector_graphics_codec",
+      "version": "1.2.0",
+      "scope": "required",
+      "purl": "pkg:pub/vector_graphics_codec@1.2.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "023f3afd1b08d040406e7ccc324f5173c04762a59e374f29d04cef00a4940742"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/vector_graphics_codec-1.2.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "vector_graphics_compiler",
+      "name": "vector_graphics_compiler",
+      "version": "1.3.10",
+      "scope": "required",
+      "purl": "pkg:pub/vector_graphics_compiler@1.3.10",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8e162c883f9ce3b937ea444d08c04922f8896a3e4a98b32d40e601050e1e79d7"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/vector_graphics_compiler-1.3.10.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "vector_math",
+      "name": "vector_math",
+      "version": "2.4.3",
+      "scope": "required",
+      "purl": "pkg:pub/vector_math@2.4.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/vector_math-2.4.3.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2013 The Flutter Authors"
+    },
+    {
+      "type": "library",
+      "bom-ref": "vm_service",
+      "name": "vm_service",
+      "version": "15.4.0",
+      "scope": "excluded",
+      "purl": "pkg:pub/vm_service@15.4.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "89b11d62e1040ee681af3b4f1c97a803ecbf010c6e8b9c5896ee5b08c3bf7b78"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/vm_service-15.4.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2015, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "web",
+      "name": "web",
+      "version": "1.1.2",
+      "scope": "required",
+      "purl": "pkg:pub/web@1.1.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/web-1.1.2.tar.gz"
+        }
+      ],
+      "copyright": "Copyright 2023, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "bom-ref": "webdriver",
+      "name": "webdriver",
+      "version": "3.2.0",
+      "scope": "excluded",
+      "purl": "pkg:pub/webdriver@3.2.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "28b82ec894fed45dd71c23ba62d1af973ed97dd59a4f5790a4d38b0b13e5657e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/webdriver-3.2.0.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "xml",
+      "name": "xml",
+      "version": "7.2.0",
+      "scope": "required",
+      "purl": "pkg:pub/xml@7.2.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://pub.dev/api/archives/xml-7.2.0.tar.gz"
+        }
+      ],
+      "copyright": "Copyright (c) 2006-2026 Lukas Renggli."
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "args",
+      "dependsOn": []
+    },
+    {
+      "ref": "async",
+      "dependsOn": [
+        "collection",
+        "meta"
+      ]
+    },
+    {
+      "ref": "boolean_selector",
+      "dependsOn": [
+        "source_span",
+        "string_scanner"
+      ]
+    },
+    {
+      "ref": "characters",
+      "dependsOn": []
+    },
+    {
+      "ref": "cli_util",
+      "dependsOn": [
+        "ffi",
+        "meta",
+        "path"
+      ]
+    },
+    {
+      "ref": "clock",
+      "dependsOn": []
+    },
+    {
+      "ref": "collection",
+      "dependsOn": []
+    },
+    {
+      "ref": "cross_file",
+      "dependsOn": [
+        "meta",
+        "web"
+      ]
+    },
+    {
+      "ref": "crypto",
+      "dependsOn": []
+    },
+    {
+      "ref": "cupertino_icons",
+      "dependsOn": []
+    },
+    {
+      "ref": "cupertino_ui",
+      "dependsOn": [
+        "collection",
+        "flutter",
+        "flutter_localizations",
+        "intl"
+      ]
+    },
+    {
+      "ref": "fake_async",
+      "dependsOn": [
+        "clock",
+        "collection"
+      ]
+    },
+    {
+      "ref": "ffi",
+      "dependsOn": []
+    },
+    {
+      "ref": "file",
+      "dependsOn": [
+        "meta",
+        "path"
+      ]
+    },
+    {
+      "ref": "file_selector",
+      "dependsOn": [
+        "file_selector_android",
+        "file_selector_ios",
+        "file_selector_linux",
+        "file_selector_macos",
+        "file_selector_platform_interface",
+        "file_selector_web",
+        "file_selector_windows",
+        "flutter"
+      ]
+    },
+    {
+      "ref": "file_selector_android",
+      "dependsOn": [
+        "file_selector_platform_interface",
+        "flutter",
+        "meta",
+        "plugin_platform_interface"
+      ]
+    },
+    {
+      "ref": "file_selector_ios",
+      "dependsOn": [
+        "file_selector_platform_interface",
+        "flutter",
+        "meta"
+      ]
+    },
+    {
+      "ref": "file_selector_linux",
+      "dependsOn": [
+        "cross_file",
+        "file_selector_platform_interface",
+        "flutter",
+        "meta"
+      ]
+    },
+    {
+      "ref": "file_selector_macos",
+      "dependsOn": [
+        "cross_file",
+        "file_selector_platform_interface",
+        "flutter",
+        "meta"
+      ]
+    },
+    {
+      "ref": "file_selector_platform_interface",
+      "dependsOn": [
+        "cross_file",
+        "flutter",
+        "http",
+        "plugin_platform_interface"
+      ]
+    },
+    {
+      "ref": "file_selector_web",
+      "dependsOn": [
+        "file_selector_platform_interface",
+        "flutter",
+        "flutter_web_plugins",
+        "web"
+      ]
+    },
+    {
+      "ref": "file_selector_windows",
+      "dependsOn": [
+        "cross_file",
+        "file_selector_platform_interface",
+        "flutter",
+        "meta"
+      ]
+    },
+    {
+      "ref": "flutter",
+      "dependsOn": [
+        "characters",
+        "collection",
+        "listen",
+        "material_color_utilities",
+        "meta",
+        "sky_engine",
+        "vector_math"
+      ]
+    },
+    {
+      "ref": "flutter_driver",
+      "dependsOn": [
+        "file",
+        "flutter",
+        "flutter_test",
+        "fuchsia_remote_debug_protocol",
+        "matcher",
+        "meta",
+        "path",
+        "vm_service",
+        "webdriver"
+      ]
+    },
+    {
+      "ref": "flutter_lints",
+      "dependsOn": [
+        "lints"
+      ]
+    },
+    {
+      "ref": "flutter_localizations",
+      "dependsOn": [
+        "flutter",
+        "intl",
+        "path"
+      ]
+    },
+    {
+      "ref": "flutter_svg",
+      "dependsOn": [
+        "flutter",
+        "http",
+        "vector_graphics",
+        "vector_graphics_codec",
+        "vector_graphics_compiler"
+      ]
+    },
+    {
+      "ref": "flutter_test",
+      "dependsOn": [
+        "clock",
+        "collection",
+        "fake_async",
+        "flutter",
+        "leak_tracker_flutter_testing",
+        "matcher",
+        "meta",
+        "path",
+        "stack_trace",
+        "stream_channel",
+        "test_api",
+        "vector_math"
+      ]
+    },
+    {
+      "ref": "flutter_web_plugins",
+      "dependsOn": [
+        "flutter"
+      ]
+    },
+    {
+      "ref": "fuchsia_remote_debug_protocol",
+      "dependsOn": [
+        "meta",
+        "process",
+        "vm_service"
+      ]
+    },
+    {
+      "ref": "http",
+      "dependsOn": [
+        "async",
+        "http_parser",
+        "meta",
+        "web"
+      ]
+    },
+    {
+      "ref": "http_parser",
+      "dependsOn": [
+        "collection",
+        "source_span",
+        "string_scanner",
+        "typed_data"
+      ]
+    },
+    {
+      "ref": "integration_test",
+      "dependsOn": [
+        "flutter",
+        "flutter_driver",
+        "flutter_test",
+        "path",
+        "vm_service"
+      ]
+    },
+    {
+      "ref": "intl",
+      "dependsOn": [
+        "clock",
+        "meta",
+        "path"
+      ]
+    },
+    {
+      "ref": "leak_tracker",
+      "dependsOn": [
+        "clock",
+        "collection",
+        "meta",
+        "path",
+        "vm_service"
+      ]
+    },
+    {
+      "ref": "leak_tracker_flutter_testing",
+      "dependsOn": [
+        "flutter",
+        "leak_tracker",
+        "leak_tracker_testing",
+        "matcher",
+        "meta"
+      ]
+    },
+    {
+      "ref": "leak_tracker_testing",
+      "dependsOn": [
+        "leak_tracker",
+        "matcher",
+        "meta"
+      ]
+    },
+    {
+      "ref": "lints",
+      "dependsOn": []
+    },
+    {
+      "ref": "listen",
+      "dependsOn": [
+        "meta"
+      ]
+    },
+    {
+      "ref": "matcher",
+      "dependsOn": [
+        "async",
+        "meta",
+        "stack_trace",
+        "term_glyph",
+        "test_api"
+      ]
+    },
+    {
+      "ref": "material_color_utilities",
+      "dependsOn": [
+        "collection"
+      ]
+    },
+    {
+      "ref": "material_ui",
+      "dependsOn": [
+        "collection",
+        "cupertino_ui",
+        "flutter",
+        "flutter_localizations",
+        "intl",
+        "material_color_utilities",
+        "vector_math"
+      ]
+    },
+    {
+      "ref": "meta",
+      "dependsOn": []
+    },
+    {
+      "ref": "path",
+      "dependsOn": []
+    },
+    {
+      "ref": "path_parsing",
+      "dependsOn": [
+        "meta",
+        "vector_math"
+      ]
+    },
+    {
+      "ref": "petitparser",
+      "dependsOn": [
+        "collection",
+        "meta"
+      ]
+    },
+    {
+      "ref": "platform",
+      "dependsOn": [
+        "meta"
+      ]
+    },
+    {
+      "ref": "plugin_platform_interface",
+      "dependsOn": [
+        "meta"
+      ]
+    },
+    {
+      "ref": "process",
+      "dependsOn": [
+        "file",
+        "path",
+        "platform"
+      ]
+    },
+    {
+      "ref": "sky_engine",
+      "dependsOn": []
+    },
+    {
+      "ref": "source_span",
+      "dependsOn": [
+        "collection",
+        "path",
+        "term_glyph"
+      ]
+    },
+    {
+      "ref": "stack_trace",
+      "dependsOn": [
+        "path"
+      ]
+    },
+    {
+      "ref": "stream_channel",
+      "dependsOn": [
+        "async"
+      ]
+    },
+    {
+      "ref": "string_scanner",
+      "dependsOn": [
+        "source_span"
+      ]
+    },
+    {
+      "ref": "sync_http",
+      "dependsOn": []
+    },
+    {
+      "ref": "term_glyph",
+      "dependsOn": []
+    },
+    {
+      "ref": "test_api",
+      "dependsOn": [
+        "async",
+        "boolean_selector",
+        "collection",
+        "meta",
+        "source_span",
+        "stack_trace",
+        "stream_channel",
+        "string_scanner",
+        "term_glyph"
+      ]
+    },
+    {
+      "ref": "typed_data",
+      "dependsOn": [
+        "collection"
+      ]
+    },
+    {
+      "ref": "vector",
+      "dependsOn": [
+        "crypto",
+        "cupertino_icons",
+        "ffi",
+        "file_selector",
+        "flutter",
+        "flutter_lints",
+        "flutter_svg",
+        "flutter_test",
+        "integration_test",
+        "material_ui",
+        "path"
+      ]
+    },
+    {
+      "ref": "vector_graphics",
+      "dependsOn": [
+        "flutter",
+        "http",
+        "vector_graphics_codec"
+      ]
+    },
+    {
+      "ref": "vector_graphics_codec",
+      "dependsOn": []
+    },
+    {
+      "ref": "vector_graphics_compiler",
+      "dependsOn": [
+        "args",
+        "cli_util",
+        "meta",
+        "path",
+        "path_parsing",
+        "vector_graphics_codec",
+        "xml"
+      ]
+    },
+    {
+      "ref": "vector_math",
+      "dependsOn": []
+    },
+    {
+      "ref": "vm_service",
+      "dependsOn": []
+    },
+    {
+      "ref": "web",
+      "dependsOn": []
+    },
+    {
+      "ref": "webdriver",
+      "dependsOn": [
+        "matcher",
+        "path",
+        "stack_trace",
+        "sync_http",
+        "web"
+      ]
+    },
+    {
+      "ref": "xml",
+      "dependsOn": [
+        "collection",
+        "meta",
+        "petitparser"
+      ]
+    }
+  ]
+}

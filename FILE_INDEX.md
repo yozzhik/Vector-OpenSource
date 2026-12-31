@@ -2,6 +2,8 @@
 
 | Область | Файлы |
 | --- | --- |
+| Меню полей, отмена и повторное открытие «Дома» | `lib/features/tasks/task_surface.dart`, `lib/features/tasks/task_list_page.dart`, `lib/features/tasks/inline_task_fields.dart`, `test/daily_flow_test.dart`, `integration_test/home_fields_windows_test.dart` |
+| Публичная документация и проверка состава сборки | `README.ru.md`, `THIRD_PARTY_NOTICES.md`, `docs/DEPENDENCIES.md`, `third_party/bom.cdx.json`, `tool/check_notices.py`, `tool/package_windows.ps1` |
 | Алиса, перенос вопроса в ChatGPT и OpenAI Responses API | `lib/features/ai/chatgpt.dart`, `lib/features/ai/model_picker.dart`, `test/ai_context_test.dart` |
 | Помощник проекта, проверка источников и Ollama | `lib/features/ai/ai_page.dart`, `lib/features/ai/local_model.dart`, `lib/features/ai/model_picker.dart`, `lib/domain/ai_context.dart`, `test/ollama_test.dart`, `test/ai_context_test.dart` |
 | Запуск и тема окна | `lib/main.dart`, `lib/app/vector_app.dart` |
