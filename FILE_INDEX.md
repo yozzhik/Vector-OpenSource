@@ -36,6 +36,8 @@
 | Список проекта, этапы и подсчёт прогресса | `lib/features/projects/project_workspace.dart`, `project_header.dart`, `project_stage_rail.dart`, `project_roadmap.dart` |
 | Строки, быстрые действия и формат сроков | `lib/features/tasks/task_surface.dart`, `inline_task_fields.dart`, `task_appearance.dart`, `lib/shared/context_actions.dart` |
 | Личные документы и открытые вкладки | `lib/domain/personal_knowledge.dart`, `lib/features/notes/knowledge.dart`, `lib/app/shell_navigation.dart` |
+| Задачи у документа, карта связей и список соседей | `lib/features/notes/lab_task_panel.dart`, `lib/features/notes/lab_navigation.dart`, `lib/features/notes/lab_graph.dart`, `test/workspace_routes_test.dart` |
+| Список и карточки проектов, переключение колонок доски | `lib/features/projects/projects_page.dart`, `lib/features/projects/project_board.dart` |
 | Интеллект-карты в Лаборатории проекта | `lib/features/notes/lab_maps.dart`, `lib/features/notes/lab_tree.dart` |
 | Локальные комнаты, участники и сообщения | `lib/features/chat/chat_workspace.dart`, `lib/features/chat/general_chat.dart` |
 | Сквозные проверки панелей, задач, заметок, карт и чата | `test/workspace_routes_test.dart` |
