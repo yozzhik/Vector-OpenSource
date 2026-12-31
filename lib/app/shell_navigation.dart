@@ -1,5 +1,19 @@
 part of 'shell_page.dart';
 
+/// Let the focused editor (including IME and search fields) handle its own
+/// navigation. A no-op CallbackShortcuts callback would still consume the key.
+class _HistoryKey extends SingleActivator {
+  const _HistoryKey(super.trigger) : super(alt: true, includeRepeats: false);
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) {
+    if (!super.accepts(event, state)) return false;
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    return ctx?.widget is! EditableText &&
+        ctx?.findAncestorWidgetOfExactType<EditableText>() == null;
+  }
+}
+
 typedef _ThoughtOrigin = ({
   WorkingTab tab,
   AppRoute route,
@@ -33,6 +47,7 @@ class _LivePage {
   TaskReveal? located;
   ({WorkingTab tab, AppRoute route, String? day})? taskOrigin;
   FocusNode? lastInput;
+  FocusNode? inspectorOrigin;
   Widget? child;
   Size? lastSize;
 
@@ -59,6 +74,7 @@ extension _ShellNavigation on _MyHomePageState {
 
   void restoreTabs() {
     _drawer = false;
+    _drawerOrigin = null;
     _clearDiary();
     _source = widget.store.document;
     _pages.clear();
@@ -87,10 +103,7 @@ extension _ShellNavigation on _MyHomePageState {
                   excluding: entry.key != active,
                   child: PageStorage(
                     bucket: entry.value.storage,
-                    child: TooltipVisibility(
-                      visible: entry.key == active,
-                      child: entry.value.viewport(entry.key == active),
-                    ),
+                    child: entry.value.viewport(entry.key == active),
                   ),
                 ),
               ),
@@ -136,6 +149,8 @@ extension _ShellNavigation on _MyHomePageState {
         _live.chatReveal = null;
       }
       if (old != _session.active || previous != _route) {
+        _drawer = false;
+        _drawerOrigin = null;
         // A hover from the previous page must not intercept Escape in a dialog.
         Tooltip.dismissAllToolTips();
         if (_pages[old]?.thoughtOrigin?.tab == _session.active) {
@@ -352,22 +367,36 @@ extension _ShellNavigation on _MyHomePageState {
     });
   }
 
-  void activateTab(WorkingTab tab) {
-    if (!_session.tabs.contains(tab)) return;
-    changeTabs(() => _session.active = tab);
-    final node = _live.lastInput;
-    if (node != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+  void _resumeFocus(FocusNode? node, WorkingTab tab) {
+    if (node == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The editor and diary may request default focus on reactivation.
+      // Prefer the precise input that the user left, if still available.
+      scheduleMicrotask(() {
         if (!mounted ||
             _session.active != tab ||
             node.context?.mounted != true ||
             !node.canRequestFocus ||
+            !TickerMode.getValuesNotifier(node.context!).value.enabled ||
             ModalRoute.of(context)?.isCurrent != true) {
           return;
         }
         node.requestFocus();
       });
-    }
+    });
+  }
+
+  void _closeInspector() {
+    final origin = _live.inspectorOrigin;
+    _live.inspectorOrigin = null;
+    _refreshShell(() => _selected = null);
+    _resumeFocus(origin ?? _shellFocus, _session.active);
+  }
+
+  void activateTab(WorkingTab tab) {
+    if (!_session.tabs.contains(tab)) return;
+    changeTabs(() => _session.active = tab);
+    _resumeFocus(_live.lastInput, tab);
   }
 
   void cycle(int step) {
@@ -395,9 +424,22 @@ extension _ShellNavigation on _MyHomePageState {
     child: child,
   );
 
+  void _closeDrawer() {
+    _drawer = false;
+    _resumeFocus(_drawerOrigin, _session.active);
+    _drawerOrigin = null;
+  }
+
   void toggleSidebar() {
     if (_useRail) {
-      _refreshShell(() => _drawer = !_drawer);
+      _refreshShell(() {
+        if (_drawer) {
+          _closeDrawer();
+        } else {
+          _drawerOrigin = FocusManager.instance.primaryFocus;
+          _drawer = true;
+        }
+      });
     } else {
       _drawer = false;
       changeTabs(() => _session.compact = !_session.compact);
@@ -482,8 +524,8 @@ extension _ShellNavigation on _MyHomePageState {
           toggleSidebar,
       const SingleActivator(LogicalKeyboardKey.comma, control: true): () =>
           _go(AppPage.settings),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _back,
-      const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): _forward,
+      const _HistoryKey(LogicalKeyboardKey.arrowLeft): _back,
+      const _HistoryKey(LogicalKeyboardKey.arrowRight): _forward,
       const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
           cycle(1),
       const SingleActivator(

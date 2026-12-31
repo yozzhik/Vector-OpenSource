@@ -5,7 +5,7 @@ extension _ShellBar on _MyHomePageState {
   // logical order so Tab and Shift+Tab cannot loop back into hidden tabs.
   Widget topBar() => FocusTraversalGroup(
     policy: WidgetOrderTraversalPolicy(),
-    child: _toolbarContent(),
+    child: TextFieldTapRegion(child: _toolbarContent()),
   );
 
   Widget _toolbarContent() => StreamBuilder<void>(
@@ -208,12 +208,10 @@ extension _ShellBar on _MyHomePageState {
                 if (inset > 0)
                   SizedBox(key: gapEnd, width: gap, height: double.infinity),
                 if (width >= 360)
-                  TextFieldTapRegion(
-                    child: _BarButton(
-                      'Записать мысль (Ctrl+Shift+M)',
-                      Icons.edit_note_outlined,
-                      _captureIdea,
-                    ),
+                  _BarButton(
+                    'Записать мысль (Ctrl+Shift+M)',
+                    Icons.edit_note_outlined,
+                    _captureIdea,
                   ),
                 if (width >= 380)
                   PopupMenuButton<String>(
@@ -671,6 +669,7 @@ class _TabChipState extends State<_TabChip> {
     final c = context.appearance.chrome;
     final tab = widget.tab;
     final show = widget.active || hover || focused;
+    final ring = widget.focusNode.hasPrimaryFocus;
     final tile = MouseRegion(
       onEnter: (_) => setState(() => hover = true),
       onExit: (_) => setState(() => hover = false),
@@ -716,8 +715,8 @@ class _TabChipState extends State<_TabChip> {
                     maxWidth: widget.width,
                   ),
                   foregroundDecoration: BoxDecoration(
-                    borderRadius: focused ? VectorTab.round : null,
-                    border: focused
+                    borderRadius: ring ? VectorTab.round : null,
+                    border: ring
                         ? Border.all(color: c(VectorColor.accent), width: 1.5)
                         : widget.active
                         ? Border(

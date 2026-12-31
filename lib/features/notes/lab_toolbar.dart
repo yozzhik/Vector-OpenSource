@@ -73,7 +73,7 @@ extension _LabToolbar on _ProjectNotesState {
     );
     return label == null
         ? button
-        : Tooltip(message: '$label · Alt+←', child: button);
+        : Tooltip(message: '$label · Alt+← вне поля ввода', child: button);
   }
 
   Future<void> _backToIdeas(LabCapture capture) async {

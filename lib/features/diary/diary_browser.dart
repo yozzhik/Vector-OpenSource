@@ -417,6 +417,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
       child: TextField(
         key: const ValueKey('diary-search'),
         focusNode: widget.search,
+        selectAllOnFocus: false,
         controller: query,
         onChanged: (_) => setState(() {
           _cursor = 0;

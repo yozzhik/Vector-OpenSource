@@ -246,6 +246,9 @@ class _ProjectNotesState extends State<ProjectNotes>
         if (mounted &&
             _visible &&
             editing &&
+            !_drawer &&
+            section == 0 &&
+            !searchFocus.hasFocus &&
             ModalRoute.isCurrentOf(context) == true) {
           lastEditorFocus?.requestFocus();
         }

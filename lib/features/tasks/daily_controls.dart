@@ -246,6 +246,7 @@ extension _DailyControls on TaskListPageState {
           box.maxWidth < 550 || MediaQuery.textScalerOf(context).scale(13) > 16;
       return TextField(
         controller: _input,
+        selectAllOnFocus: false,
         focusNode: _focus,
         enabled: _canAdd,
         onChanged: (text) {

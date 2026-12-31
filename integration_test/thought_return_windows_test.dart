@@ -266,6 +266,15 @@ void main() {
         } else {
           await chord(LogicalKeyboardKey.arrowLeft, alt: true);
           await t.pumpAndSettle();
+          expect(focused(body), isTrue);
+          await t.sendKeyEvent(
+            LogicalKeyboardKey.tab,
+            physicalKey: PhysicalKeyboardKey.tab,
+          );
+          await t.pumpAndSettle();
+          expect(focused(body), isFalse);
+          await chord(LogicalKeyboardKey.arrowLeft, alt: true);
+          await t.pumpAndSettle();
         }
         await shot('return');
         debugPrint(

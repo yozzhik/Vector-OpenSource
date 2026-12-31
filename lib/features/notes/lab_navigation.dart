@@ -196,7 +196,13 @@ extension _LabNavigation on _ProjectNotesState {
       color: color(VectorColor.bg1),
       child: LayoutBuilder(
         builder: (_, bounds) {
-          _narrow = bounds.maxWidth < 800;
+          final narrow = bounds.maxWidth < 800;
+          if (narrow != _narrow) {
+            // A search in progress follows the tree across its dock threshold.
+            if (!narrow && _drawer) _folded = false;
+            _drawer = narrow && searchFocus.hasFocus;
+            _narrow = narrow;
+          }
           final maxPanel = math.max(
             212.0,
             math.min(440.0, bounds.maxWidth - 540),
@@ -308,20 +314,21 @@ extension _LabNavigation on _ProjectNotesState {
               child: _notesPanel(context),
             ),
           );
-          Positioned panel(double progress, double panelWidth) => Positioned(
-            key: const ValueKey('lab-tree-pane'),
-            left: (progress - 1) * panelWidth,
-            top: 0,
-            bottom: 0,
-            width: panelWidth,
-            child: ExcludeFocus(
-              excluding: !visible,
-              child: IgnorePointer(
-                ignoring: !visible,
-                child: RepaintBoundary(child: tree),
-              ),
-            ),
-          );
+          Positioned panel(double progress, double panelWidth, bool obscured) =>
+              Positioned(
+                key: const ValueKey('lab-tree-pane'),
+                left: (progress - 1) * panelWidth,
+                top: 0,
+                bottom: 0,
+                width: panelWidth,
+                child: ExcludeFocus(
+                  excluding: !visible || obscured,
+                  child: IgnorePointer(
+                    ignoring: !visible,
+                    child: RepaintBoundary(child: tree),
+                  ),
+                ),
+              );
           return TweenAnimationBuilder<double>(
             tween: Tween(end: visible ? 1.0 : 0.0),
             curve: Curves.easeOutCubic,
@@ -346,10 +353,7 @@ extension _LabNavigation on _ProjectNotesState {
                   fit: StackFit.expand,
                   children: [
                     if (!_narrow && (visible || progress > 0))
-                      ExcludeFocus(
-                        excluding: floating,
-                        child: Stack(children: [panel(progress, panelWidth)]),
-                      ),
+                      panel(progress, panelWidth, floating),
                     Positioned.fill(
                       key: const ValueKey('lab-document'),
                       // Only slide the drawer. Reflow long documents once for a dock change.
@@ -376,7 +380,7 @@ extension _LabNavigation on _ProjectNotesState {
                         width: side,
                         child: _projectTaskPane(floating),
                       ),
-                    if (_narrow && progress > 0)
+                    if (_narrow && visible)
                       Positioned.fill(
                         child: GestureDetector(
                           onTap: _leaveTree,
@@ -388,7 +392,7 @@ extension _LabNavigation on _ProjectNotesState {
                         ),
                       ),
                     if (_narrow && (visible || progress > 0))
-                      panel(progress, panelWidth),
+                      panel(progress, panelWidth, false),
                     if (!floating && !_narrow && visible && progress == 1)
                       Positioned(
                         left: panelWidth - 3,
@@ -559,6 +563,7 @@ extension _LabNavigation on _ProjectNotesState {
       child: TextField(
         key: const ValueKey('lab-find'),
         controller: searchCtrl,
+        selectAllOnFocus: false,
         focusNode: searchFocus,
         style: TextStyle(fontSize: 13, color: color(VectorColor.text1)),
         decoration: InputDecoration.collapsed(

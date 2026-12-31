@@ -111,7 +111,7 @@ extension _IdeaControls on OverviewPageState {
   );
 
   Widget _backAction(({String label, VoidCallback back}) action) => Tooltip(
-    message: '${action.label} · Alt+←',
+    message: '${action.label} · Alt+← вне поля ввода',
     child: TextButton.icon(
       onPressed: writing ? null : action.back,
       style: vectorActionStyle(appearance: context.appearance),

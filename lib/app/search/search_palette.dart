@@ -160,14 +160,24 @@ Future<SearchEntry?> showSearchPalette(
               ),
               child: Column(
                 children: [
-                  Container(
-                    height: 52,
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: color(VectorColor.stroke2)),
+                  ListenableBuilder(
+                    listenable: input,
+                    builder: (_, field) => Container(
+                      height: 52,
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: color(
+                              input.hasPrimaryFocus
+                                  ? VectorColor.accent
+                                  : VectorColor.stroke2,
+                            ),
+                          ),
+                        ),
                       ),
+                      child: field,
                     ),
                     child: TextField(
                       focusNode: input,

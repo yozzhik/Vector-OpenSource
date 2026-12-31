@@ -487,6 +487,63 @@ void main() {
   final writeNote = find.byKey(const ValueKey('write-note'));
   final pane = find.byKey(const ValueKey('lab-tree-pane'));
 
+  testWidgets(
+    'Escape restores the focused Home row after the overlay inspector',
+    (t) => shell(t, (store) async {
+      store.document.data['tasks'].add(
+        createListTask(store.document, 'home', 'Тираж', DateTime.now()),
+      );
+      t.view.physicalSize = const Size(800, 740);
+      await t.tap(find.byTooltip('Дом'));
+      await t.pumpAndSettle();
+      final row = Focus.of(t.element(find.text('Тираж')));
+      row.requestFocus();
+      await t.pumpAndSettle();
+      expect(row.hasPrimaryFocus, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pump(kDoubleTapTimeout);
+      await t.pumpAndSettle();
+      final inspector = find.byType(TaskInspector);
+      expect(inspector, findsOneWidget);
+      expect(row.canRequestFocus, isFalse);
+      bool inPanel() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<TaskInspector>() !=
+          null;
+      expect(inPanel(), isTrue, reason: 'Opening the panel');
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(row.hasFocus, isFalse);
+      expect(inPanel(), isTrue, reason: 'Tab inside the panel');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(inspector, findsNothing);
+      expect(row.hasPrimaryFocus, isTrue);
+    }),
+  );
+
+  testWidgets(
+    'Search preserves the Home insertion point and the first key appends',
+    (t) => shell(t, (store) async {
+      await t.tap(find.byTooltip('Дом'));
+      await t.pumpAndSettle();
+      final input = find.byType(TextField).first;
+      await t.enterText(input, 'Обложка');
+      final controller = t.widget<TextField>(input).controller!;
+      const caret = TextSelection.collapsed(offset: 7);
+      controller.selection = caret;
+      await chord(t, LogicalKeyboardKey.keyK);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(controller.selection, caret);
+      t.testTextInput.updateEditingValue(
+        controller.value.replaced(controller.selection, '!'),
+      );
+      await t.pump();
+      expect(controller.text, 'Обложка!');
+    }),
+  );
+
   Future<JsonObject> captureFromTask(
     WidgetTester t,
     WorkspaceStore store,

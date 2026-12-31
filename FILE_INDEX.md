@@ -2,6 +2,9 @@
 
 | Область | Файлы |
 | --- | --- |
+| Фокус вкладок, панели и поиск | `lib/app/shell_page.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_bar.dart`, `lib/app/search/search_palette.dart`, `lib/features/tasks/task_inspector.dart`, `lib/features/notes/lab_navigation.dart`, `lib/features/diary/diary_page.dart` |
+| Доступность полей списка Windows | `lib/shared/field_hint.dart`, `lib/features/tasks/inline_task_fields.dart`, `test/field_hint_test.dart` |
+| Проверки клавиатуры и замеры на Windows | `integration_test/support/workspace_probe.dart`, `integration_test/workspace_focus_windows_test.dart`, `integration_test/editor_focus_windows_test.dart`, `test/overview_flow_test.dart` |
 | Быстрая мысль и возврат в исходную вкладку | `lib/app/workspace_controls.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_content.dart`, `lib/features/overview/idea_note.dart`, `lib/features/overview/overview_ideas.dart`, `lib/features/notes/lab_toolbar.dart`, `test/overview_flow_test.dart`, `integration_test/thought_return_windows_test.dart` |
 | Выделение в карточке и восстановление подзадачи | `lib/features/tasks/task_inspector.dart`, `lib/data/draft_book.dart`, `lib/shared/recovery_strip.dart`, `test/draft_book_test.dart` |
 | Меню полей, отмена и повторное открытие «Дома» | `lib/features/tasks/task_surface.dart`, `lib/features/tasks/task_list_page.dart`, `lib/features/tasks/inline_task_fields.dart`, `test/daily_flow_test.dart`, `integration_test/home_fields_windows_test.dart` |

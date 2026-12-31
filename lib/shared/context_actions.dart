@@ -82,7 +82,9 @@ class _RevealState extends State<ActionReveal> {
                                   : 75,
                             ),
                             decoration: BoxDecoration(
-                              color: hover || holds > 0
+                              // The focused control paints its own outline.
+                              // Keep the row visible without a second frame.
+                              color: hover || holds > 0 || focus
                                   ? context.appearance
                                         .color(VectorColor.text1)
                                         .withValues(
@@ -91,18 +93,6 @@ class _RevealState extends State<ActionReveal> {
                                               : .052,
                                         )
                                   : Colors.transparent,
-                              border:
-                                  focus &&
-                                      !hover &&
-                                      holds == 0 &&
-                                      FocusManager.instance.highlightMode ==
-                                          FocusHighlightMode.traditional
-                                  ? Border.all(
-                                      color: context.appearance.color(
-                                        VectorColor.accentLine,
-                                      ),
-                                    )
-                                  : null,
                               borderRadius: BorderRadius.circular(
                                 context.appearance.separateTasks ? 8 : 2,
                               ),

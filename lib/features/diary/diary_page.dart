@@ -422,6 +422,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   final _focus = FocusNode();
   final _files = GlobalKey<_DiaryFileBarState>();
   bool _active = false;
+  bool _searchVisible = false;
   final _search = FocusNode();
   final _query = TextEditingController();
   late bool _rail = widget.draft._view['rail'] != false;
@@ -595,6 +596,18 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         final fits = box.maxWidth >= 680;
         final short = box.maxHeight < 460;
         final rail = _rail && fits;
+        if (_searchVisible && !rail && !_root && _search.hasFocus) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                _active &&
+                !_searchVisible &&
+                _focus.canRequestFocus &&
+                ModalRoute.isCurrentOf(context) == true) {
+              _focus.requestFocus();
+            }
+          });
+        }
+        _searchVisible = rail || _root;
         final defaultWidth = box.maxWidth >= 960 ? 258.0 : 210.0;
         final maxWidth = (box.maxWidth - 466).clamp(204.0, 390.0);
         final railWidth = (_width ?? defaultWidth).clamp(204.0, maxWidth);
@@ -960,6 +973,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                               TextField(
                                                 key: ObjectKey(draft.title),
                                                 controller: draft.title,
+                                                selectAllOnFocus: false,
                                                 readOnly: draft.readOnly,
                                                 onChanged: draft.rename,
                                                 onSubmitted: (_) =>

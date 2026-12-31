@@ -602,12 +602,20 @@ class _TaskInspectorState extends State<TaskInspector> {
                       TextField(
                         readOnly: !writable,
                         controller: _title,
+                        selectAllOnFocus: false,
                         focusNode: _focus[_InspectorField.title],
                         maxLines: null,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: 'Название дела',
-                          contentPadding: EdgeInsets.symmetric(vertical: 4),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                          ),
                           border: InputBorder.none,
+                          focusedBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(
+                              color: color(VectorColor.accentLine),
+                            ),
+                          ),
                           isDense: true,
                         ),
                         style: TextStyle(
@@ -749,15 +757,23 @@ class _TaskInspectorState extends State<TaskInspector> {
               if (writable)
                 TextField(
                   controller: _sub,
+                  selectAllOnFocus: false,
                   focusNode: _focus[_InspectorField.subtask],
                   onSubmitted: _addSub,
                   style: const TextStyle(fontSize: 13.5),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 7),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 7),
                     hintText: 'Добавить подзадачу',
-                    prefixIcon: VectorIcon(Icons.add, size: 15),
-                    prefixIconConstraints: BoxConstraints.tightFor(width: 30),
+                    prefixIcon: const VectorIcon(Icons.add, size: 15),
+                    prefixIconConstraints: const BoxConstraints.tightFor(
+                      width: 30,
+                    ),
+                    focusedBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(
+                        color: color(VectorColor.accentLine),
+                      ),
+                    ),
                     border: InputBorder.none,
                   ),
                 ),
@@ -809,6 +825,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                 if (writable)
                   TextField(
                     controller: _comment,
+                    selectAllOnFocus: false,
                     focusNode: _focus[_InspectorField.comment],
                     onSubmitted: (_) => _sendComment(),
                     style: const TextStyle(fontSize: 13.5),

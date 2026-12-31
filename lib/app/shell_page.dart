@@ -120,6 +120,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   static const _railWidth = 900.0;
   bool get _useRail => MediaQuery.sizeOf(context).width < _railWidth;
   bool _drawer = false;
+  FocusNode? _drawerOrigin;
   final _pages = <WorkingTab, _LivePage>{};
   // Like daily drafts, follow undo-close without keeping a page mounted.
   var _ideaInputs = Expando<OverviewDraft>();
@@ -132,6 +133,25 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   JsonObject? get _selected => _live.task;
   set _selected(JsonObject? value) {
     final owner = _live;
+    if (value != null && owner.task == null) {
+      final node = FocusManager.instance.primaryFocus;
+      owner.inspectorOrigin =
+          node?.context?.findAncestorWidgetOfExactType<PageStorage>()?.bucket ==
+              owner.storage
+          ? node
+          : null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _live == owner &&
+            identical(_selected, value) &&
+            _taskDetails.context != null &&
+            !_taskDetails.hasFocus &&
+            _taskDetails.canRequestFocus &&
+            ModalRoute.isCurrentOf(context) == true) {
+          _taskDetails.requestFocus();
+        }
+      });
+    }
     if (!identical(value, owner.task)) owner.taskOrigin = null;
     if (value != null && !identical(owner.located?.target.task, value)) {
       owner.located = null;
@@ -509,6 +529,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       }
     }
     final size = MediaQuery.sizeOf(context);
+    if (_drawer && !_useRail) _closeDrawer();
     final compact = sidebarCompact;
     final projectList = _projectView == ProjectView.list && _project != null;
     final taskList =
@@ -537,7 +558,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
       builder: (context, value, child) => TaskInspector(
         draft: _live.inspectors[task] ??= TaskInspectorDraft(),
         commentDrafts: _commentDrafts,
-        focusNode: _page == AppPage.mine || projectList ? _taskDetails : null,
+        focusNode: _taskDetails,
         key: ValueKey((_session.active, task)),
         store: widget.store,
         task: task,
@@ -562,7 +583,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             ? null
             : () => _openIdeaProject(task),
         onChanged: () => _listChanges.value++,
-        onClose: () => setState(() => _selected = null),
+        onClose: _closeInspector,
       ),
     );
 
@@ -585,42 +606,62 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                   Expanded(
                     child: Stack(
                       children: [
-                        Row(
-                          children: [
-                            if (compact)
-                              sidebar(true)
-                            else
-                              WorkspacePane(
-                                primary: true,
-                                child: sidebar(false),
-                              ),
-                            Expanded(
-                              child: ValueListenableBuilder<int>(
-                                valueListenable: _listChanges,
-                                builder: (_, revision, _) => RepaintBoundary(
-                                  child: Material(
-                                    color: context.appearance.color(
-                                      VectorColor.bg0,
-                                    ),
-                                    clipBehavior: Clip.hardEdge,
-                                    child: RowPreferences(
-                                      tasks: TaskAppearance.read(widget.store),
-                                      child: livePages(revision),
+                        ExcludeFocus(
+                          excluding: overlay || (_drawer && _useRail),
+                          child: Row(
+                            children: [
+                              if (compact)
+                                sidebar(true)
+                              else
+                                WorkspacePane(
+                                  primary: true,
+                                  child: sidebar(false),
+                                ),
+                              Expanded(
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _listChanges,
+                                  builder: (_, revision, _) => RepaintBoundary(
+                                    child: Material(
+                                      color: context.appearance.color(
+                                        VectorColor.bg0,
+                                      ),
+                                      clipBehavior: Clip.hardEdge,
+                                      child: RowPreferences(
+                                        tasks: TaskAppearance.read(
+                                          widget.store,
+                                        ),
+                                        child: livePages(revision),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            if (!overlay && visibleTask != null)
-                              SizedBox(
-                                width: projectList ? 336 : 384,
-                                child: PanelEntrance(
-                                  right: true,
-                                  child: inspector(visibleTask),
-                                ),
-                              ),
-                          ],
+                              if (!overlay && visibleTask != null)
+                                SizedBox(width: projectList ? 336 : 384),
+                            ],
+                          ),
                         ),
+                        // Keep one inspector subtree across the dock threshold.
+                        // Its EditableText and native input connection stay live.
+                        if (visibleTask != null)
+                          Positioned(
+                            key: const ValueKey('workspace-inspector'),
+                            top: 0,
+                            bottom: 0,
+                            right: 0,
+                            width: overlay
+                                ? size.width.clamp(0, 384).toDouble()
+                                : projectList
+                                ? 336
+                                : 384,
+                            child: ExcludeFocus(
+                              excluding: _drawer && _useRail,
+                              child: PanelEntrance(
+                                right: true,
+                                child: inspector(visibleTask),
+                              ),
+                            ),
+                          ),
                         if (_drawer && _useRail) ...[
                           Positioned.fill(
                             child: GestureDetector(
@@ -640,21 +681,13 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                                     180.0,
                                     MediaQuery.sizeOf(context).width - 30,
                                   ),
-                              child: PanelEntrance(child: sidebar(false)),
+                              child: FocusScope(
+                                autofocus: true,
+                                child: PanelEntrance(child: sidebar(false)),
+                              ),
                             ),
                           ),
                         ],
-                        if (overlay)
-                          Positioned(
-                            top: 0,
-                            bottom: 0,
-                            right: 0,
-                            width: size.width.clamp(0, 384).toDouble(),
-                            child: PanelEntrance(
-                              right: true,
-                              child: inspector(visibleTask),
-                            ),
-                          ),
                       ],
                     ),
                   ),

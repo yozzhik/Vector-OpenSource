@@ -141,17 +141,28 @@ class _MyAppState extends State<MyApp> {
                 ),
           ),
           textButtonTheme: TextButtonThemeData(
-            style: TextButton.styleFrom(
-              animationDuration: context.feedbackDuration,
-              textStyle: const TextStyle(
-                fontFamily: 'Segoe UI',
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ).copyWith(foregroundBuilder: VectorMotion.button),
+            style:
+                TextButton.styleFrom(
+                  animationDuration: context.feedbackDuration,
+                  textStyle: const TextStyle(
+                    fontFamily: 'Segoe UI',
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ).copyWith(
+                  foregroundBuilder: VectorMotion.button,
+                  side: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.focused)
+                        ? BorderSide(
+                            color: color(VectorColor.accent),
+                            width: 1.5,
+                          )
+                        : BorderSide.none,
+                  ),
+                ),
           ),
           tooltipTheme: TooltipThemeData(
             waitDuration: const Duration(milliseconds: 410),

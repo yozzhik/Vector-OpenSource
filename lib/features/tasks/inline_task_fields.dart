@@ -8,6 +8,7 @@ import '../../domain/task_center.dart';
 import '../../domain/task_status.dart';
 import '../../shared/vector_palette.dart';
 import '../../shared/vector_icon.dart';
+import '../../shared/field_hint.dart';
 import '../../shared/calendar_date.dart';
 import 'task_appearance.dart';
 import 'task_surface.dart';
@@ -298,9 +299,8 @@ class InlineTaskFields extends StatelessWidget {
       final empty =
           value.isEmpty || field == TaskField.status && value == 'todo';
       final control = Builder(
-        builder: (ctx) => Tooltip(
+        builder: (ctx) => FieldHint(
           message: tip,
-          waitDuration: const Duration(milliseconds: 450),
           child: TextButton(
             key: ValueKey('inline-${field.name}-${target.id}'),
             onPressed: busy || !writable
