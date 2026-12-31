@@ -595,6 +595,8 @@ extension _Roadmap on _WorkspaceState {
     final mode = p['taskSort']?['mode'] ?? 'manual',
         desc = p['taskSort']?['desc'] == true;
     return PopupMenuButton<String>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       tooltip: 'Сортировка задач',
       style: smallTool,
       icon: const VectorIcon(Icons.sort, size: 17),
@@ -1492,6 +1494,8 @@ class _ProjectGroupStripState extends State<_ProjectGroupStrip> {
           SizedBox(
             width: menuWidth,
             child: PopupMenuButton<int>(
+              popUpAnimationStyle: VectorMotion.menu(context),
+              clipBehavior: Clip.antiAlias,
               key: const ValueKey('all-project-groups'),
               tooltip: 'Все группы этапа',
               icon: const VectorIcon(Icons.expand_more, size: 17),

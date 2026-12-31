@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -77,7 +78,7 @@ class _WeekOverviewState extends State<WeekOverview> {
       onPressed: () => widget.move(delta),
       constraints: const BoxConstraints.tightFor(width: 30, height: 30),
       padding: EdgeInsets.zero,
-      icon: Icon(
+      icon: VectorIcon(
         delta < 0 ? Icons.chevron_left : Icons.chevron_right,
         size: 18,
       ),
@@ -89,7 +90,7 @@ class _WeekOverviewState extends State<WeekOverview> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
+        VectorIcon(
           event ? Icons.calendar_today_outlined : Icons.check_circle_outline,
           size: label ? 15 : 13,
           color: color,
@@ -331,7 +332,10 @@ class _WeekOverviewState extends State<WeekOverview> {
         minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
         foregroundColor: WidgetStatePropertyAll(c(VectorColor.accent)),
       ),
-      icon: Icon(back == null ? Icons.today_outlined : Icons.undo, size: 15),
+      icon: VectorIcon(
+        back == null ? Icons.today_outlined : Icons.undo,
+        size: 15,
+      ),
       label: Text(
         back == null
             ? 'Ближайшие 7 дней'

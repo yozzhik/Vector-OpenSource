@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:vector/shared/vector_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/vector_dialog.dart';
@@ -350,7 +351,7 @@ class LabBlockView extends StatelessWidget {
                   child: block.kind == BlockKind.checklist
                       ? Align(
                           alignment: Alignment.centerRight,
-                          child: Icon(
+                          child: VectorIcon(
                             block.checked
                                 ? Icons.check_box
                                 : Icons.check_box_outline_blank,

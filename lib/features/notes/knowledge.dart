@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'writing_tools.dart';
+
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,6 +44,7 @@ class KnowledgePage extends StatefulWidget {
 class _KnowledgeState extends State<KnowledgePage> {
   late final library = PersonalKnowledge(widget.store.document);
   final _activeTabKey = GlobalKey();
+  final readerFocus = FocusNode(debugLabel: "Personal note preview");
   String _breadcrumb(JsonObject note) {
     final path = [name(note)];
     final seen = <String>{};
@@ -59,7 +63,9 @@ class _KnowledgeState extends State<KnowledgePage> {
   final title = TextEditingController(),
       body = TextEditingController(),
       search = TextEditingController();
-  final nameFocus = FocusNode(), writing = FocusNode();
+  final nameFocus = FocusNode(),
+      writing = FocusNode(),
+      searchFocus = FocusNode();
   Map<String, TextSelection> get offsets => widget.session.offsets;
   JsonObject? active;
   String? folder;
@@ -103,6 +109,8 @@ class _KnowledgeState extends State<KnowledgePage> {
     }
     nameFocus.dispose();
     writing.dispose();
+    readerFocus.dispose();
+    searchFocus.dispose();
     super.dispose();
   }
 
@@ -151,6 +159,40 @@ class _KnowledgeState extends State<KnowledgePage> {
     timer?.cancel();
     timer = Timer(const Duration(milliseconds: 450), save);
     if (force || update) refresh();
+  }
+
+  void toggleReading() {
+    if (active == null) return;
+    setState(() => reading = !reading);
+    if (reading) {
+      readerFocus.requestFocus();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && current && !reading && active != null) {
+          writing.requestFocus();
+        }
+      });
+    }
+  }
+
+  void format(DocumentMark mark) {
+    final row = active;
+    if (reading ||
+        row == null ||
+        !canWrite ||
+        !library.editable(row) ||
+        conflict) {
+      return;
+    }
+    if (row['body'] != original || row['title'] != originalTitle) {
+      setState(() => conflict = true);
+      return;
+    }
+    final next = formatDocument(body.value, mark);
+    if (next == body.value) return;
+    body.value = next;
+    change(next.text);
+    writing.requestFocus();
   }
 
   void change(String _) {
@@ -398,10 +440,41 @@ class _KnowledgeState extends State<KnowledgePage> {
             const SizedBox(height: 8),
             TextField(
               controller: search,
+              focusNode: searchFocus,
+              onSubmitted: (_) {
+                final first = nodes
+                    .where((e) => e.$1['kind'] == 'note')
+                    .firstOrNull;
+                if (q.isNotEmpty && first != null) select(first.$1);
+              },
               onChanged: (_) => refresh(),
               decoration: InputDecoration(
                 isDense: true,
                 hintText: context.ui('Поиск'),
+                suffixIconConstraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
+                ),
+                suffixIcon: search.text.isEmpty
+                    ? null
+                    : icon(Icons.close, 'Очистить поиск', () {
+                        setState(search.clear);
+                        searchFocus.requestFocus();
+                      }),
+                filled: true,
+                fillColor: c(VectorColor.bg0),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(7),
+                  borderSide: BorderSide(color: c(VectorColor.stroke2)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(7),
+                  borderSide: BorderSide(color: c(VectorColor.accent)),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 9,
+                  horizontal: 8,
+                ),
                 prefixIcon: const VectorIcon(Icons.search, size: 15),
                 prefixIconConstraints: const BoxConstraints.tightFor(
                   width: 32,
@@ -422,95 +495,157 @@ class _KnowledgeState extends State<KnowledgePage> {
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                primary: false,
-                itemCount: nodes.length,
-                itemBuilder: (_, i) {
-                  final (n, depth) = nodes[i];
-                  final dir = n['kind'] == 'folder',
-                      selected = dir
-                          ? active == null && n['id'] == folder
-                          : identical(n, active);
-                  return ActionReveal(
-                    child: GestureDetector(
-                      onSecondaryTapUp: (e) => menu(n, e.globalPosition),
-                      child: Material(
-                        color: selected
-                            ? c(VectorColor.accentSoft)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(7),
-                        child: InkWell(
-                          onTap: () {
-                            if (dir) {
-                              setState(() {
-                                folder = n['id'];
-                                if (!folded.remove(folder)) folded.add(folder!);
-                              });
-                            } else {
-                              select(n);
-                            }
-                          },
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              left: 8 + depth.clamp(0, 5) * 11.0,
-                            ),
-                            child: Row(
-                              children: [
-                                if (dir)
-                                  VectorIcon(
-                                    folded.contains(n['id'])
-                                        ? Icons.chevron_right
-                                        : Icons.expand_more,
-                                    size: 13,
+              child: nodes.isEmpty && q.isNotEmpty
+                  ? Center(
+                      child: Text(
+                        context.appearance.english
+                            ? 'No matching notes'
+                            : 'Нет совпадений',
+                        style: TextStyle(color: c(VectorColor.text2)),
+                      ),
+                    )
+                  : ListView.builder(
+                      primary: false,
+                      itemCount: nodes.length,
+                      itemBuilder: (_, i) {
+                        final (n, depth) = nodes[i];
+                        final parent = q.isEmpty
+                            ? null
+                            : library.resolve(n['folder']);
+                        final dir = n['kind'] == 'folder',
+                            selected = dir
+                                ? active == null && n['id'] == folder
+                                : identical(n, active);
+                        return ActionReveal(
+                          child: GestureDetector(
+                            onSecondaryTapUp: (e) => menu(n, e.globalPosition),
+                            child: Material(
+                              color: selected
+                                  ? c(VectorColor.accentSoft)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(7),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(7),
+                                onTap: () {
+                                  if (dir) {
+                                    setState(() {
+                                      folder = n['id'];
+                                      if (q.isNotEmpty) {
+                                        search.clear();
+                                        folded.remove(folder);
+                                      } else if (!folded.remove(folder)) {
+                                        folded.add(folder!);
+                                      }
+                                    });
+                                  } else {
+                                    select(n);
+                                  }
+                                },
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    left: 8 + depth.clamp(0, 5) * 11.0,
                                   ),
-                                VectorIcon(
-                                  dir
-                                      ? Icons.folder_outlined
-                                      : Icons.description_outlined,
-                                  size: 16,
-                                  color: c(
-                                    selected
-                                        ? VectorColor.accent
-                                        : VectorColor.text2,
+                                  child: Row(
+                                    children: [
+                                      if (dir)
+                                        AnimatedRotation(
+                                          turns: folded.contains(n['id'])
+                                              ? 0
+                                              : .25,
+                                          duration: VectorMotion.time(
+                                            context,
+                                            130,
+                                          ),
+                                          curve: Curves.easeOutCubic,
+                                          child: const VectorIcon(
+                                            Icons.chevron_right,
+                                            size: 14,
+                                          ),
+                                        ),
+                                      VectorIcon(
+                                        dir
+                                            ? Icons.folder_outlined
+                                            : Icons.description_outlined,
+                                        size: 16,
+                                        color: c(
+                                          selected
+                                              ? VectorColor.accent
+                                              : VectorColor.text2,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Tooltip(
+                                          message: _breadcrumb(n),
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: q.isEmpty ? 5 : 7,
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  name(n),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: selected
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400,
+                                                  ),
+                                                ),
+                                                if (q.isNotEmpty)
+                                                  Text(
+                                                    parent == null
+                                                        ? context.ui('Заметки')
+                                                        : _breadcrumb(parent),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: c(
+                                                        VectorColor.text2,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Builder(
+                                        builder: (ctx) => RevealedAction(
+                                          child: icon(
+                                            Icons.more_horiz,
+                                            'Действия',
+                                            canWrite
+                                                ? () => menu(
+                                                    n,
+                                                    (ctx.findRenderObject()!
+                                                            as RenderBox)
+                                                        .localToGlobal(
+                                                          Offset.zero,
+                                                        ),
+                                                  )
+                                                : null,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(width: 7),
-                                Expanded(
-                                  child: Tooltip(
-                                    message: name(n),
-                                    child: Text(
-                                      name(n),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 13),
-                                    ),
-                                  ),
-                                ),
-                                Builder(
-                                  builder: (ctx) => RevealedAction(
-                                    child: icon(
-                                      Icons.more_horiz,
-                                      'Действия',
-                                      canWrite
-                                          ? () => menu(
-                                              n,
-                                              (ctx.findRenderObject()!
-                                                      as RenderBox)
-                                                  .localToGlobal(Offset.zero),
-                                            )
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
             if (canWrite)
               TextButton.icon(
@@ -533,268 +668,382 @@ class _KnowledgeState extends State<KnowledgePage> {
     if (!current || n != null && !identical(n, library.resolve(n['id']))) {
       return const Center(child: Text('Запись недоступна'));
     }
-    final enabled = n != null && library.editable(n) && !conflict;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): save,
-        if (canWrite)
-          const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
-              create(false),
-      },
-      child: LayoutBuilder(
-        builder: (_, box) {
-          final small = box.maxWidth < 785, show = !small && !v.notesHidden;
-          final editor = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: c(VectorColor.stroke1)),
-                  ),
-                ),
-                height: 44,
-                child: Row(
+    final enabled = n != null && canWrite && library.editable(n) && !conflict;
+    return LayoutBuilder(
+      builder: (_, box) {
+        final boxIsNarrow = box.maxWidth < 785;
+        return CallbackShortcuts(
+          bindings: {
+            if (n != null)
+              const SingleActivator(LogicalKeyboardKey.keyE, control: true):
+                  toggleReading,
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
+              if (boxIsNarrow) {
+                setState(() => drawer = true);
+              } else if (v.notesHidden) {
+                context.changeLook((look) => look.copyWith(notesHidden: false));
+              }
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && current) searchFocus.requestFocus();
+              });
+            },
+            if (search.text.isNotEmpty || drawer)
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (search.text.isNotEmpty) {
+                  setState(search.clear);
+                } else if (drawer) {
+                  setState(() => drawer = false);
+                }
+              },
+            const SingleActivator(LogicalKeyboardKey.keyS, control: true): save,
+            if (canWrite)
+              const SingleActivator(
+                LogicalKeyboardKey.keyN,
+                control: true,
+              ): () =>
+                  create(false),
+          },
+          child: Focus(
+            focusNode: readerFocus,
+            autofocus: true,
+            child: Builder(
+              builder: (_) {
+                final small = boxIsNarrow, show = !small && !v.notesHidden;
+                final editor = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!show)
-                      icon(
-                        Icons.vertical_split,
-                        'Показать дерево',
-                        () => small
-                            ? setState(() => drawer = true)
-                            : context.changeLook(
-                                (v) => v.copyWith(notesHidden: false),
-                              ),
+                    Container(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: c(VectorColor.stroke1)),
+                        ),
                       ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        primary: false,
-                        child: Row(
-                          children: [
-                            for (final id in _tabs)
-                              if (library.resolve(id) case final note?)
-                                Tooltip(
-                                  key: note == n
-                                      ? _activeTabKey
-                                      : ValueKey('personal-tab-$id'),
-                                  message: _breadcrumb(note),
-                                  child: Center(
-                                    child: Container(
-                                      margin: const EdgeInsets.only(left: 5),
-                                      decoration: BoxDecoration(
-                                        color: note == n
-                                            ? c(VectorColor.accentSoft)
-                                            : null,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          TextButton(
-                                            onPressed: () => select(note),
-                                            child: ConstrainedBox(
-                                              constraints: const BoxConstraints(
-                                                maxWidth: 145,
-                                              ),
-                                              child: Text(
-                                                name(note),
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: c(
-                                                    note == n
-                                                        ? VectorColor.accent
-                                                        : VectorColor.text2,
+                      height: 44,
+                      child: Row(
+                        children: [
+                          if (!show)
+                            icon(
+                              Icons.vertical_split,
+                              'Показать дерево',
+                              () => small
+                                  ? setState(() => drawer = true)
+                                  : context.changeLook(
+                                      (v) => v.copyWith(notesHidden: false),
+                                    ),
+                            ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              primary: false,
+                              child: Row(
+                                children: [
+                                  for (final id in _tabs)
+                                    if (library.resolve(id) case final note?)
+                                      Tooltip(
+                                        key: note == n
+                                            ? _activeTabKey
+                                            : ValueKey('personal-tab-$id'),
+                                        message: _breadcrumb(note),
+                                        child: Center(
+                                          child: Container(
+                                            margin: const EdgeInsets.only(
+                                              left: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: note == n
+                                                  ? c(VectorColor.accentSoft)
+                                                  : null,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                TextButton(
+                                                  onPressed: () => select(note),
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          maxWidth: 145,
+                                                        ),
+                                                    child: Text(
+                                                      name(note),
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: c(
+                                                          note == n
+                                                              ? VectorColor
+                                                                    .accent
+                                                              : VectorColor
+                                                                    .text2,
+                                                        ),
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
+                                                icon(
+                                                  Icons.close,
+                                                  'Закрыть',
+                                                  () {
+                                                    _tabs.remove(id);
+                                                    offsets.remove(id);
+                                                    if (note == n) {
+                                                      select(
+                                                        library.resolve(
+                                                          _tabs.lastOrNull,
+                                                        ),
+                                                      );
+                                                    } else {
+                                                      refresh();
+                                                    }
+                                                  },
+                                                ),
+                                              ],
                                             ),
                                           ),
-                                          icon(Icons.close, 'Закрыть', () {
-                                            _tabs.remove(id);
-                                            offsets.remove(id);
-                                            if (note == n) {
-                                              select(
-                                                library.resolve(
-                                                  _tabs.lastOrNull,
+                                        ),
+                                      ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          icon(
+                            Icons.add,
+                            'Новая заметка',
+                            canWrite ? () => create(false) : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (n == null)
+                      Expanded(
+                        child: Center(
+                          child: FilledButton.icon(
+                            onPressed: canWrite
+                                ? () => create(false, root: true)
+                                : null,
+                            icon: const VectorIcon(Icons.add),
+                            label: Text(context.ui('Новая заметка')),
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: v.editorWidth,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 10,
+                              ),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          library.resolve(n['folder']) == null
+                                              ? context.ui('Заметки')
+                                              : name(
+                                                  library.resolve(n['folder']),
                                                 ),
-                                              );
-                                            } else {
-                                              refresh();
-                                            }
-                                          }),
-                                        ],
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: c(VectorColor.text3),
+                                          ),
+                                        ),
                                       ),
+                                      if (enabled && !reading)
+                                        TextFieldTapRegion(
+                                          child: WritingTools(onMark: format),
+                                        ),
+                                      const SizedBox(width: 6),
+                                      icon(
+                                        Icons.save_outlined,
+                                        'Сохранить',
+                                        dirty ? save : null,
+                                      ),
+                                      icon(
+                                        reading
+                                            ? Icons.edit_outlined
+                                            : Icons.visibility_outlined,
+                                        reading
+                                            ? 'Редактировать'
+                                            : 'Предпросмотр',
+                                        toggleReading,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  TextField(
+                                    key: const ValueKey('personal-note-title'),
+                                    readOnly: reading || !enabled,
+                                    controller: title,
+                                    focusNode: nameFocus,
+                                    onChanged: change,
+                                    onSubmitted: (_) => writing.requestFocus(),
+                                    style: const TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    decoration: InputDecoration.collapsed(
+                                      hintText: context.ui('Название'),
                                     ),
                                   ),
-                                ),
-                          ],
+                                  const SizedBox(height: 14),
+                                  Expanded(
+                                    child: reading
+                                        ? NotePreview(
+                                            body.text,
+                                            padding: EdgeInsets.zero,
+                                          )
+                                        : TextField(
+                                            key: const ValueKey(
+                                              'personal-note-body',
+                                            ),
+                                            focusNode: writing,
+                                            controller: body,
+                                            onChanged: change,
+                                            readOnly: !enabled,
+                                            expands: true,
+                                            maxLines: null,
+                                            minLines: null,
+                                            textAlignVertical:
+                                                TextAlignVertical.top,
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              height: 1.55,
+                                            ),
+                                            decoration:
+                                                InputDecoration.collapsed(
+                                                  hintText: v.english
+                                                      ? 'Write a note in Markdown…'
+                                                      : 'Начните писать. Поддерживается Markdown…',
+                                                ),
+                                          ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Divider(
+                                    height: 1,
+                                    color: c(VectorColor.stroke2),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      VectorIcon(
+                                        conflict || failed
+                                            ? Icons.error_outline
+                                            : dirty || saving
+                                            ? Icons.edit_outlined
+                                            : Icons.check_circle_outline,
+                                        size: 15,
+                                        color: c(
+                                          conflict || failed
+                                              ? VectorColor.danger
+                                              : VectorColor.text2,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Semantics(
+                                          liveRegion: true,
+                                          child: Text(
+                                            conflict
+                                                ? 'Изменено в другой вкладке'
+                                                : failed
+                                                ? 'Ошибка записи'
+                                                : dirty || saving
+                                                ? 'Сохранение…'
+                                                : !enabled
+                                                ? 'Только чтение'
+                                                : v.english
+                                                ? 'Saved'
+                                                : 'Сохранено',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: c(
+                                                failed || conflict
+                                                    ? VectorColor.danger
+                                                    : VectorColor.text2,
+                                              ),
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        reading
+                                            ? v.english
+                                                  ? 'Preview'
+                                                  : 'Предпросмотр'
+                                            : v.english
+                                            ? 'Editor'
+                                            : 'Редактор',
+                                        style: TextStyle(
+                                          color: c(VectorColor.text2),
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Text(
+                                        'Ctrl+E',
+                                        style: TextStyle(
+                                          color: c(VectorColor.text3),
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    icon(
-                      Icons.add,
-                      'Новая заметка',
-                      canWrite ? () => create(false) : null,
-                    ),
                   ],
-                ),
-              ),
-              if (n == null)
-                Expanded(
-                  child: Center(
-                    child: FilledButton.icon(
-                      onPressed: canWrite
-                          ? () => create(false, root: true)
-                          : null,
-                      icon: const VectorIcon(Icons.add),
-                      label: Text(context.ui('Новая заметка')),
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Row(
+                      children: [
+                        if (show)
+                          WorkspacePane(
+                            maximum: box.maxWidth - 440,
+                            child: tree(false),
+                          ),
+                        Expanded(
+                          key: const ValueKey('knowledge-editor'),
+                          child: editor,
+                        ),
+                      ],
                     ),
-                  ),
-                )
-              else
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: v.editorWidth),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    library.resolve(n['folder']) == null
-                                        ? context.ui('Заметки')
-                                        : name(library.resolve(n['folder'])),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: c(VectorColor.text3),
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  conflict
-                                      ? 'Изменено в другой вкладке'
-                                      : failed
-                                      ? 'Ошибка записи'
-                                      : dirty || saving
-                                      ? 'Сохранение…'
-                                      : v.english
-                                      ? 'Saved'
-                                      : 'Сохранено',
-                                  style: TextStyle(
-                                    color: c(
-                                      failed || conflict
-                                          ? VectorColor.danger
-                                          : VectorColor.text3,
-                                    ),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                icon(
-                                  Icons.save_outlined,
-                                  'Сохранить',
-                                  dirty ? save : null,
-                                ),
-                                icon(
-                                  reading
-                                      ? Icons.edit_outlined
-                                      : Icons.visibility_outlined,
-                                  reading ? 'Редактировать' : 'Предпросмотр',
-                                  () => setState(() => reading = !reading),
-                                ),
-                              ],
-                            ),
-                            TextField(
-                              key: const ValueKey('personal-note-title'),
-                              readOnly: reading || !enabled,
-                              controller: title,
-                              focusNode: nameFocus,
-                              onChanged: change,
-                              onSubmitted: (_) => writing.requestFocus(),
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              decoration: InputDecoration.collapsed(
-                                hintText: context.ui('Название'),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Expanded(
-                              child: reading
-                                  ? NotePreview(
-                                      body.text,
-                                      padding: EdgeInsets.zero,
-                                    )
-                                  : TextField(
-                                      key: const ValueKey('personal-note-body'),
-                                      focusNode: writing,
-                                      controller: body,
-                                      onChanged: change,
-                                      readOnly: !enabled,
-                                      expands: true,
-                                      maxLines: null,
-                                      minLines: null,
-                                      textAlignVertical: TextAlignVertical.top,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        height: 1.55,
-                                      ),
-                                      decoration: InputDecoration.collapsed(
-                                        hintText: v.english
-                                            ? 'Write a note in Markdown…'
-                                            : 'Начните писать. Поддерживается Markdown…',
-                                      ),
-                                    ),
-                            ),
-                          ],
-                        ),
+                    if (small && drawer) ...[
+                      GestureDetector(
+                        onTap: () => setState(() => drawer = false),
+                        child: const ColoredBox(color: Colors.black38),
                       ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Row(
-                children: [
-                  if (show)
-                    WorkspacePane(
-                      maximum: box.maxWidth - 440,
-                      child: tree(false),
-                    ),
-                  Expanded(
-                    key: const ValueKey('knowledge-editor'),
-                    child: editor,
-                  ),
-                ],
-              ),
-              if (small && drawer) ...[
-                GestureDetector(
-                  onTap: () => setState(() => drawer = false),
-                  child: const ColoredBox(color: Colors.black38),
-                ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: box.maxWidth.clamp(0, 275).toDouble(),
-                  child: tree(true),
-                ),
-              ],
-            ],
-          );
-        },
-      ),
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: box.maxWidth.clamp(0, 275).toDouble(),
+                        child: PanelEntrance(child: tree(true)),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }

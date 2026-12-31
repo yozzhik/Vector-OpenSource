@@ -180,7 +180,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
               child: Row(
                 children: [
-                  Icon(
+                  VectorIcon(
                     Icons.history,
                     size: 21,
                     color: color(VectorColor.accent),

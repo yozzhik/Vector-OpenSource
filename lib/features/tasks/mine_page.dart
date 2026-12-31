@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/workspace_ui.dart';
@@ -289,7 +290,7 @@ class MinePageState extends State<MinePage> {
         padding: const EdgeInsets.only(left: 14, right: 4),
         child: Row(
           children: [
-            Icon(
+            VectorIcon(
               status == 'done' ? Icons.check_circle_outline : Icons.replay,
               size: 17,
               color: _c(VectorColor.accent),
@@ -317,7 +318,11 @@ class MinePageState extends State<MinePage> {
             IconButton(
               tooltip: 'Закрыть уведомление',
               onPressed: () => setState(() => _last = null),
-              icon: Icon(Icons.close, size: 16, color: _c(VectorColor.text2)),
+              icon: VectorIcon(
+                Icons.close,
+                size: 16,
+                color: _c(VectorColor.text2),
+              ),
             ),
           ],
         ),
@@ -446,7 +451,7 @@ class MinePageState extends State<MinePage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
+          VectorIcon(
             first || onlyCompleted
                 ? Icons.check_circle_outline
                 : Icons.search_off_outlined,

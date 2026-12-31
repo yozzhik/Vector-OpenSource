@@ -259,6 +259,8 @@ extension _IdeaControls on OverviewPageState {
           : Text('В мысли', style: _muted);
     }
     return PopupMenuButton<int>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       enabled: !writing,
       tooltip: transfer ? 'Перенести в проект' : 'Куда записать',
       onSelected: (i) {
@@ -378,7 +380,7 @@ extension _IdeaControls on OverviewPageState {
               style: _button,
               tooltip: 'Добавить · Enter',
               onPressed: writing || !inbox.available ? null : send,
-              icon: Icon(
+              icon: VectorIcon(
                 Icons.arrow_forward,
                 size: 18,
                 color: _c(VectorColor.accent),

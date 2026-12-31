@@ -400,7 +400,7 @@ class _IdeaTaskDialogState extends State<_IdeaTaskDialog> {
                                   tooltip: 'Снять срок',
                                   onPressed: () =>
                                       setState(() => draft.due = null),
-                                  icon: const Icon(Icons.close, size: 16),
+                                  icon: const VectorIcon(Icons.close, size: 16),
                                   style: _button,
                                 ),
                             ],

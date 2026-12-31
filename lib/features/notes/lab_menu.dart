@@ -31,66 +31,35 @@ class _LabMenuItem {
 
 extension _LabMenu on _ProjectNotesState {
   Future<String?> _showLabMenu(Offset pos, List<_LabMenuItem> items) {
-    final color = _color;
-    pos =
-        (Navigator.of(context).overlay!.context.findRenderObject()!
-                as RenderBox)
-            .globalToLocal(pos);
-    final size = MediaQuery.sizeOf(context);
-    final dx = pos.dx.clamp(0.0, math.max(0.0, size.width - 8)).toDouble();
-    final dy = pos.dy.clamp(0.0, math.max(0.0, size.height - 8)).toDouble();
     return showMenu<String>(
-      popUpAnimationStyle: AnimationStyle.noAnimation,
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       context: context,
-      position: RelativeRect.fromLTRB(
-        dx,
-        dy,
-        math.max(0.0, size.width - dx),
-        math.max(0.0, size.height - dy),
-      ),
-      items: [
-        for (final it in items)
-          if (it.divider)
-            const PopupMenuDivider(height: 9)
-          else
-            PopupMenuItem<String>(
-              value: it.key,
-              enabled: !it.header && it.key != null,
-              height: it.header ? 28 : 34,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      it.label,
-                      style: it.header
-                          ? TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: color(VectorColor.text3),
-                            )
-                          : TextStyle(
-                              fontSize: 13.5,
-                              color: color(
-                                it.danger
-                                    ? VectorColor.danger
-                                    : VectorColor.text1,
-                              ),
-                            ),
-                    ),
-                  ),
-                  if (it.checked)
-                    VectorIcon(
-                      Icons.check,
-                      size: 14,
-                      color: color(VectorColor.accent),
-                    ),
-                ],
-              ),
-            ),
-      ],
+      position: menuAnchor(context, pos),
+      items: _labEntries(items),
     ).then((value) => value == 'section' ? null : value);
   }
+
+  List<PopupMenuEntry<String>> _labEntries(List<_LabMenuItem> items) => [
+    for (final it in items)
+      if (it.divider)
+        const PopupMenuDivider(height: 9)
+      else
+        PopupMenuItem<String>(
+          value: it.key,
+          enabled: !it.header && it.key != null,
+          height: it.header ? 28 : 34,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: CommandLabel(
+            it.key,
+            it.label,
+            danger: it.danger,
+            checked: it.checked,
+            heading: it.header,
+            icon: it.key == 'new' ? Icons.create_new_folder_outlined : null,
+          ),
+        ),
+  ];
 
   List<_LabMenuItem> _labMenuItems(
     String kind,
@@ -128,10 +97,12 @@ extension _LabMenu on _ProjectNotesState {
     final spec = _labMenuItems(kind, item, header: header);
     return Builder(
       builder: (buttonContext) => PopupMenuButton<String>(
+        popUpAnimationStyle: VectorMotion.menu(context),
+        clipBehavior: Clip.antiAlias,
         enabled: _canOrganize(item),
         tooltip: header ? 'Ещё' : 'Действия',
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 165),
+        constraints: const BoxConstraints(minWidth: 190, maxWidth: 310),
         position: PopupMenuPosition.under,
         onOpened: () {
           final box = buttonContext.findRenderObject() as RenderBox?;
@@ -139,33 +110,7 @@ extension _LabMenu on _ProjectNotesState {
             popupPos = box.localToGlobal(Offset(0, box.size.height + 4));
           }
         },
-        itemBuilder: (_) => [
-          for (final it in spec)
-            if (it.divider)
-              const PopupMenuDivider(height: 9)
-            else
-              PopupMenuItem<String>(
-                value: it.key ?? '__header__',
-                enabled: !it.header && it.key != null,
-                height: it.header ? 28 : 34,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  it.label,
-                  style: it.header
-                      ? TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: color(VectorColor.text3),
-                        )
-                      : TextStyle(
-                          fontSize: 13.5,
-                          color: color(
-                            it.danger ? VectorColor.danger : VectorColor.text1,
-                          ),
-                        ),
-                ),
-              ),
-        ],
+        itemBuilder: (_) => _labEntries(spec),
         onSelected: (action) =>
             _menuSelected(action, kind, item, popupPos, header: header),
         child: SizedBox.square(
@@ -509,6 +454,16 @@ extension _LabMenu on _ProjectNotesState {
 
   Future<void> _deleteLabItem(String kind, JsonObject item) async {
     if (kind == 'note') {
+      // Undo must bring back the last edit, even before the autosave delay.
+      if (identical(editingNote, item) && editing) {
+        if (!await _flushDraft() ||
+            !mounted ||
+            !_canOrganize(item) ||
+            !identical(editingNote, item) ||
+            !_draftMatches()) {
+          return;
+        }
+      }
       final index = notes.indexOf(item);
       if (index < 0) return;
       final wasCurrent = widget.current?['id'] == item['id'];

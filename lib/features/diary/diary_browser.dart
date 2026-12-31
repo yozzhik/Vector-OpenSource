@@ -55,25 +55,10 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
 
   Future<void> _menu(_Entry item, Offset position) async {
     final day = item.day?['date'] as String? ?? draft.day;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final point = overlay.globalToLocal(position);
-    final action = await showMenu<String>(
-      popUpAnimationStyle: AnimationStyle.noAnimation,
-      context: context,
-      position: RelativeRect.fromRect(
-        point & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        const PopupMenuItem(value: 'open', child: Text('Открыть запись')),
-        if (widget.onCalendar != null)
-          PopupMenuItem(
-            value: 'date',
-            child: Text('Календарь · ${dateLabel(day)}'),
-          ),
-      ],
-    );
+    final action = await actionMenu(context, position, {
+      'open': 'Открыть запись',
+      if (widget.onCalendar != null) 'date': 'Календарь · ${dateLabel(day)}',
+    });
     if (!mounted || action == null || !draft.available) return;
     if (action == 'open') {
       widget.onChoose(item);

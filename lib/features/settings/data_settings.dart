@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/workspace_ui.dart';
@@ -245,7 +246,7 @@ class _DataSettingsState extends State<DataSettings> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             child: Row(
               children: [
-                Icon(
+                VectorIcon(
                   icon,
                   size: 16,
                   color: c(shown ? VectorColor.text2 : VectorColor.text3),
@@ -332,7 +333,7 @@ class _DataSettingsState extends State<DataSettings> {
                 key: const ValueKey('sidebar-reset'),
                 style: vectorActionStyle(appearance: context.appearance),
                 onPressed: hidden.isEmpty ? null : () => _show(null),
-                icon: const Icon(Icons.restore, size: 16),
+                icon: const VectorIcon(Icons.restore, size: 16),
                 label: const Text('По умолчанию'),
               );
               final columns = bounds.maxWidth >= 676
@@ -352,6 +353,8 @@ class _DataSettingsState extends State<DataSettings> {
                         ),
                       ),
                       PopupMenuButton<GlobalKey>(
+                        popUpAnimationStyle: VectorMotion.menu(context),
+                        clipBehavior: Clip.antiAlias,
                         key: const ValueKey('settings-jump'),
                         tooltip: context.ui('Перейти к разделу'),
                         onSelected: (key) {
@@ -510,7 +513,10 @@ class _DataSettingsState extends State<DataSettings> {
                                 _shareProject,
                                 'Не удалось сохранить проект. Проверьте путь и доступ.',
                               ),
-                        icon: const Icon(Icons.download_outlined, size: 16),
+                        icon: const VectorIcon(
+                          Icons.download_outlined,
+                          size: 16,
+                        ),
                         label: const Text('Экспорт выбранного проекта'),
                       ),
                       TextButton.icon(
@@ -523,7 +529,7 @@ class _DataSettingsState extends State<DataSettings> {
                                 _addProject,
                                 'Не удалось прочитать или добавить проект. Данные не изменены.',
                               ),
-                        icon: const Icon(Icons.upload_outlined, size: 16),
+                        icon: const VectorIcon(Icons.upload_outlined, size: 16),
                         label: const Text('Добавить проект'),
                       ),
                     ],
@@ -552,7 +558,10 @@ class _DataSettingsState extends State<DataSettings> {
                                 _export,
                                 'Не удалось записать копию. Проверьте доступ к папке.',
                               ),
-                        icon: const Icon(Icons.download_outlined, size: 16),
+                        icon: const VectorIcon(
+                          Icons.download_outlined,
+                          size: 16,
+                        ),
                         label: const Text('Экспорт в файл'),
                       ),
                       TextButton.icon(
@@ -565,7 +574,7 @@ class _DataSettingsState extends State<DataSettings> {
                                 _import,
                                 'Не удалось загрузить копию. Проверьте формат JSON и доступ к файлу.',
                               ),
-                        icon: const Icon(Icons.upload_outlined, size: 16),
+                        icon: const VectorIcon(Icons.upload_outlined, size: 16),
                         label: const Text('Импорт из файла'),
                       ),
                       if (_canUndoImport)

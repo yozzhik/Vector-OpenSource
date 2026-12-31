@@ -153,7 +153,7 @@ class _LabFilesState extends State<LabFiles> {
   Future<void> preview(JsonObject file) async {
     final bytes = _bytes(file);
     if (bytes == null) return;
-    await showDialog<void>(
+    await showVectorDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: context.appearance.color(VectorColor.bg2),

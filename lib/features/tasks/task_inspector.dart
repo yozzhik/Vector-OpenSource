@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:vector/shared/vector_icon.dart';
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -388,7 +390,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            icon: const Icon(Icons.list, size: 16),
+                            icon: const VectorIcon(Icons.list, size: 16),
                             label: const Text('Показать в списке'),
                             onPressed: widget.onShowInList,
                           ),
@@ -404,7 +406,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                           ? 'Открыть «Дом»'
                           : 'Открыть личные задачи',
                       onPressed: widget.onCalendarSource,
-                      icon: Icon(
+                      icon: VectorIcon(
                         Icons.arrow_outward,
                         size: 16,
                         color: color(VectorColor.accent),
@@ -418,7 +420,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                     IconButton(
                       tooltip: 'Открыть проект',
                       onPressed: widget.onOpenProject,
-                      icon: Icon(
+                      icon: VectorIcon(
                         Icons.arrow_outward,
                         size: 16,
                         color: color(VectorColor.accent),
@@ -427,7 +429,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                   if (!writable)
                     const Tooltip(
                       message: 'Только чтение',
-                      child: Icon(Icons.lock_outline, size: 15),
+                      child: VectorIcon(Icons.lock_outline, size: 15),
                     ),
                   IconButton(
                     constraints: const BoxConstraints.tightFor(
@@ -437,7 +439,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                     padding: EdgeInsets.zero,
                     tooltip: 'Закрыть (Esc)',
                     onPressed: widget.onClose,
-                    icon: const Icon(Icons.close, size: 16),
+                    icon: const VectorIcon(Icons.close, size: 16),
                   ),
                 ],
               ),
@@ -446,7 +448,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     onPressed: widget.onOpenChat,
-                    icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                    icon: const VectorIcon(Icons.chat_bubble_outline, size: 16),
                     label: const Text('Сообщение чата'),
                   ),
                 ),
@@ -455,7 +457,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     onPressed: widget.onOpenQuote,
-                    icon: const Icon(Icons.format_quote, size: 16),
+                    icon: const VectorIcon(Icons.format_quote, size: 16),
                     label: const Text('Фрагмент заметки'),
                   ),
                 ),
@@ -464,7 +466,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     onPressed: widget.onOpenIdea,
-                    icon: const Icon(Icons.lightbulb_outline, size: 15),
+                    icon: const VectorIcon(Icons.lightbulb_outline, size: 15),
                     label: const Text('Исходная мысль'),
                   ),
                 ),
@@ -630,7 +632,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                       onPressed: !writable
                           ? null
                           : () => _edit(() => subs.remove(sub)),
-                      icon: const Icon(Icons.close, size: 14),
+                      icon: const VectorIcon(Icons.close, size: 14),
                     ),
                   ],
                 ),
@@ -643,7 +645,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(vertical: 7),
                     hintText: 'Добавить подзадачу',
-                    prefixIcon: Icon(Icons.add, size: 15),
+                    prefixIcon: VectorIcon(Icons.add, size: 15),
                     prefixIconConstraints: BoxConstraints.tightFor(width: 30),
                     border: InputBorder.none,
                   ),
@@ -715,7 +717,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                           onPressed: _busy || v.text.trim().isEmpty
                               ? null
                               : _sendComment,
-                          icon: const Icon(Icons.send_outlined, size: 16),
+                          icon: const VectorIcon(Icons.send_outlined, size: 16),
                         ),
                       ),
                     ),

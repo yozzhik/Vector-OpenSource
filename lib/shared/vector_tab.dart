@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'vector_palette.dart';
@@ -37,7 +38,7 @@ class VectorTab extends StatefulWidget {
 }
 
 class _VectorTabState extends State<VectorTab> {
-  bool keyboard = false;
+  bool keyboard = false, held = false;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +70,9 @@ class _VectorTabState extends State<VectorTab> {
         child: InkWell(
           onTap: widget.onTap,
           onDoubleTap: widget.onDoubleTap,
+          onHighlightChanged: (v) {
+            if (mounted && held != v) setState(() => held = v);
+          },
           onFocusChange: (focus) {
             final next =
                 focus &&
@@ -102,7 +106,7 @@ class _VectorTabState extends State<VectorTab> {
                 child: Center(
                   widthFactor: 1,
                   heightFactor: 1,
-                  child: widget.child,
+                  child: VectorMotion.press(context, held, widget.child),
                 ),
               ),
               if (sheet && active)

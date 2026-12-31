@@ -431,6 +431,8 @@ extension _ShellSidebar on _MyHomePageState {
     final name =
         spaces.firstWhere((w) => w['id'] == data['activeWs'])['name'] as String;
     final picker = PopupMenuButton<String>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       tooltip: 'Пространства',
       onSelected: (id) => id == '#tab' ? editCustomTab() : selectSpace(id),
       itemBuilder: (_) => [
@@ -587,10 +589,16 @@ class _SidebarGroup extends StatelessWidget {
                                         SizedBox(
                                           width: 29,
                                           child: Center(
-                                            child: RevealedAction(
+                                            child: AnimatedRotation(
+                                              turns: isFolded ? 0 : .25,
+                                              duration: VectorMotion.time(
+                                                context,
+                                                125,
+                                              ),
+                                              curve: Curves.easeOutCubic,
                                               child: VectorIcon(
-                                                icon,
-                                                size: 16,
+                                                Icons.chevron_right,
+                                                size: 15,
                                                 color: c(VectorColor.text3),
                                               ),
                                             ),

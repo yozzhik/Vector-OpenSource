@@ -316,12 +316,11 @@ class _DiaryFileBarState extends State<_DiaryFileBar> {
       List<JsonObject> list, {
       bool restore = false,
     }) => PopupMenuButton<JsonObject>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       enabled: !busy,
       tooltip: restore ? 'Вернуть файл из архива' : 'Все вложения',
       color: c(VectorColor.bg2),
-      popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
       onSelected: (file) {
         setState(() => selectedId = file['id']);
         if (restore) {

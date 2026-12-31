@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:vector/shared/vector_icon.dart';
+import 'package:vector/shared/vector_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
@@ -292,7 +294,7 @@ class TaskListPageState extends State<TaskListPage>
               child: Row(
                 children: [
                   const SizedBox(width: 4),
-                  Icon(
+                  VectorIcon(
                     folded ? Icons.chevron_right : Icons.expand_more,
                     size: 16,
                     color: c(tone),
@@ -406,6 +408,8 @@ class TaskListPageState extends State<TaskListPage>
         ?.toString();
     const empty = 'Все исполнители';
     return PopupMenuButton<String>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       tooltip: 'Фильтр по исполнителю',
       enabled: !_busy,
       onSelected: (id) {
@@ -435,14 +439,14 @@ class TaskListPageState extends State<TaskListPage>
       child: iconOnly
           ? const SizedBox.square(
               dimension: 28,
-              child: Icon(Icons.person_search_outlined, size: 17),
+              child: VectorIcon(Icons.person_search_outlined, size: 17),
             )
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.people_outline, size: 15),
+                  const VectorIcon(Icons.people_outline, size: 15),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -452,7 +456,7 @@ class TaskListPageState extends State<TaskListPage>
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),
-                  const Icon(Icons.expand_more, size: 14),
+                  const VectorIcon(Icons.expand_more, size: 14),
                 ],
               ),
             ),
@@ -685,7 +689,7 @@ class TaskListPageState extends State<TaskListPage>
                                   ? 'Показать панель «Дома»'
                                   : 'Показать списки',
                               onPressed: () => _toggleHomePanel(dockable),
-                              icon: const Icon(
+                              icon: const VectorIcon(
                                 Icons.view_sidebar_outlined,
                                 size: 19,
                               ),
@@ -741,7 +745,7 @@ class TaskListPageState extends State<TaskListPage>
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
                             onPressed: () => _changeView(() => _group = null),
-                            icon: const Icon(Icons.close, size: 15),
+                            icon: const VectorIcon(Icons.close, size: 15),
                             label: Text('Группа · ${_group!.label}'),
                           ),
                         ),
@@ -789,7 +793,7 @@ class TaskListPageState extends State<TaskListPage>
                                           ),
                                           child: Column(
                                             children: [
-                                              Icon(
+                                              VectorIcon(
                                                 filtered
                                                     ? Icons.filter_alt_outlined
                                                     : Icons

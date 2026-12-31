@@ -545,33 +545,32 @@ extension _LabEditor on _ProjectNotesState {
     });
   }
 
-  void _format(String mark) {
+  void _format(DocumentMark mark) {
+    final note = editingNote;
+    if (!editing || note == null || !_canEditNote(note) || _composing) return;
+    final line = liveLine;
+    if (live && line != null) {
+      final value = formatDocument(liveCtrl.value, mark);
+      if (value == liveCtrl.value) return;
+      liveCtrl.value = value;
+      _liveChanged(line, value.text);
+      liveFocus.requestFocus();
+      return;
+    }
+    final value = formatDocument(bodyCtrl.value, mark);
+    if (value == bodyCtrl.value) return;
     if (live) {
       _refresh(() {
         live = false;
         liveLine = null;
       });
     }
-    final text = bodyCtrl.text;
-    final selection = bodyCtrl.selection;
-    var start = selection.isValid ? selection.start : text.length;
-    var end = selection.isValid ? selection.end : start;
-    start = start.clamp(0, text.length);
-    end = end.clamp(start, text.length);
-    final selected = text.substring(start, end);
-    final value = switch (mark) {
-      'bold' => '**$selected**',
-      'heading' => '## $selected',
-      _ => '- [ ] $selected',
-    };
-    final next = text.replaceRange(start, end, value);
-    bodyCtrl.value = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(offset: start + value.length),
-    );
+    bodyCtrl.value = value;
     _onBodyInput();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && editing) bodyFocus.requestFocus();
+      if (mounted && editing && identical(note, editingNote)) {
+        bodyFocus.requestFocus();
+      }
     });
   }
 

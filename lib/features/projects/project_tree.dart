@@ -120,7 +120,7 @@ class _ProjectTreeState extends State<ProjectTree> {
                                   : BorderSide.none,
                             ),
                           ),
-                          icon: Icon(
+                          icon: VectorIcon(
                             expanded ? Icons.expand_more : Icons.chevron_right,
                             size: 17,
                           ),

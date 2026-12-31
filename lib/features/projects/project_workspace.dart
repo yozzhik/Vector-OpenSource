@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:vector/shared/project_tints.dart';
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../shared/context_actions.dart';
@@ -363,16 +365,38 @@ class _WorkspaceState extends State<ProjectWorkspace> {
   Future<String?> ask(String label, [String value = '']) =>
       showVectorDialog<String>(
         context: context,
-        builder: (ctx) => VectorDialog(
-          title: Text(label),
-          content: TextFormField(
-            initialValue: value,
-            autofocus: true,
-            onChanged: (v) => value = v,
-            onFieldSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => VectorDialog(
+            icon: label == 'Название проекта'
+                ? Icons.layers_outlined
+                : label == 'Название этапа'
+                ? Icons.flag_outlined
+                : Icons.folder_outlined,
+            title: Text(label),
+            content: TextFormField(
+              initialValue: value,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: label == 'Название этапа'
+                    ? 'Например, Подготовка'
+                    : label == 'Название группы'
+                    ? 'Например, Материалы'
+                    : 'Название',
+              ),
+              onChanged: (v) {
+                final flip = value.trim().isEmpty != v.trim().isEmpty;
+                value = v;
+                if (flip) update(() {});
+              },
+              onFieldSubmitted: (v) {
+                if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
+              },
+            ),
+            confirmLabel: 'Сохранить',
+            onConfirm: value.trim().isEmpty
+                ? null
+                : () => Navigator.pop(ctx, value.trim()),
           ),
-          confirmLabel: 'Сохранить',
-          onConfirm: () => Navigator.pop(ctx, value.trim()),
         ),
       );
   Future<void> rename(JsonObject item, String label) async {
@@ -388,43 +412,26 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     Set<String> checked = const {},
     Set<String> headings = const {},
   }) {
-    pos =
-        (Navigator.of(context).overlay!.context.findRenderObject()!
-                as RenderBox)
-            .globalToLocal(pos);
-    final size = MediaQuery.sizeOf(context);
     return showMenu<String>(
-      popUpAnimationStyle: AnimationStyle.noAnimation,
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       context: context,
-      position: RelativeRect.fromLTRB(
-        pos.dx,
-        pos.dy,
-        size.width - pos.dx,
-        size.height - pos.dy,
-      ),
+      position: menuAnchor(context, pos),
       items: [
-        for (final e in labels.entries)
-          if (headings.contains(e.key))
-            PopupMenuItem(enabled: false, height: 28, child: Text(e.value))
-          else
-            PopupMenuItem(
-              value: e.key,
-              height: 34,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      e.value,
-                      style: e.key == 'delete'
-                          ? const TextStyle(color: Colors.red)
-                          : null,
-                    ),
-                  ),
-                  if (checked.contains(e.key))
-                    const VectorIcon(Icons.check, size: 16),
-                ],
-              ),
+        for (final entry in labels.entries)
+          PopupMenuItem<String>(
+            value: entry.key,
+            height: headings.contains(entry.key) ? 28 : 34,
+            enabled: !headings.contains(entry.key),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: CommandLabel(
+              entry.key,
+              entry.value,
+              danger: entry.key == 'delete',
+              checked: checked.contains(entry.key),
+              heading: headings.contains(entry.key),
             ),
+          ),
       ],
     );
   }
@@ -536,6 +543,8 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     ),
   );
   Widget memberMenu() => PopupMenuButton<String>(
+    popUpAnimationStyle: VectorMotion.menu(context),
+    clipBehavior: Clip.antiAlias,
     tooltip: 'Участники',
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints.tightFor(width: 30, height: 30),
@@ -582,6 +591,8 @@ class _WorkspaceState extends State<ProjectWorkspace> {
     String? prefix,
     bool brief = false,
   }) => PopupMenuButton<String>(
+    popUpAnimationStyle: VectorMotion.menu(context),
+    clipBehavior: Clip.antiAlias,
     tooltip: label,
     borderRadius: VectorTab.round,
     onSelected: choose,

@@ -51,6 +51,8 @@ extension _WorkspaceControls on _MyHomePageState {
   Widget _scaleControl() {
     final scale = context.appearance.scale;
     return PopupMenuButton<int>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       tooltip: 'Масштаб интерфейса',
       position: PopupMenuPosition.under,
       onSelected: _saveScale,
@@ -88,7 +90,7 @@ extension _WorkspaceControls on _MyHomePageState {
   }
 
   Future<void> _chooseScale() async {
-    final n = await showDialog<int>(
+    final n = await showVectorDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Масштаб интерфейса'),
@@ -136,6 +138,8 @@ extension _WorkspaceControls on _MyHomePageState {
         }
         if (routes.isEmpty) return const SizedBox.shrink();
         return PopupMenuButton<AppRoute>(
+          popUpAnimationStyle: VectorMotion.menu(context),
+          clipBehavior: Clip.antiAlias,
           key: const ValueKey('draft-routes'),
           tooltip: 'К черновикам',
           position: PopupMenuPosition.under,
@@ -176,7 +180,7 @@ extension _WorkspaceControls on _MyHomePageState {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
+                VectorIcon(
                   Icons.restore_rounded,
                   size: 18,
                   color: ctx.appearance.color(VectorColor.accent),
@@ -205,7 +209,7 @@ extension _WorkspaceControls on _MyHomePageState {
     var query = '', cursor = -1;
     var recent = list.length > 10;
     var sections = list.length <= 10;
-    final result = await showDialog<VoidCallback>(
+    final result = await showVectorDialog<VoidCallback>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, rebuild) {
@@ -317,7 +321,7 @@ extension _WorkspaceControls on _MyHomePageState {
                           ),
                           child: Row(
                             children: [
-                              Icon(
+                              VectorIcon(
                                 tab.route.page.icon,
                                 size: 16,
                                 color: c(
@@ -451,7 +455,7 @@ extension _WorkspaceControls on _MyHomePageState {
                         },
                         decoration: InputDecoration(
                           isDense: true,
-                          prefixIcon: const Icon(Icons.search, size: 19),
+                          prefixIcon: const VectorIcon(Icons.search, size: 19),
                           hintText: 'Вкладка, проект или папка',
                           suffixIcon: MediaQuery.sizeOf(ctx).width < 620
                               ? null
@@ -550,7 +554,7 @@ extension _WorkspaceControls on _MyHomePageState {
                                         vertical: 6,
                                       ),
                                     ),
-                                    icon: Icon(page.icon, size: 14),
+                                    icon: VectorIcon(page.icon, size: 14),
                                     label: Text(page.title),
                                     onPressed: () => finish(
                                       () => visit(
@@ -581,7 +585,7 @@ extension _WorkspaceControls on _MyHomePageState {
                       runSpacing: 4,
                       children: [
                         TextButton.icon(
-                          icon: const Icon(Icons.add, size: 16),
+                          icon: const VectorIcon(Icons.add, size: 16),
                           onPressed: () => finish(() => search(separate: true)),
                           label: const Text('Новая вкладка'),
                         ),

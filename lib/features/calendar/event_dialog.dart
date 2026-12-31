@@ -315,7 +315,7 @@ class _EventDialogState extends State<EventDialog> {
       initialValue: project ?? '',
       decoration: const InputDecoration(
         labelText: 'Проект',
-        prefixIcon: Icon(Icons.folder_outlined, size: 16),
+        prefixIcon: VectorIcon(Icons.folder_outlined, size: 16),
         prefixIconConstraints: BoxConstraints(minWidth: 32),
       ),
       items: [

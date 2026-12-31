@@ -182,7 +182,7 @@ extension _LabToolbar on _ProjectNotesState {
                 _hasProject)
               _iconButton(
                 tooltip: 'Добавить заметку в «Мои вкладки»',
-                icon: const Icon(Icons.bookmark_add_outlined, size: 17),
+                icon: const VectorIcon(Icons.bookmark_add_outlined, size: 17),
                 size: 30,
                 onPressed: () => widget.pinNote!(note),
               ),
@@ -409,34 +409,46 @@ extension _LabToolbar on _ProjectNotesState {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _labButton(
-                  'Live Preview',
-                  pressed: live,
-                  onPressed: _toggleLive,
-                ),
-                _labButton('Два окна', pressed: split, onPressed: _toggleSplit),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 16,
-                  child: VerticalDivider(
-                    width: 1,
-                    color: _color(VectorColor.stroke3),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: _color(VectorColor.bg1),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: _color(VectorColor.stroke2)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final entry in [
+                          ('Live Preview', live, _toggleLive),
+                          ('Два окна', split, _toggleSplit),
+                        ])
+                          VectorTab(
+                            kind: TabKind.compact,
+                            selected: entry.$2,
+                            height: 28,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            onTap: entry.$3,
+                            child: Text(
+                              entry.$1,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: _color(
+                                  entry.$2
+                                      ? VectorColor.accent
+                                      : VectorColor.text2,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 5),
-                Tooltip(
-                  message: 'Полужирный',
-                  child: _labButton('B', onPressed: () => _format('bold')),
-                ),
-                Tooltip(
-                  message: 'Заголовок',
-                  child: _labButton('H2', onPressed: () => _format('heading')),
-                ),
-                _iconButton(
-                  tooltip: 'Список дел',
-                  icon: const VectorIcon(Icons.check_box_outlined, size: 16),
-                  onPressed: () => _format('check'),
-                ),
+                const SizedBox(width: 8),
+                TextFieldTapRegion(child: WritingTools(onMark: _format)),
               ],
             ),
           )
@@ -453,7 +465,7 @@ extension _LabToolbar on _ProjectNotesState {
             ],
           );
           if (tools == null) return locationRow;
-          if (box.maxWidth < 590) {
+          if (box.maxWidth < 795) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [locationRow, tools],

@@ -284,6 +284,8 @@ extension _PlanningToolbar on _PlanningPageState {
               if (steps.length > 3) ...[
                 arrow(),
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: VectorMotion.menu(context),
+                  clipBehavior: Clip.antiAlias,
                   tooltip: 'Промежуточные узлы',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(maxWidth: 320),

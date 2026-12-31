@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 

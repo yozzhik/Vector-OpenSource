@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -492,11 +493,9 @@ class _PlanningPageState extends State<PlanningPage> {
     required bool project,
     String? current,
     Set<String> assigned = const {},
-  }) => showDialog<String>(
+  }) => showVectorDialog<String>(
     context: context,
-    animationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
+
     builder: (_) => _LinkDialog(
       project: project,
       data: _data,

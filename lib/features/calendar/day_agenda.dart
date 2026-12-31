@@ -161,13 +161,19 @@ class _DayAgendaState extends State<_DayAgenda> {
                                 hintText: slim
                                     ? 'Поиск за день'
                                     : 'Название, проект или время',
-                                prefixIcon: const Icon(Icons.search, size: 17),
+                                prefixIcon: const VectorIcon(
+                                  Icons.search,
+                                  size: 17,
+                                ),
                                 suffixIcon: search.text.isEmpty
                                     ? null
                                     : IconButton(
                                         tooltip: 'Очистить поиск',
                                         onPressed: escape,
-                                        icon: const Icon(Icons.close, size: 16),
+                                        icon: const VectorIcon(
+                                          Icons.close,
+                                          size: 16,
+                                        ),
                                       ),
                               ),
                             ),

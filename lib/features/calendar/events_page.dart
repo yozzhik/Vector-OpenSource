@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/day_plan.dart';
@@ -509,7 +510,7 @@ class EventsPageState extends State<EventsPage> {
       builder: (_, box) => Row(
         children: [
           if (box.maxWidth >= 90) ...[
-            Icon(icon, size: 10, color: foreground),
+            VectorIcon(icon, size: 10, color: foreground),
             const SizedBox(width: 4),
           ],
           Expanded(
@@ -981,7 +982,7 @@ class EventsPageState extends State<EventsPage> {
                           appearance: context.appearance,
                         ),
                         onPressed: () => _pickDay(rows[i].day, reveal: true),
-                        icon: const Icon(
+                        icon: const VectorIcon(
                           Icons.calendar_today_outlined,
                           size: 15,
                         ),
@@ -1655,7 +1656,7 @@ class EventsPageState extends State<EventsPage> {
                   key: const ValueKey('week-next-planned'),
                   onPressed: () => _pickDay(nextDay, reveal: true),
                   style: vectorActionStyle(appearance: context.appearance),
-                  icon: const Icon(Icons.arrow_forward, size: 15),
+                  icon: const VectorIcon(Icons.arrow_forward, size: 15),
                   label: Text(
                     'Ближайший день с планами · ${shortCalendarDate(nextDay, today)}',
                   ),
@@ -1670,7 +1671,7 @@ class EventsPageState extends State<EventsPage> {
                 padding: const EdgeInsets.only(top: 3, bottom: 7),
                 child: Row(
                   children: [
-                    Icon(
+                    VectorIcon(
                       Icons.drag_indicator,
                       size: 14,
                       color: color(VectorColor.text2),
@@ -1713,7 +1714,7 @@ class EventsPageState extends State<EventsPage> {
                 child: TextButton.icon(
                   key: const ValueKey('calendar-later'),
                   style: vectorActionStyle(appearance: context.appearance),
-                  icon: Icon(
+                  icon: VectorIcon(
                     _more ? Icons.expand_less : Icons.expand_more,
                     size: 17,
                   ),

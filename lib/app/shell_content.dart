@@ -608,7 +608,7 @@ extension _ShellContent on _MyHomePageState {
                   ),
                   IconButton(
                     tooltip: 'Удалить вкладку',
-                    icon: const Icon(Icons.delete_outline, size: 16),
+                    icon: const VectorIcon(Icons.delete_outline, size: 16),
                     onPressed: () => deleteTab(tab),
                   ),
                 ],

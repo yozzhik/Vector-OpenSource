@@ -12,19 +12,12 @@ extension _TaskToolbar on MinePageState {
   }) {
     final color = _c(active ? VectorColor.accent : VectorColor.text2);
     return PopupMenuButton<T>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       borderRadius: VectorTab.round,
       tooltip: hint,
       onSelected: select,
       position: PopupMenuPosition.under,
-      color: _c(VectorColor.bg3),
-      surfaceTintColor: Colors.transparent,
-      popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: _c(VectorColor.stroke3)),
-        borderRadius: BorderRadius.circular(7),
-      ),
       itemBuilder: (_) => [
         for (final e in values.entries)
           PopupMenuItem(
@@ -398,7 +391,7 @@ extension _TaskToolbar on MinePageState {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
+              VectorIcon(
                 Icons.tune,
                 size: 17,
                 color: _c(

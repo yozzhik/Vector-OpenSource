@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/draft_book.dart';
@@ -40,7 +41,7 @@ class RecoveryStrip extends StatelessWidget {
             padding: const EdgeInsets.only(top: 3, bottom: 3),
             child: Row(
               children: [
-                Icon(
+                VectorIcon(
                   failed ? Icons.warning_amber : Icons.lock_outline,
                   size: 14,
                   color: c(failed ? VectorColor.danger : VectorColor.text2),
@@ -104,7 +105,7 @@ class RecoveryStrip extends StatelessWidget {
                   box.maxWidth < 440 * MediaQuery.textScalerOf(ctx).scale(1);
               final info = Row(
                 children: [
-                  Icon(
+                  VectorIcon(
                     Icons.restore_rounded,
                     size: 19,
                     color: c(VectorColor.accent),

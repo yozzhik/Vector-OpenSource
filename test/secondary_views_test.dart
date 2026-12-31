@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:vector/shared/vector_icon.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:vector/app/app_page.dart';
 import 'package:vector/app/search/search_entries.dart';
@@ -703,7 +704,10 @@ void main() {
         await t.tap(find.text('По датам'));
         await t.pumpAndSettle();
         expect(find.text('Отправить макет'), findsNothing);
-        final icon = find.descendant(of: heading, matching: find.byType(Icon));
+        final icon = find.descendant(
+          of: heading,
+          matching: find.byType(VectorIcon),
+        );
         Focus.of(t.element(icon)).requestFocus();
         await t.pumpAndSettle();
         await t.sendKeyEvent(LogicalKeyboardKey.enter);

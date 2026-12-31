@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/vector_palette.dart';
@@ -99,14 +100,18 @@ class _PaneState extends State<WorkspacePane> {
                     onHorizontalDragEnd: (_) => save(drag ?? width),
                     child: Align(
                       alignment: Alignment.centerRight,
-                      child: ColoredBox(
+                      child: AnimatedContainer(
+                        duration: VectorMotion.time(context, 88),
+                        curve: Curves.easeOutCubic,
+                        width: drag != null
+                            ? 4
+                            : active
+                            ? 3
+                            : 2,
+                        height: double.infinity,
                         color: active
                             ? look.color(VectorColor.accent)
                             : Colors.transparent,
-                        child: const SizedBox(
-                          width: 2,
-                          height: double.infinity,
-                        ),
                       ),
                     ),
                   ),

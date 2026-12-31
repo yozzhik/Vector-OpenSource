@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_icon.dart';
 import 'package:file_selector/file_selector.dart' show XTypeGroup, openFile;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -349,7 +350,7 @@ class _IcsDialogState extends State<_IcsDialog> {
             const SizedBox(height: 10),
             Row(
               children: [
-                Icon(
+                VectorIcon(
                   Icons.repeat_rounded,
                   size: 16,
                   color: _c(VectorColor.accent),
@@ -427,7 +428,7 @@ class _IcsDialogState extends State<_IcsDialog> {
                                 style: vectorActionStyle(
                                   appearance: context.appearance,
                                 ),
-                                icon: Icon(
+                                icon: VectorIcon(
                                   current.keepLocal == local
                                       ? Icons.radio_button_checked
                                       : Icons.radio_button_unchecked,
@@ -673,7 +674,7 @@ class _IcsDialogState extends State<_IcsDialog> {
             if (row.series != null)
               Padding(
                 padding: const EdgeInsets.only(right: 5),
-                child: Icon(
+                child: VectorIcon(
                   Icons.repeat_rounded,
                   size: 16,
                   color: _c(

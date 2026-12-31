@@ -624,7 +624,16 @@ void main() {
       await t.pumpAndSettle();
       await tap(t, layout);
       await tap(t, find.text('Новый этап'));
+      final confirm = find.widgetWithText(TextButton, 'Сохранить');
+      expect(t.widget<TextButton>(confirm).onPressed, isNull);
+      await t.enterText(find.byType(TextFormField), '   ');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(data['projects'][0]['stages'], isEmpty);
+      expect(t.widget<TextButton>(confirm).onPressed, isNull);
       await t.enterText(find.byType(TextFormField), 'Заставка');
+      await t.pump();
+      expect(t.widget<TextButton>(confirm).onPressed, isNotNull);
       await tap(t, find.text('Сохранить'));
       final stage = data['projects'][0]['stages'].single;
       await t.tap(

@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_icon.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -306,7 +307,7 @@ class _TaskColumnSettingsState extends State<TaskColumnSettings> {
               onPressed: value == defaultTitleRatio
                   ? null
                   : () => save(defaultTitleRatio),
-              icon: const Icon(Icons.restart_alt, size: 18),
+              icon: const VectorIcon(Icons.restart_alt, size: 18),
             ),
           ],
         ),

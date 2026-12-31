@@ -49,7 +49,7 @@ extension _ProjectTransfer on _DataSettingsState {
                         IconButton(
                           tooltip: 'Закрыть',
                           onPressed: () => Navigator.pop(ctx),
-                          icon: const Icon(Icons.close, size: 18),
+                          icon: const VectorIcon(Icons.close, size: 18),
                         ),
                       ],
                     ),
@@ -97,7 +97,7 @@ extension _ProjectTransfer on _DataSettingsState {
                                     ),
                                   ),
                                 ),
-                                const Icon(Icons.chevron_right, size: 18),
+                                const VectorIcon(Icons.chevron_right, size: 18),
                               ],
                             ),
                           );

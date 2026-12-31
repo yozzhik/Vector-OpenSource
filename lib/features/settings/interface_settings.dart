@@ -142,7 +142,7 @@ class InterfaceSettings extends StatelessWidget {
                   onPressed: v.scale == 100
                       ? null
                       : () => onChanged(v.copyWith(scale: 100)),
-                  icon: const Icon(Icons.restore, size: 16),
+                  icon: const VectorIcon(Icons.restore, size: 16),
                 ),
             ],
           ),

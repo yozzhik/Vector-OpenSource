@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/workspace_ui.dart';
 import 'package:vector/core/updates/updates.dart';
@@ -98,7 +99,26 @@ class _MyAppState extends State<MyApp> {
             error: color(VectorColor.danger),
             onSurface: color(VectorColor.text1),
           ),
-          splashFactory: NoSplash.splashFactory,
+          splashFactory: VectorMotion.reduced(context)
+              ? NoSplash.splashFactory
+              : SurfacePress(color(VectorColor.text1)),
+          dialogTheme: DialogThemeData(
+            backgroundColor: color(VectorColor.bg2),
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: color(VectorColor.stroke3)),
+            ),
+          ),
+          filledButtonTheme: FilledButtonThemeData(
+            style: ButtonStyle(
+              foregroundBuilder: VectorMotion.button,
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+              ),
+              animationDuration: context.feedbackDuration,
+            ),
+          ),
           iconButtonTheme: IconButtonThemeData(
             style:
                 IconButton.styleFrom(
@@ -109,6 +129,7 @@ class _MyAppState extends State<MyApp> {
                   focusColor: color(VectorColor.accentSoft),
                 ).copyWith(
                   animationDuration: context.feedbackDuration,
+                  foregroundBuilder: VectorMotion.icon,
                   side: WidgetStateProperty.resolveWith(
                     (states) => states.contains(WidgetState.focused)
                         ? BorderSide(
@@ -130,9 +151,11 @@ class _MyAppState extends State<MyApp> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
-            ),
+            ).copyWith(foregroundBuilder: VectorMotion.button),
           ),
           tooltipTheme: TooltipThemeData(
+            waitDuration: const Duration(milliseconds: 410),
+            exitDuration: const Duration(milliseconds: 75),
             decoration: BoxDecoration(
               color: color(VectorColor.bg3),
               borderRadius: BorderRadius.circular(8),
@@ -181,6 +204,7 @@ class _MyAppState extends State<MyApp> {
             elevation: 0,
           ),
           popupMenuTheme: PopupMenuThemeData(
+            menuPadding: const EdgeInsets.symmetric(vertical: 5),
             shape: popupShape,
             elevation: 5,
             shadowColor: Colors.black38,
@@ -240,7 +264,7 @@ class _MyAppState extends State<MyApp> {
               minimumSize: const Size(0, 27),
               padding: const EdgeInsets.symmetric(horizontal: 10),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
+            ).copyWith(foregroundBuilder: VectorMotion.button),
           ),
           scaffoldBackgroundColor: color(VectorColor.bg0),
           visualDensity: VisualDensity.compact,

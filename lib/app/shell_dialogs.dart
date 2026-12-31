@@ -1,6 +1,7 @@
+import 'package:vector/shared/context_actions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/vector_dialog.dart';
-import 'package:vector/shared/vector_icon.dart';
+export 'package:vector/shared/project_tints.dart' show pickProjectColor;
 
 /// Opens a menu of [items] at [where]. Returns the chosen key.
 Future<String?> showSidebarMenu(
@@ -8,23 +9,15 @@ Future<String?> showSidebarMenu(
   Offset where,
   Map<String, String> items,
 ) {
-  where =
-      (Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox)
-          .globalToLocal(where);
-  final size = MediaQuery.sizeOf(context);
-  return showMenu<String>(
-    popUpAnimationStyle: AnimationStyle.noAnimation,
-    context: context,
-    position: RelativeRect.fromLTRB(
-      where.dx,
-      where.dy,
-      size.width - where.dx,
-      size.height - where.dy,
-    ),
-    items: [
-      for (final e in items.entries)
-        PopupMenuItem(value: e.key, child: Text(e.value)),
-    ],
+  return actionMenu(
+    context,
+    where,
+    items,
+    separate: const {'duplicate', 'close', 'restore', 'settings', 'hide'},
+    icons: {
+      if (items['name'] == 'По названию') 'name': Icons.sort,
+      if (items['new'] == 'Открыть в новой вкладке') 'new': Icons.tab,
+    },
   );
 }
 
@@ -47,29 +40,3 @@ Future<String?> askNewSpaceName(BuildContext context) {
     ),
   );
 }
-
-/// Offers the project colors. Returns the chosen hex value or null.
-Future<String?> pickProjectColor(
-  BuildContext context,
-  Iterable<String> colors,
-) => showVectorDialog<String>(
-  context: context,
-  builder: (ctx) => SimpleDialog(
-    title: const Text('Цвет проекта'),
-    children: [
-      Wrap(
-        children: [
-          for (final hex in colors)
-            IconButton(
-              tooltip: hex,
-              onPressed: () => Navigator.pop(ctx, hex),
-              icon: VectorIcon(
-                Icons.circle,
-                color: Color(int.parse(hex.replaceFirst('#', 'ff'), radix: 16)),
-              ),
-            ),
-        ],
-      ),
-    ],
-  ),
-);

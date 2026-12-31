@@ -42,31 +42,22 @@ class _DayNotes extends StatelessWidget {
       final active = identical(n, selected);
       final name = n == null ? 'Запись дня' : _caption(n);
       return Flexible(
-        child: Semantics(
-          selected: active,
-          child: Tooltip(
-            message: name,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    width: 2,
-                    color: active ? c(VectorColor.accent) : Colors.transparent,
-                  ),
-                ),
-              ),
-              child: TextButton(
-                key: ValueKey('diary-tab-${n?['id'] ?? 'main'}'),
-                style: vectorActionStyle(appearance: context.appearance),
-                onPressed: () => choose(n),
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c(active ? VectorColor.accent : VectorColor.text2),
-                  ),
-                ),
+        child: Tooltip(
+          message: name,
+          child: VectorTab(
+            key: ValueKey('diary-tab-${n?['id'] ?? 'main'}'),
+            tint: true,
+            selected: active,
+            height: 34,
+            onTap: () => choose(n),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                color: c(active ? VectorColor.accent : VectorColor.text2),
               ),
             ),
           ),
@@ -76,15 +67,14 @@ class _DayNotes extends StatelessWidget {
 
     Widget menu(List<JsonObject> list, {bool restore = false}) {
       return PopupMenuButton<JsonObject>(
+        popUpAnimationStyle: VectorMotion.menu(context),
+        clipBehavior: Clip.antiAlias,
         tooltip: restore ? 'Вернуть из архива' : 'Все заметки дня',
         icon: VectorIcon(
           restore ? Icons.unarchive_outlined : Icons.more_horiz,
           size: 18,
         ),
         color: c(VectorColor.bg2),
-        popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-            ? AnimationStyle.noAnimation
-            : null,
         onSelected: (n) {
           if (restore) {
             draft.setArchived(n, false);

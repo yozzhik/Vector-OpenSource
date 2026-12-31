@@ -26,11 +26,9 @@ extension _StageInspector on _WorkspaceState {
     final data = widget.store.document.data;
     final space = data['activeWs'] as String;
     final graph = StageDependencies(data, ref);
-    final action = await showDialog<_StageAction>(
+    final action = await showVectorDialog<_StageAction>(
       context: context,
-      animationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
+
       builder: (_) => _DependencyDialog(graph: graph),
     );
     if (!mounted ||

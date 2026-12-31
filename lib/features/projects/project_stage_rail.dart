@@ -138,7 +138,7 @@ extension _StageRail on _WorkspaceState {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         minimumSize: const Size(36, 36),
       ),
-      icon: Icon(Icons.add, size: 16, color: color(VectorColor.accent)),
+      icon: VectorIcon(Icons.add, size: 16, color: color(VectorColor.accent)),
       label: const Text('Новый этап', style: TextStyle(fontSize: 13)),
     );
     return Material(
@@ -270,7 +270,7 @@ extension _StageRail on _WorkspaceState {
                                 child: Row(
                                   children: [
                                     if (item == null)
-                                      Icon(
+                                      VectorIcon(
                                         id == 'all'
                                             ? Icons.list
                                             : Icons.layers_outlined,
@@ -297,7 +297,7 @@ extension _StageRail on _WorkspaceState {
                                                     ),
                                               ),
                                               if (complete)
-                                                Icon(
+                                                VectorIcon(
                                                   Icons.check,
                                                   size: 11,
                                                   color: ring,
@@ -378,7 +378,7 @@ extension _StageRail on _WorkspaceState {
                               padding: EdgeInsets.zero,
                               minimumSize: const Size(27, 32),
                             ),
-                            icon: Icon(
+                            icon: VectorIcon(
                               Icons.more_horiz,
                               color: muted,
                               size: 16,

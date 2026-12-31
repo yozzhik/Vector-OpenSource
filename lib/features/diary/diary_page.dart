@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' show Random;
 
+import 'package:vector/shared/vector_motion.dart';
+import 'package:vector/shared/context_actions.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
@@ -1040,6 +1042,25 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                     listenable: draft,
                                     builder: (_, _) => Row(
                                       children: [
+                                        VectorIcon(
+                                          draft.failed
+                                              ? Icons.error_outline
+                                              : draft.readOnly
+                                              ? Icons.lock_outline
+                                              : draft.dirty
+                                              ? Icons.edit_outlined
+                                              : draft.empty
+                                              ? Icons.book_outlined
+                                              : Icons.check_circle_outline,
+                                          size: 15,
+                                          color: c(
+                                            draft.failed
+                                                ? VectorColor.danger
+                                                : VectorColor.text2,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+
                                         Expanded(
                                           child: Text(
                                             draft.failed

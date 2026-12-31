@@ -1,7 +1,12 @@
 import 'dart:async';
+
+import 'writing_tools.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:vector/shared/vector_motion.dart';
+import 'package:vector/shared/context_actions.dart';
 import 'package:file_selector/file_selector.dart' show XTypeGroup, openFiles;
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;

@@ -48,6 +48,8 @@ extension _LabLibrary on _ProjectNotesState {
           ),
           if (!_narrow)
             PopupMenuButton<double>(
+              popUpAnimationStyle: VectorMotion.menu(context),
+              clipBehavior: Clip.antiAlias,
               tooltip: 'Ширина панели заметок',
               padding: EdgeInsets.zero,
               onSelected: _setPanelWidth,

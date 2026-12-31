@@ -281,7 +281,7 @@ class _DayScheduleState extends State<DayScheduleDialog>
   TextStyle get _warn => _quiet.copyWith(color: _c(VectorColor.warn));
   Widget _icon(IconData icon, String label, VoidCallback? action) => IconButton(
     tooltip: label,
-    icon: Icon(icon, size: 17),
+    icon: VectorIcon(icon, size: 17),
     style: IconButton.styleFrom(
       padding: EdgeInsets.zero,
       minimumSize: const Size(28, 32),
@@ -311,7 +311,7 @@ class _DayScheduleState extends State<DayScheduleDialog>
                   width: 32,
                   child: Center(
                     child: chosen < 0
-                        ? Icon(
+                        ? VectorIcon(
                             Icons.add,
                             size: 16,
                             color: _c(VectorColor.text3),
@@ -418,7 +418,7 @@ class _DayScheduleState extends State<DayScheduleDialog>
                       decoration: InputDecoration(
                         labelText: 'Готовые задачи · ${available.length}',
                         hintText: 'Название или проект',
-                        prefixIcon: const Icon(Icons.search, size: 17),
+                        prefixIcon: const VectorIcon(Icons.search, size: 17),
                         suffixIcon: search.text.isEmpty
                             ? null
                             : _icon(Icons.close, 'Очистить поиск', () {
@@ -546,7 +546,7 @@ class _DayScheduleState extends State<DayScheduleDialog>
               style: vectorActionStyle(appearance: context.appearance),
               focusNode: editFocus,
               onPressed: calculate,
-              icon: const Icon(Icons.arrow_back, size: 16),
+              icon: const VectorIcon(Icons.arrow_back, size: 16),
               label: const Text('Изменить'),
             ),
           ],

@@ -17,7 +17,7 @@ extension _MindMaps on _ProjectNotesState {
     final maps = (raw as List? ?? const []).whereType<JsonObject>().where(
       (m) => m['archived'] != true && m['hidden'] != true,
     );
-    final original = await showDialog<JsonObject>(
+    final original = await showVectorDialog<JsonObject>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Интеллект-карты'),
@@ -62,7 +62,7 @@ extension _MindMaps on _ProjectNotesState {
       );
       return;
     }
-    await showDialog<void>(
+    await showVectorDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _MapEditor(
@@ -161,7 +161,7 @@ class MindMapTab extends StatelessWidget {
             : () {
                 final snapshot = jsonEncode(map);
                 final clone = jsonDecode(snapshot) as JsonObject;
-                showDialog<void>(
+                showVectorDialog<void>(
                   context: context,
                   barrierDismissible: false,
                   builder: (_) => _MapEditor(
@@ -440,7 +440,7 @@ class _MapEditorState extends State<_MapEditor> {
                 if (widget.edit != null)
                   TextButton.icon(
                     onPressed: widget.edit,
-                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    icon: const VectorIcon(Icons.edit_outlined, size: 16),
                     label: const Text('Редактировать карту'),
                   )
                 else
@@ -455,14 +455,14 @@ class _MapEditorState extends State<_MapEditor> {
                 ),
                 TextButton.icon(
                   onPressed: selected == null ? null : () => label(selected),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  icon: const VectorIcon(Icons.edit_outlined, size: 16),
                   label: const Text('Переименовать'),
                 ),
                 TextButton.icon(
                   onPressed: selected == null || nodes.length < 2
                       ? null
                       : () => setState(() => linking = !linking),
-                  icon: const Icon(Icons.link, size: 17),
+                  icon: const VectorIcon(Icons.link, size: 17),
                   label: Text(
                     linking ? 'Выберите второй узел' : 'Связать / разъединить',
                   ),
@@ -470,19 +470,19 @@ class _MapEditorState extends State<_MapEditor> {
                 IconButton(
                   tooltip: 'Удалить узел',
                   onPressed: nodes.length < 2 ? null : removeNode,
-                  icon: const Icon(Icons.delete_outline, size: 18),
+                  icon: const VectorIcon(Icons.delete_outline, size: 18),
                 ),
                 if (removed != null)
                   IconButton(
                     tooltip: 'Вернуть узел',
                     onPressed: undoRemove,
-                    icon: const Icon(Icons.undo, size: 18),
+                    icon: const VectorIcon(Icons.undo, size: 18),
                   ),
               ],
               IconButton(
                 tooltip: 'Уменьшить карту',
                 onPressed: () => fit(.8),
-                icon: const Icon(Icons.remove, size: 17),
+                icon: const VectorIcon(Icons.remove, size: 17),
               ),
               ValueListenableBuilder<Matrix4>(
                 valueListenable: transform,
@@ -492,12 +492,12 @@ class _MapEditorState extends State<_MapEditor> {
               IconButton(
                 tooltip: 'Увеличить карту',
                 onPressed: () => fit(1.25),
-                icon: const Icon(Icons.add, size: 17),
+                icon: const VectorIcon(Icons.add, size: 17),
               ),
               IconButton(
                 tooltip: 'Вся карта',
                 onPressed: () => fit(),
-                icon: const Icon(Icons.fit_screen_outlined, size: 18),
+                icon: const VectorIcon(Icons.fit_screen_outlined, size: 18),
               ),
               Text(
                 'Узлы  ${nodes.length}    ·    Связи  ${links.length}',

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, kMiddleMouseButton;
 import 'package:flutter/services.dart';
@@ -589,7 +590,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                             if (!overlay && _selected != null)
                               SizedBox(
                                 width: projectList ? 336 : 384,
-                                child: inspector(_selected!),
+                                child: PanelEntrance(
+                                  right: true,
+                                  child: inspector(_selected!),
+                                ),
                               ),
                           ],
                         ),
@@ -612,7 +616,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                                     180.0,
                                     MediaQuery.sizeOf(context).width - 30,
                                   ),
-                              child: sidebar(false),
+                              child: PanelEntrance(child: sidebar(false)),
                             ),
                           ),
                         ],
@@ -622,7 +626,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                             bottom: 0,
                             right: 0,
                             width: size.width.clamp(0, 384).toDouble(),
-                            child: inspector(_selected!),
+                            child: PanelEntrance(
+                              right: true,
+                              child: inspector(_selected!),
+                            ),
                           ),
                       ],
                     ),

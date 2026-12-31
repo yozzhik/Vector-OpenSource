@@ -81,10 +81,106 @@ class VectorIcon extends StatelessWidget {
     Icons.bookmark_add_outlined: '<path d="M6 21V5c0-1 .9-2 2-2h8c1 0 2 1 2 2v16l-6-4-6 4Z"/><path d="M9 10h6m-3-3v6"/>',
     Icons.menu_open: '<path d="M3 6h18M3 12h10M3 18h18M21 9l-3 3 3 3"/>',
     Icons.notifications_none: '<path d="M18 10a6 6 0 1 0-12 0c0 5-2 6-2 7h16c0-1-2-2-2-7zm-8 10q2 3 4 0"/>',
+    Icons.tab: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M4 10h8l2-4"/>',
+    Icons.history: '<path d="M3 5v5h5M4 9a9 9 0 1 1 0 7M12 7v5l3 2"/>',
+    Icons.lock_outline: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 1 1 10 0v3M12 14v3"/>',
+    Icons.format_list_bulleted:
+        '<path d="M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13"/>',
+    Icons.toc_rounded: '<path d="M3 6h13m4 0h1M3 12h13m4 0h1M3 18h13m4 0h1"/>',
+    Icons.arrow_upward: '<path d="M12 20V4m-7 7 7-7 7 7"/>',
+    Icons.arrow_downward: '<path d="M12 4v16m-7-7 7 7 7-7"/>',
+    Icons.attach_file: '<path d="M20 11 11 20a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/>',
+    Icons.archive_outlined: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>',
+    Icons.unarchive_outlined: '<path d="M5 9v11h14V9M9 6l3-3 3 3M12 3v11"/>',
+    Icons.menu_book_outlined:
+        '<path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/>',
+    Icons.undo: '<path d="M9 5l-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/>',
+    Icons.playlist_add_check: '<path d="M3 6h14M3 12h10M3 18h7m3-2 3 3 5-6"/>',
+    Icons.error_outline:
+        '<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>',
+    Icons.lightbulb_outline:
+        '<path d="M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4"/>',
+    Icons.play_arrow_outlined: '<path d="M6 4v16l13-8z"/>',
+    Icons.expand_less: '<path d="m6 15 6-6 6 6"/>',
+    Icons.event_busy_outlined: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-11 3 4 5m0-5-4 5"/>',
+    Icons.fullscreen: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',
+    Icons.fullscreen_exit: '<path d="M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6"/>',
+    Icons.file_download_outlined:
+        '<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+    Icons.open_in_new: '<path d="M14 3h7v7m0-7L10 14M9 5H3v16h16v-6"/>',
+    Icons.check_box_outlined: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/>',
+    Icons.check_box_outline_blank:
+        '<rect x="3" y="3" width="18" height="18" rx="3"/>',
+    Icons.last_page: '<path d="m5 5 7 7-7 7M18 5v14"/>',
+    Icons.copy_outlined: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16H3V3h13v1"/>',
+    Icons.drive_file_move_outline:
+        '<path d="M3 19V5h7l2 3h9v11zM8 13h8m-3-3 3 3-3 3"/>',
+    Icons.palette_outlined: '<path d="M12 3a9 9 0 1 0 0 18c5 0-1-6 4-6h1c7 0 5-12-5-12zM7 10h.2M12 7h.2M17 10h.2M7 15h.2"/>',
+    Icons.visibility_off_outlined: '<path d="M3 3l18 18M10 5q7-1 12 7l-3 4M6 6l-4 6q6 10 15 6M9 9a4 4 0 0 0 6 6"/>',
+    Icons.drag_indicator: '<path d="M9 5v.2M15 5v.2M9 12v.2M15 12v.2M9 19v.2M15 19v.2" stroke-width="3"/>',
+    Icons.repeat_rounded:
+        '<path d="M3 11V6h17m-4-4 4 4-4 4M21 13v5H4m4-4-4 4 4 4"/>',
+    Icons.public: '<path d="M2 12h20M12 2C5 9 6 16 12 22c6-6 7-13 0-20ZM22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z"/>',
+    Icons.fit_screen_outlined:
+        '<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 9h8v6H8z"/>',
+    Icons.refresh: '<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>',
+    Icons.format_quote:
+        '<path d="M4 5h6v7l-4 6H3l3-6H4ZM15 5h6v7l-4 6h-3l3-6h-2Z"/>',
+    Icons.person_search_outlined: '<path d="M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20v-1a5 5 0 0 1 5-5h3M20 15a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm-1 2.5 3 3"/>',
+    Icons.my_location_outlined: '<path d="M12 2v3m0 14v3M2 12h3m14 0h3m-2 0a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/>',
+    Icons.hourglass_empty:
+        '<path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/>',
+    Icons.system_update_alt_outlined:
+        '<path d="M12 3v12m-5-5 5 5 5-5M3 14v6h18v-6"/>',
+    Icons.warning_amber: '<path d="M10.4 4a1.8 1.8 0 0 1 3.2 0l8 14a1.8 1.8 0 0 1-1.6 2.6H4A1.8 1.8 0 0 1 2.4 18ZM12 9v4m0 3v.1"/>',
+    Icons.help_outline_rounded: '<path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 5 2l-2 2v.6m0 3v.1"/>',
+    Icons.edit_note_outlined:
+        '<path d="M3 5h16M3 10h10M3 15h5m4 5 1-4 6-6 3 3-6 6Z"/>',
+    Icons.hub_outlined: '<path d="M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM22 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM10 8l-4 7m8-7 4 7M8 18h8"/>',
+    Icons.checklist_rounded:
+        '<path d="M3 7l2 2 4-5M3 16l2 2 4-5m3-6h9m-9 9h9"/>',
+    Icons.check_box: '<path d="M4 4h16v16H4ZM8 12l3 3 5-6"/>',
+    Icons.link_off: '<path d="M3 3l18 18M10 6l1-1a5 5 0 0 1 8 8l-1 1M6 10l-1 1a5 5 0 0 0 8 8l1-1"/>',
+    Icons.merge_type: '<path d="M4 20l8-8V3m-5 5 5-5 5 5M14 14l6 6"/>',
+    Icons.content_cut: '<path d="M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 8l12 12M8 16 20 4"/>',
+    Icons.inbox_outlined:
+        '<path d="M3 13l4-9h10l4 9v7H3ZM3 13h5l2 3h4l2-3h5"/>',
+    Icons.keyboard_outlined: '<path d="M2 5h20v14H2ZM6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/>',
+    Icons.text_fields: '<path d="M3 6h12M9 6v13m5-9h7m-3.5 0v9"/>',
+    Icons.search_off_outlined:
+        '<path d="M3 3l18 18M9 4a7 7 0 0 1 8 8M4 9a7 7 0 0 0 8 8"/>',
+    Icons.filter_alt_outlined: '<path d="M3 4h18l-7 9v6l-4 2v-8Z"/>',
+    Icons.signal_cellular_alt: '<path d="M5 19v-4m7 4V9m7 10V4"/>',
+    Icons.info_outline: '<path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 8v.1M11 12h1v5h1"/>',
+    Icons.alt_route: '<path d="M6 21v-5c0-6 12-4 12-10V3m-4 4 4-4 4 4M6 3v3l2 3M2 7l4-4 4 4"/>',
+    Icons.remove: '<path d="M5 12h14"/>',
   };
   @override
   Widget build(BuildContext context) {
-    final path = _paths[icon];
+    final path =
+        _paths[switch (icon) {
+          Icons.today_outlined ||
+          Icons.event_outlined ||
+          Icons.date_range_outlined => Icons.calendar_month_outlined,
+          Icons.done => Icons.check,
+          Icons.keyboard_arrow_up => Icons.expand_less,
+          Icons.keyboard_arrow_down => Icons.expand_more,
+          Icons.restore || Icons.restore_rounded => Icons.history,
+          Icons.download_outlined => Icons.file_download_outlined,
+          Icons.upload_outlined => Icons.upload,
+          Icons.push_pin => Icons.push_pin_outlined,
+          Icons.north_east => Icons.arrow_outward,
+          Icons.schedule_outlined => Icons.timelapse_outlined,
+          Icons.grid_view_rounded => Icons.dashboard_outlined,
+          Icons.arrow_right => Icons.chevron_right,
+          Icons.arrow_drop_down => Icons.expand_more,
+          Icons.replay || Icons.restart_alt => Icons.refresh,
+          Icons.drive_file_move_outlined => Icons.drive_file_move_outline,
+          Icons.schedule => Icons.timelapse_outlined,
+          Icons.circle_outlined => Icons.radio_button_unchecked,
+          Icons.downloading_outlined => Icons.file_download_outlined,
+          _ => icon,
+        }];
     if (path == null) return Icon(icon, size: size, color: color);
     final theme = IconTheme.of(context);
     final side = size ?? theme.size ?? 16;

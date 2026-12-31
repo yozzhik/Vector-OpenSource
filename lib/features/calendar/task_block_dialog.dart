@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:vector/shared/vector_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -213,7 +214,7 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
             TextButton.icon(
               style: vectorActionStyle(appearance: context.appearance),
               onPressed: _chooseDate,
-              icon: const Icon(Icons.calendar_today_outlined, size: 16),
+              icon: const VectorIcon(Icons.calendar_today_outlined, size: 16),
               label: Text(_date(day)),
             ),
             SizedBox(
@@ -246,7 +247,7 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
             _compare('Было', w.day, planRange((start: w.start, end: w.end))),
             Padding(
               padding: const EdgeInsets.only(right: 24),
-              child: Icon(
+              child: VectorIcon(
                 Icons.arrow_forward,
                 size: 18,
                 color: _c(VectorColor.text2),
@@ -368,7 +369,7 @@ class _TaskBlockDialogState extends State<TaskBlockDialog> {
                             appearance: context.appearance,
                           ),
                           onPressed: () => Navigator.pop(context, 'task'),
-                          icon: const Icon(Icons.open_in_new, size: 15),
+                          icon: const VectorIcon(Icons.open_in_new, size: 15),
                           label: const Text('Открыть задачу'),
                         ),
                       ),

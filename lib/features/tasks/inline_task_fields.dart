@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
@@ -142,18 +143,12 @@ class TaskFieldMenu {
       0,
     );
     final command = await showMenu<String>(
+      popUpAnimationStyle: VectorMotion.menu(context),
+      clipBehavior: Clip.antiAlias,
       context: context,
       semanticLabel: field.label,
       requestFocus: true,
       position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
-      color: context.appearance.color(VectorColor.bg3),
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(7),
-        side: BorderSide(color: context.appearance.color(VectorColor.stroke3)),
-      ),
-      menuPadding: const EdgeInsets.symmetric(vertical: 4),
-      popUpAnimationStyle: AnimationStyle.noAnimation,
       items: [
         for (final e in options.entries)
           PopupMenuItem<String>(
@@ -167,7 +162,7 @@ class TaskFieldMenu {
               child: Row(
                 children: [
                   if (isDue)
-                    Icon(
+                    VectorIcon(
                       switch (e.key) {
                         'today' => Icons.today_outlined,
                         'tomorrow' => Icons.arrow_forward,
@@ -202,7 +197,7 @@ class TaskFieldMenu {
                     ),
                   ),
                   if (selected == e.key)
-                    Icon(
+                    VectorIcon(
                       Icons.check,
                       size: 16,
                       color: context.appearance.color(VectorColor.accent),

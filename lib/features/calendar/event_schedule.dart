@@ -243,7 +243,7 @@ extension _EventSchedule on _EventDialogState {
                     decoration: const InputDecoration(
                       labelText: 'Часовой пояс',
                       hintText: 'Выберите пояс',
-                      prefixIcon: Icon(Icons.public, size: 16),
+                      prefixIcon: VectorIcon(Icons.public, size: 16),
                       prefixIconConstraints: BoxConstraints(minWidth: 32),
                     ),
                     items: [

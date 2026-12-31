@@ -1,3 +1,7 @@
+import 'package:vector/shared/vector_icon.dart';
+import 'package:vector/shared/context_actions.dart';
+import 'package:vector/shared/project_tints.dart';
+import 'package:vector/shared/vector_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:vector/shared/workspace_ui.dart';
@@ -89,6 +93,7 @@ class ProjectsPageState extends State<ProjectsPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) => VectorDialog(
+          icon: Icons.layers_outlined,
           title: Text(existing == null ? 'Новый проект' : 'Свойства проекта'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -103,20 +108,15 @@ class ProjectsPageState extends State<ProjectsPage> {
                 },
               ),
               const SizedBox(height: 12),
-              const Text('Цвет проекта'),
-              Wrap(
-                children: [
-                  for (final choice in projectColors)
-                    IconButton(
-                      tooltip: choice,
-                      onPressed: () => update(() => color = choice),
-                      icon: Icon(
-                        choice == color ? Icons.check_circle : Icons.circle,
-                        color: _color(choice),
-                        size: 22,
-                      ),
-                    ),
-                ],
+              const Text(
+                'Цвет проекта',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              ProjectTints(
+                colors: projectColors,
+                value: color,
+                select: (v) => update(() => color = v),
               ),
               if (existing == null)
                 SwitchListTile(
@@ -246,12 +246,12 @@ class ProjectsPageState extends State<ProjectsPage> {
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Проект или путь',
-                prefixIcon: const Icon(Icons.search, size: 17),
+                prefixIcon: const VectorIcon(Icons.search, size: 17),
                 suffixIcon: _query.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: 'Очистить поиск',
-                        icon: const Icon(Icons.close, size: 15),
+                        icon: const VectorIcon(Icons.close, size: 15),
                         onPressed: () {
                           _query.clear();
                           _filter();
@@ -271,6 +271,8 @@ class ProjectsPageState extends State<ProjectsPage> {
           ),
           const SizedBox(width: 8),
           PopupMenuButton<int>(
+            popUpAnimationStyle: VectorMotion.menu(context),
+            clipBehavior: Clip.antiAlias,
             key: const ValueKey('projects-filter'),
             initialValue: _status,
             tooltip: 'Фильтр проектов',
@@ -287,7 +289,7 @@ class ProjectsPageState extends State<ProjectsPage> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
               child: Row(
                 children: [
-                  Icon(
+                  VectorIcon(
                     Icons.filter_list,
                     size: 17,
                     color: _status != 0
@@ -339,6 +341,8 @@ class ProjectsPageState extends State<ProjectsPage> {
   }
 
   Widget _menu(JsonObject p) => PopupMenuButton<String>(
+    popUpAnimationStyle: VectorMotion.menu(context),
+    clipBehavior: Clip.antiAlias,
     tooltip: 'Действия с проектом',
     enabled: !busy,
     onSelected: (action) async {
@@ -354,21 +358,38 @@ class ProjectsPageState extends State<ProjectsPage> {
       await persist(() => p[action] = old != true, () => p[action] = old);
     },
     itemBuilder: (_) => [
-      const PopupMenuItem(value: 'edit', child: Text('Свойства проекта')),
+      const PopupMenuItem(
+        value: 'edit',
+        height: 34,
+        child: CommandLabel('edit', 'Свойства проекта'),
+      ),
       if (p['parentId'] == null && p['archived'] != true)
-        const PopupMenuItem(value: 'child', child: Text('Новый подпроект')),
+        const PopupMenuItem(
+          value: 'child',
+          height: 34,
+          child: CommandLabel('child', 'Создать подпроект'),
+        ),
+      const PopupMenuDivider(height: 9),
       PopupMenuItem(
         value: 'hidden',
-        child: Text(p['hidden'] == true ? 'Вернуть в список' : 'Скрыть'),
+        height: 34,
+        child: CommandLabel(
+          'hide',
+          p['hidden'] == true ? 'Вернуть в список' : 'Скрыть',
+          icon: p['hidden'] == true ? Icons.visibility_outlined : null,
+        ),
       ),
       PopupMenuItem(
         value: 'archived',
-        child: Text(
+        height: 34,
+        child: CommandLabel(
+          'archive',
           p['archived'] == true ? 'Вернуть из архива' : 'Архивировать',
+          icon: p['archived'] == true ? Icons.restore : null,
         ),
       ),
     ],
-    icon: const Icon(Icons.more_horiz, size: 16),
+    icon: const VectorIcon(Icons.more_horiz, size: 16),
   );
 
   Widget _project(JsonObject p, {required bool list, bool slim = false}) {
@@ -535,7 +556,11 @@ class ProjectsPageState extends State<ProjectsPage> {
                         color: context.surfaceTint(tint, amount: .16),
                         borderRadius: BorderRadius.circular(9),
                       ),
-                      child: Icon(Icons.layers_outlined, size: 18, color: tint),
+                      child: VectorIcon(
+                        Icons.layers_outlined,
+                        size: 18,
+                        color: tint,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(child: _projectName(p)),
@@ -578,7 +603,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                 ],
                 Row(
                   children: [
-                    Icon(
+                    VectorIcon(
                       complete
                           ? Icons.check_circle_outline
                           : late
@@ -731,7 +756,7 @@ class ProjectsPageState extends State<ProjectsPage> {
                                             projectsList: !list,
                                           ),
                                         ),
-                                        icon: Icon(
+                                        icon: VectorIcon(
                                           list
                                               ? Icons.grid_view_rounded
                                               : Icons.format_list_bulleted,
@@ -739,6 +764,10 @@ class ProjectsPageState extends State<ProjectsPage> {
                                         ),
                                       ),
                                     PopupMenuButton<String>(
+                                      popUpAnimationStyle: VectorMotion.menu(
+                                        context,
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
                                       tooltip: 'Сортировка проектов',
                                       onSelected: sort,
                                       itemBuilder: (_) => const [
@@ -770,7 +799,10 @@ class ProjectsPageState extends State<ProjectsPage> {
                                         primary: true,
                                       ),
                                       onPressed: busy ? null : () => edit(),
-                                      icon: const Icon(Icons.add, size: 15),
+                                      icon: const VectorIcon(
+                                        Icons.add,
+                                        size: 15,
+                                      ),
                                       label: const Text('Новый проект'),
                                     ),
                                   ],

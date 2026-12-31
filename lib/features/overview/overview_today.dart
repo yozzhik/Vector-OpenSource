@@ -32,7 +32,7 @@ extension _Today on OverviewPageState {
           TextButton.icon(
             style: vectorActionStyle(appearance: context.appearance),
             onPressed: writing ? null : _schedule,
-            icon: const Icon(Icons.view_agenda_outlined, size: 16),
+            icon: const VectorIcon(Icons.view_agenda_outlined, size: 16),
             label: const Text('План дня'),
           )
         else
@@ -40,7 +40,7 @@ extension _Today on OverviewPageState {
             tooltip: 'План дня',
             style: _button,
             onPressed: writing ? null : _schedule,
-            icon: const Icon(Icons.view_agenda_outlined, size: 16),
+            icon: const VectorIcon(Icons.view_agenda_outlined, size: 16),
           ),
         if (!first)
           TextButton.icon(
@@ -172,7 +172,10 @@ extension _Today on OverviewPageState {
                                     _c(VectorColor.accentSoft),
                                   ),
                                 ),
-                            icon: const Icon(Icons.schedule_outlined, size: 15),
+                            icon: const VectorIcon(
+                              Icons.schedule_outlined,
+                              size: 15,
+                            ),
                             label: const Text('Подобрать время'),
                             onPressed: writing ? null : () => _plan(task),
                           ),
@@ -215,7 +218,7 @@ extension _Today on OverviewPageState {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            Icon(
+                            VectorIcon(
                               Icons.arrow_outward,
                               size: compact ? 18 : 22,
                               color: accent,
@@ -253,7 +256,7 @@ extension _Today on OverviewPageState {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                               ),
-                              child: Icon(
+                              child: VectorIcon(
                                 Icons.arrow_forward,
                                 size: 15,
                                 color: _muted.color,

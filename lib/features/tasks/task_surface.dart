@@ -427,7 +427,7 @@ class SubtaskHandle extends StatelessWidget {
                   ? 'Свернуть подзадачи'
                   : 'Показать подзадачи',
               onPressed: state.toggle,
-              icon: Icon(
+              icon: VectorIcon(
                 state.expanded ? Icons.expand_more : Icons.chevron_right,
                 size: 16,
               ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:vector/shared/vector_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -94,7 +95,7 @@ mixin _WindowControls<T extends StatefulWidget> on State<T> {
       final target = DateTime(date.year, date.month, date.day + delta);
       return IconButton(
         tooltip: delta > 0 ? 'Следующий день' : 'Предыдущий день',
-        icon: Icon(
+        icon: VectorIcon(
           delta > 0 ? Icons.chevron_right : Icons.chevron_left,
           size: 18,
         ),
@@ -117,7 +118,7 @@ mixin _WindowControls<T extends StatefulWidget> on State<T> {
         TextButton.icon(
           style: vectorActionStyle(appearance: context.appearance),
           onPressed: day,
-          icon: const Icon(Icons.calendar_today_outlined, size: 16),
+          icon: const VectorIcon(Icons.calendar_today_outlined, size: 16),
           label: Text(dayLabel),
         ),
         step(1),
@@ -440,7 +441,7 @@ class _DayPlanDialogState extends State<DayPlanDialog>
                       ),
                       child: Row(
                         children: [
-                          Icon(
+                          VectorIcon(
                             pick == gap.start
                                 ? Icons.radio_button_checked
                                 : Icons.radio_button_unchecked,

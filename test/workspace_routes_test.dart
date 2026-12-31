@@ -138,6 +138,100 @@ Future<void> addTab(
 
 void main() {
   testWidgets(
+    'Undo after deleting an active Lab draft keeps the same identity and current text',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      await mount(t, s, AppPage.note);
+      final note = s.project['notes'].first;
+      await tap(t, find.text('Редактировать'));
+      await t.enterText(key('note-body-input'), 'Последняя строка до паузы');
+      await t.pump();
+      await t.tap(
+        find.descendant(
+          of: find.byKey(const PageStorageKey('lab-tree-p')),
+          matching: find.text('Черновик'),
+        ),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.text('Удалить').last);
+      expect(s.project['notes'], isNot(contains(note)));
+      await tap(t, find.text('Отменить').last);
+      expect(s.project['notes'].first, same(note));
+      expect(note['body'], 'Последняя строка до паузы');
+    },
+  );
+  testWidgets(
+    'Personal Markdown changes preserve identity, selection, search context and preview at 150%',
+    (t) async {
+      prepare(t);
+      final s = _Store();
+      s.document.data['personalKnowledge'] = [
+        for (final id in ['А', 'Б']) ...[
+          <String, dynamic>{
+            'id': id,
+            'kind': 'folder',
+            'title': 'Папка $id',
+            'owner': 'me',
+          },
+          <String, dynamic>{
+            'id': 'n$id',
+            'folder': id,
+            'kind': 'note',
+            'title': 'Поле',
+            'owner': 'me',
+            'body': 'Строка $id',
+          },
+        ],
+      ];
+      await mount(
+        t,
+        s,
+        AppPage.knowledge,
+        size: const Size(800, 720),
+        look: const VectorAppearance(scale: 150),
+      );
+      Future<void> combo(LogicalKeyboardKey key) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await t.sendKeyEvent(key);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pumpAndSettle();
+      }
+
+      final input = key('personal-note-body');
+      await t.tap(input);
+      await combo(LogicalKeyboardKey.keyF);
+      final search = find.byWidgetPredicate(
+        (w) => w is TextField && w.focusNode?.hasFocus == true,
+      );
+      await t.enterText(search, 'Поле');
+      await t.pumpAndSettle();
+      expect(find.text('Папка А'), findsWidgets);
+      expect(find.text('Папка Б'), findsWidgets);
+      await t.tap(find.text('Поле').last);
+      await t.pumpAndSettle();
+      final body = t.widget<TextField>(input).controller!;
+      expect(body.text, 'Строка Б');
+      body.selection = const TextSelection(baseOffset: 0, extentOffset: 6);
+      await t.tap(key('format-bold'));
+      await t.pumpAndSettle();
+      expect(body.text, '**Строка** Б');
+      expect(body.selection.textInside(body.text), 'Строка');
+      await combo(LogicalKeyboardKey.keyE);
+      expect(input, findsNothing);
+      await combo(LogicalKeyboardKey.keyE);
+      expect(input, findsOneWidget);
+      expect(t.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      await combo(LogicalKeyboardKey.keyS);
+      final notes = PersonalKnowledge(s.document).rows;
+      expect(notes.singleWhere((n) => n['id'] == 'nА')['body'], 'Строка А');
+      expect(notes.singleWhere((n) => n['id'] == 'nБ')['body'], '**Строка** Б');
+    },
+  );
+
+  testWidgets(
     'A standalone map survives reopening and undo restores incident edges',
     (t) async {
       prepare(t);

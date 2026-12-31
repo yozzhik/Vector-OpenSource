@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,18 +8,14 @@ import 'vector_palette.dart';
 Future<T?> showVectorDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  bool barrierDismissible = true,
 }) => showDialog<T>(
   context: context,
+  barrierDismissible: barrierDismissible,
   barrierColor: context.appearance.light
       ? const Color(0x69302a1e)
       : context.appearance.color(VectorColor.bg0).withValues(alpha: .62),
-  animationStyle: MediaQuery.disableAnimationsOf(context)
-      ? AnimationStyle.noAnimation
-      : const AnimationStyle(
-          duration: Duration(milliseconds: 110),
-          reverseDuration: Duration(milliseconds: 90),
-          curve: Curves.easeOutCubic,
-        ),
+  animationStyle: VectorMotion.dialog(context),
   builder: builder,
 );
 
@@ -58,11 +55,15 @@ ButtonStyle vectorActionStyle({
           : BorderSide.none,
     ),
     overlayColor: WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.pressed)) return c(VectorColor.active);
+      if (states.contains(WidgetState.pressed)) {
+        return primary
+            ? c(VectorColor.onAccent).withValues(alpha: .15)
+            : c(VectorColor.text1).withValues(alpha: .12);
+      }
       if (states.contains(WidgetState.hovered) ||
           states.contains(WidgetState.focused)) {
-        return primary && !destructive
-            ? c(VectorColor.accentHover)
+        return primary
+            ? c(VectorColor.onAccent).withValues(alpha: .075)
             : c(VectorColor.active);
       }
       return null;
@@ -85,10 +86,12 @@ class VectorDialog extends StatelessWidget {
     this.onDelete,
     this.onDismiss,
     this.confirmHint,
+    this.icon,
     this.alert,
     this.compact = false,
   });
 
+  final IconData? icon;
   final Widget title;
   final Widget content;
   final String confirmLabel, cancelLabel;
@@ -165,12 +168,13 @@ class VectorDialog extends StatelessWidget {
         ),
       ),
       child: AlertDialog(
+        clipBehavior: Clip.antiAlias,
         backgroundColor: c(VectorColor.bg2),
         surfaceTintColor: Colors.transparent,
-        elevation: 7,
+        elevation: 5,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: c(VectorColor.stroke3)),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
         ),
         insetPadding: EdgeInsets.all(compact ? 8 : 16),
         titlePadding: EdgeInsets.zero,
@@ -186,11 +190,35 @@ class VectorDialog extends StatelessWidget {
               : const EdgeInsets.fromLTRB(20, 10, 12, 10),
           decoration: BoxDecoration(
             color: c(VectorColor.headBg),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
             border: Border(bottom: BorderSide(color: c(VectorColor.stroke2))),
           ),
           child: Row(
             children: [
+              if (icon != null || destructive && title is Text) ...[
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(7),
+                    color: c(
+                      destructive
+                          ? VectorColor.dangerSoft
+                          : VectorColor.accentSoft,
+                    ),
+                  ),
+                  child: Center(
+                    child: VectorIcon(
+                      icon ?? Icons.delete_outline,
+                      size: 17,
+                      color: c(
+                        destructive ? VectorColor.danger : VectorColor.accent,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(child: title),
               IconButton(
                 tooltip: 'Закрыть',
@@ -207,24 +235,35 @@ class VectorDialog extends StatelessWidget {
             ],
           ),
         ),
-        contentPadding: compact
-            ? const EdgeInsets.fromLTRB(16, 6, 16, 10)
-            : const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        contentPadding: EdgeInsets.zero,
         contentTextStyle: body,
-        content: SizedBox(
-          width: contentWidth,
-          child: alert == null
-              ? SingleChildScrollView(child: content)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Flexible(child: SingleChildScrollView(child: content)),
-                    alert!,
-                  ],
-                ),
+        content: Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c(VectorColor.stroke2))),
+          ),
+          padding: compact
+              ? const EdgeInsets.fromLTRB(16, 7, 16, 8)
+              : const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: SizedBox(
+            width: contentWidth,
+            child: alert == null
+                ? SingleChildScrollView(child: content)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Flexible(child: SingleChildScrollView(child: content)),
+                      alert!,
+                    ],
+                  ),
+          ),
         ),
-        actionsPadding: EdgeInsets.fromLTRB(16, 0, 16, compact ? 9 : 16),
+        actionsPadding: EdgeInsets.fromLTRB(
+          16,
+          compact ? 6 : 10,
+          16,
+          compact ? 6 : 10,
+        ),
         actionsOverflowButtonSpacing: 6,
         actions: [
           if (onDelete != null)

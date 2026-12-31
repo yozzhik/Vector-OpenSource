@@ -1,5 +1,6 @@
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
@@ -141,16 +142,38 @@ class RevealedAction extends StatelessWidget {
     final show =
         context.dependOnInheritedWidgetOfExactType<_Revealed>()?.visible ??
         true;
-    return Opacity(
-      opacity: show ? 1 : 0,
-      alwaysIncludeSemantics: true,
+    return TweenAnimationBuilder<double>(
+      duration: VectorMotion.time(context, show ? 78 : 64),
+      curve: Curves.easeOutCubic,
+      tween: Tween(end: show ? 1 : 0),
       child: child,
+      builder: (_, value, content) =>
+          Opacity(opacity: value, alwaysIncludeSemantics: true, child: content),
     );
   }
 }
 
 const _icons = <String, IconData>{
   'open': Icons.arrow_outward,
+  'new': Icons.add,
+  'new-note': Icons.note_add_outlined,
+  'new-folder': Icons.create_new_folder_outlined,
+  'sort': Icons.sort,
+  'leftStep': Icons.arrow_back,
+  'rightStep': Icons.arrow_forward,
+  'pin': Icons.push_pin_outlined,
+  'close': Icons.close,
+  'others': Icons.tab,
+  'right': Icons.last_page,
+  'restore': Icons.history,
+  'separate': Icons.tab,
+  'name': Icons.edit_outlined,
+  'settings': Icons.tune,
+  'count': Icons.list,
+  'progress': Icons.timelapse_outlined,
+  'due': Icons.calendar_month_outlined,
+  'manual': Icons.drag_indicator,
+  'date': Icons.calendar_month_outlined,
   'rename': Icons.edit_outlined,
   'edit': Icons.edit_outlined,
   'duplicate': Icons.copy_outlined,
@@ -171,6 +194,75 @@ const _icons = <String, IconData>{
   'next': Icons.arrow_downward,
   'archive': Icons.archive_outlined,
 };
+
+/// Use the navigator's actual coordinate space for mouse and keyboard anchors.
+/// The window may contain a separately scaled shell.
+RelativeRect menuAnchor(BuildContext context, Offset pointer) {
+  final overlay =
+      Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+  final point = overlay.globalToLocal(pointer);
+  final bounds = Offset.zero & overlay.size;
+  final position = Offset(
+    point.dx.clamp(0, bounds.right).toDouble(),
+    point.dy.clamp(0, bounds.bottom).toDouble(),
+  );
+  return RelativeRect.fromRect(position & Size.zero, bounds);
+}
+
+class CommandLabel extends StatelessWidget {
+  const CommandLabel(
+    this.command,
+    this.label, {
+    super.key,
+    this.danger = false,
+    this.checked = false,
+    this.icon,
+    this.heading = false,
+  });
+  final String? command;
+  final String label;
+  final bool danger, checked, heading;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appearance.color;
+    final glyph = icon ?? _icons[command];
+    final ink = danger
+        ? VectorColor.danger
+        : checked
+        ? VectorColor.accent
+        : heading
+        ? VectorColor.text3
+        : VectorColor.text1;
+    return Row(
+      children: [
+        if (!heading && glyph != null) ...[
+          VectorIcon(
+            glyph,
+            size: 16,
+            color: c(danger ? VectorColor.danger : VectorColor.text2),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: heading ? 11.5 : 13.5,
+              color: c(ink),
+              fontWeight: heading ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+        if (checked) ...[
+          const SizedBox(width: 8),
+          VectorIcon(Icons.check, size: 15, color: c(VectorColor.accent)),
+        ],
+      ],
+    );
+  }
+}
+
 Future<String?> actionMenu(
   BuildContext context,
   Offset position,
@@ -180,27 +272,12 @@ Future<String?> actionMenu(
   String? deletionHint,
 }) {
   final c = context.appearance.color;
-  position =
-      (Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox)
-          .globalToLocal(position);
-  final screen = MediaQuery.sizeOf(context);
   return showMenu<String>(
+    popUpAnimationStyle: VectorMotion.menu(context),
+    clipBehavior: Clip.antiAlias,
     context: context,
     requestFocus: true,
-    position: RelativeRect.fromRect(position & Size.zero, Offset.zero & screen),
-    color: c(VectorColor.bg2),
-    surfaceTintColor: Colors.transparent,
-    menuPadding: const EdgeInsets.symmetric(vertical: 5),
-    shape: RoundedRectangleBorder(
-      side: BorderSide(color: c(VectorColor.stroke3)),
-      borderRadius: BorderRadius.circular(7),
-    ),
-    popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : const AnimationStyle(
-            duration: Duration(milliseconds: 64),
-            reverseDuration: Duration(milliseconds: 42),
-          ),
+    position: menuAnchor(context, position),
     items: [
       for (final entry in actions.entries) ...[
         if (entry.key != actions.keys.first &&
@@ -218,7 +295,7 @@ Future<String?> actionMenu(
                 color: c(
                   entry.key == 'delete'
                       ? VectorColor.danger
-                      : VectorColor.text3,
+                      : VectorColor.text2,
                 ),
               ),
               const SizedBox(width: 10),

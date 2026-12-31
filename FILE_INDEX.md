@@ -3,6 +3,9 @@
 | Область | Файлы |
 | --- | --- |
 | Запуск и тема окна | `lib/main.dart`, `lib/app/vector_app.dart` |
+| Анимация нажатия, меню, диалоги и боковые панели | `lib/shared/vector_motion.dart`, `lib/app/vector_app.dart`, `test/interface_feedback_test.dart` |
+| Меню команд, значки, вкладки и цвета проектов | `lib/shared/context_actions.dart`, `lib/shared/vector_icon.dart`, `lib/shared/vector_tab.dart`, `lib/shared/project_tints.dart` |
+| Общая разметка, поиск личных заметок, правки и отмена в Лаборатории | `lib/features/notes/writing_tools.dart`, `lib/features/notes/knowledge.dart`, `lib/features/notes/lab_editor.dart`, `lib/features/notes/lab_menu.dart`, `test/workspace_routes_test.dart` |
 | Палитры, контраст, размеры и настройки отображения | `lib/shared/vector_palette.dart` |
 | Заголовки, поверхности, счётчики, пустые состояния, кнопки и диалоги | `lib/shared/workspace_ui.dart`, `lib/shared/vector_dialog.dart`, `lib/shared/vector_view_toggle.dart` |
 | Сводка сроков и адаптация рабочего окна | `lib/domain/daily_tasks.dart`, `lib/features/tasks/daily_controls.dart`, `lib/features/tasks/task_list_page.dart`, `test/workspace_design_test.dart` |

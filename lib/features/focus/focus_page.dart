@@ -1,3 +1,5 @@
+import 'package:vector/shared/vector_icon.dart';
+import 'package:vector/shared/vector_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector/shared/workspace_ui.dart';
 
@@ -77,7 +79,7 @@ class _FocusPageState extends State<FocusPage> {
                 ],
                 IconButton(
                   tooltip: 'Удалить приоритет',
-                  icon: const Icon(Icons.delete_outline, size: 15),
+                  icon: const VectorIcon(Icons.delete_outline, size: 15),
                   onPressed: () {
                     change(() => priorities.remove(item));
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -172,7 +174,7 @@ class _FocusPageState extends State<FocusPage> {
                     ),
                     IconButton(
                       tooltip: 'Убрать связь',
-                      icon: const Icon(Icons.close, size: 13),
+                      icon: const VectorIcon(Icons.close, size: 13),
                       onPressed: () => change(
                         () => links.removeWhere(
                           (l) => l['type'] == key.type && l['id'] == key.id,
@@ -184,6 +186,8 @@ class _FocusPageState extends State<FocusPage> {
             Align(
               alignment: Alignment.centerLeft,
               child: PopupMenuButton<TargetKey>(
+                popUpAnimationStyle: VectorMotion.menu(context),
+                clipBehavior: Clip.antiAlias,
                 tooltip: 'Добавить связь',
                 onSelected: (key) {
                   if (!rows.contains(key)) {
@@ -246,7 +250,7 @@ class _FocusPageState extends State<FocusPage> {
               children: [
                 const WorkspaceTitle('Приоритеты', Icons.track_changes),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.add, size: 15),
+                  icon: const VectorIcon(Icons.add, size: 15),
                   label: const Text('Добавить приоритет'),
                   onPressed: () => change(() {
                     editing = newEntityId('f');

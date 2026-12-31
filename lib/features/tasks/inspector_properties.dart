@@ -81,7 +81,7 @@ class _Property extends StatelessWidget {
                 ),
                 if (open != null)
                   RevealedAction(
-                    child: Icon(
+                    child: VectorIcon(
                       Icons.expand_more,
                       size: 15,
                       color: c(VectorColor.text2),
@@ -208,6 +208,8 @@ extension _InspectorFields on _TaskInspectorState {
                       as RenderBox;
               final c = context.appearance.color;
               final value = await showMenu<String>(
+                popUpAnimationStyle: VectorMotion.menu(anchor),
+                clipBehavior: Clip.antiAlias,
                 context: anchor,
                 semanticLabel: label,
                 requestFocus: true,
@@ -218,16 +220,6 @@ extension _InspectorFields on _TaskInspectorState {
                       ) &
                       Size(box.size.width, 0),
                   Offset.zero & overlay.size,
-                ),
-                color: c(VectorColor.bg3),
-                surfaceTintColor: Colors.transparent,
-                popUpAnimationStyle: MediaQuery.disableAnimationsOf(anchor)
-                    ? AnimationStyle.noAnimation
-                    : null,
-                menuPadding: const EdgeInsets.symmetric(vertical: 4),
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(color: c(VectorColor.stroke3)),
-                  borderRadius: BorderRadius.circular(7),
                 ),
                 items: [
                   for (final e in values.entries)
@@ -255,7 +247,7 @@ extension _InspectorFields on _TaskInspectorState {
                               ),
                             ),
                             if (current == e.key)
-                              Icon(
+                              VectorIcon(
                                 Icons.check,
                                 size: 16,
                                 color: c(VectorColor.accent),

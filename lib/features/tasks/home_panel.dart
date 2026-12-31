@@ -14,7 +14,7 @@ extension _HomePanel on TaskListPageState {
       _changeView(() => _view.panelHidden = !_view.panelHidden, reset: false);
       return;
     }
-    showDialog<void>(
+    showVectorDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
         alignment: Alignment.centerLeft,
@@ -70,7 +70,7 @@ extension _HomePanel on TaskListPageState {
               ),
               child: Row(
                 children: [
-                  Icon(
+                  VectorIcon(
                     icon,
                     size: 16,
                     color: c(selected ? VectorColor.accent : VectorColor.text3),
@@ -149,6 +149,8 @@ extension _HomePanel on TaskListPageState {
               if (home && !floating) _memberPicker(iconOnly: true),
               if (home && !floating)
                 PopupMenuButton<double>(
+                  popUpAnimationStyle: VectorMotion.menu(context),
+                  clipBehavior: Clip.antiAlias,
                   tooltip: 'Ширина панели «Дома»',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(maxWidth: 200),
@@ -164,12 +166,12 @@ extension _HomePanel on TaskListPageState {
                   ],
                   child: const SizedBox.square(
                     dimension: 28,
-                    child: Icon(Icons.more_horiz, size: 17),
+                    child: VectorIcon(Icons.more_horiz, size: 17),
                   ),
                 ),
               IconButton(
                 tooltip: home ? 'Скрыть панель «Дома»' : 'Скрыть списки',
-                icon: const Icon(Icons.chevron_left, size: 18),
+                icon: const VectorIcon(Icons.chevron_left, size: 18),
                 onPressed: close,
                 constraints: const BoxConstraints.tightFor(
                   width: 28,

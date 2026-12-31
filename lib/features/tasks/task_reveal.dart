@@ -1,3 +1,4 @@
+import 'package:vector/shared/vector_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,7 +126,7 @@ class _LocatedRowsState extends State<_LocatedRows> {
             ),
             child: Row(
               children: [
-                Icon(
+                VectorIcon(
                   Icons.my_location_outlined,
                   size: 16,
                   color: c(VectorColor.accent),
@@ -152,14 +153,17 @@ class _LocatedRowsState extends State<_LocatedRows> {
                     key: const ValueKey('reveal-calendar'),
                     onPressed: visit.calendar,
                     tooltip: 'В исходный календарь',
-                    icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                    icon: const VectorIcon(
+                      Icons.calendar_today_outlined,
+                      size: 16,
+                    ),
                   ),
                 Tooltip(
                   message: 'Вернуться к прежнему списку (Esc)',
                   child: TextButton.icon(
                     key: const ValueKey('reveal-return'),
                     style: vectorActionStyle(appearance: context.appearance),
-                    icon: const Icon(Icons.undo, size: 16),
+                    icon: const VectorIcon(Icons.undo, size: 16),
                     label: Text(group.back),
                     onPressed: visit.dismiss,
                   ),

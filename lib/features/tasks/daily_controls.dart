@@ -224,7 +224,7 @@ extension _DailyControls on TaskListPageState {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
+              VectorIcon(
                 isDue ? Icons.calendar_today_outlined : Icons.flag_outlined,
                 size: 15,
               ),
@@ -286,7 +286,7 @@ extension _DailyControls on TaskListPageState {
                       _add(_input.text);
                     }
                   },
-            icon: Icon(Icons.add, size: 17, color: c(VectorColor.accent)),
+            icon: VectorIcon(Icons.add, size: 17, color: c(VectorColor.accent)),
           ),
           suffixIconConstraints: const BoxConstraints(minHeight: 36),
           suffixIcon: Padding(
@@ -341,7 +341,10 @@ extension _DailyControls on TaskListPageState {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(doing ? Icons.done : Icons.play_arrow_outlined, size: 16),
+            VectorIcon(
+              doing ? Icons.done : Icons.play_arrow_outlined,
+              size: 16,
+            ),
             if (!compact) ...[
               const SizedBox(width: 4),
               Text(label, style: const TextStyle(fontSize: 12)),

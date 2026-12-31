@@ -49,36 +49,51 @@ extension _ProjectHeader on _WorkspaceState {
             Expanded(
               child: Row(
                 children: [
-                  PopupMenuButton<String>(
-                    tooltip: 'Цвет проекта',
-                    onSelected: (v) => patch(p, {'color': v}),
-                    itemBuilder: (_) => [
-                      for (final hex in projectColors)
-                        PopupMenuItem(
-                          value: hex,
-                          child: VectorIcon(Icons.circle, color: tint(hex)),
+                  Tooltip(
+                    message: 'Цвет проекта',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: !_canEditStages
+                          ? null
+                          : () async {
+                              final project = p;
+                              final v = await pickProjectColor(
+                                context,
+                                projectColors,
+                                current: p['color']?.toString(),
+                              );
+                              if (mounted &&
+                                  identical(p, project) &&
+                                  _canEditStages &&
+                                  v != null &&
+                                  p['color'] != v) {
+                                await patch(p, {'color': v});
+                              }
+                            },
+                      child: Container(
+                        padding: EdgeInsets.all(compact ? 5 : 8),
+                        decoration: BoxDecoration(
+                          color: context.surfaceTint(
+                            tint(p['color']),
+                            amount: .15,
+                          ),
+                          borderRadius: BorderRadius.circular(9),
                         ),
-                    ],
-                    child: Container(
-                      padding: EdgeInsets.all(compact ? 5 : 8),
-                      decoration: BoxDecoration(
-                        color: context.surfaceTint(
-                          tint(p['color']),
-                          amount: .15,
+                        child: VectorIcon(
+                          Icons.layers_outlined,
+                          size: compact ? 16 : 20,
+                          color: tint(p['color']),
                         ),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: VectorIcon(
-                        Icons.layers_outlined,
-                        size: compact ? 16 : 20,
-                        color: tint(p['color']),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
                     child: InkWell(
-                      onTap: () => rename(p, 'Название проекта'),
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: !_canEditStages
+                          ? null
+                          : () => rename(p, 'Название проекта'),
                       child: Text(
                         p['title'],
                         maxLines: 1,
@@ -308,6 +323,8 @@ extension _ProjectHeader on _WorkspaceState {
       return Align(
         alignment: Alignment.centerLeft,
         child: PopupMenuButton<String>(
+          popUpAnimationStyle: VectorMotion.menu(context),
+          clipBehavior: Clip.antiAlias,
           tooltip: 'Открыть в плане',
           onSelected: widget.openPlan,
           itemBuilder: (_) => [

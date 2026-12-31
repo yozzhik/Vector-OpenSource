@@ -215,6 +215,8 @@ extension _ShellBar on _MyHomePageState {
                   ),
                 if (width >= 380)
                   PopupMenuButton<String>(
+                    popUpAnimationStyle: VectorMotion.menu(context),
+                    clipBehavior: Clip.antiAlias,
                     tooltip: context.appearance.english
                         ? 'Quick links'
                         : 'Быстрые ссылки',
@@ -388,7 +390,7 @@ extension _ShellBar on _MyHomePageState {
                   TextButton.icon(
                     key: const ValueKey('workspace-tabs'),
                     onPressed: () => _manageTabs(index),
-                    icon: const Icon(Icons.layers_outlined, size: 16),
+                    icon: const VectorIcon(Icons.layers_outlined, size: 16),
                     label: Text(
                       'Вкладки · ${tabs.length}',
                       style: const TextStyle(fontSize: 12),

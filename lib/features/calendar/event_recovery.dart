@@ -124,6 +124,8 @@ class _EventRecoveryState extends State<_EventRecovery> {
           summary,
           if (items.length > 1)
             PopupMenuButton<DraftTarget>(
+              popUpAnimationStyle: VectorMotion.menu(context),
+              clipBehavior: Clip.antiAlias,
               key: const ValueKey('event-drafts'),
               tooltip: 'Выбрать черновик',
               onSelected: (v) => setState(() => _choice = v),

@@ -193,7 +193,11 @@ extension _ShellProjects on _MyHomePageState {
               old?.toString() ?? '',
               lines: 5,
             )
-          : await pickProjectColor(context, projectColors);
+          : await pickProjectColor(
+              context,
+              projectColors,
+              current: old?.toString(),
+            );
       if (value != null && mounted && editable()) {
         await applyChange(() => p[field] = value, () => p[field] = old);
       }

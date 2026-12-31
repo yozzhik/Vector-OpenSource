@@ -59,7 +59,7 @@ Widget _close(BuildContext context, String hint, VoidCallback onPressed) =>
     );
 
 Widget _wait(BuildContext context) => MediaQuery.disableAnimationsOf(context)
-    ? Icon(
+    ? VectorIcon(
         Icons.hourglass_empty,
         size: 18,
         color: context.appearance.color(VectorColor.accent),
@@ -94,15 +94,19 @@ class VectorUpdateActions extends StatelessWidget {
                   updates.changingChannel
               ? null
               : () => updates.check(manual: true),
-          icon: updates.checking ? _wait(context) : const Icon(Icons.refresh),
+          icon: updates.checking
+              ? _wait(context)
+              : const VectorIcon(Icons.refresh),
         ),
         PopupMenuButton<bool>(
+          popUpAnimationStyle: VectorMotion.menu(context),
+          clipBehavior: Clip.antiAlias,
           tooltip: 'Канал обновлений',
           enabled:
               !updates.checking &&
               !updates.installing &&
               !updates.changingChannel,
-          icon: const Icon(Icons.expand_more),
+          icon: const VectorIcon(Icons.expand_more),
           color: context.appearance.color(VectorColor.bg3),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
@@ -111,9 +115,6 @@ class VectorUpdateActions extends StatelessWidget {
               color: context.appearance.color(VectorColor.stroke3),
             ),
           ),
-          popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
-              ? AnimationStyle.noAnimation
-              : null,
           onSelected: updates.changeChannel,
           itemBuilder: (_) => [
             for (final preview in [false, true])
@@ -266,7 +267,7 @@ class VectorUpdateBanner extends StatelessWidget {
                               if (checking)
                                 _wait(context)
                               else
-                                Icon(
+                                VectorIcon(
                                   offer != null
                                       ? Icons.downloading_outlined
                                       : retry
@@ -367,7 +368,7 @@ extension _UpdateViews on _DownloadDialogState {
                   children: [
                     Row(
                       children: [
-                        Icon(
+                        VectorIcon(
                           Icons.system_update_alt_outlined,
                           color: context.appearance.color(VectorColor.accent),
                           size: 18,
@@ -405,7 +406,7 @@ extension _UpdateViews on _DownloadDialogState {
                               ),
                             ),
                           ),
-                          Icon(
+                          VectorIcon(
                             Icons.arrow_forward,
                             size: 18,
                             color: context.appearance.color(VectorColor.text3),
@@ -440,7 +441,7 @@ extension _UpdateViews on _DownloadDialogState {
                       child: Row(
                         children: [
                           if (failed) ...[
-                            Icon(
+                            VectorIcon(
                               Icons.error_outline,
                               size: 19,
                               color: context.appearance.color(
