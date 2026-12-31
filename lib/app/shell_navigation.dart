@@ -31,6 +31,7 @@ class _LivePage {
   final projects = <String, ProjectSession>{};
   final events = GlobalKey<EventsPageState>();
   int dayRequest = 0;
+  final diaryHistory = DiarySearchHistory();
   ({WorkingTab tab, AppRoute route, String day})? calendarOrigin;
   final catalog = GlobalKey<ProjectsPageState>();
   final knowledge = KnowledgeSession();
@@ -216,7 +217,7 @@ extension _ShellNavigation on _MyHomePageState {
       }
     }
     if (target.page == AppPage.diary && target.id == null) {
-      target = diaryRoute(DateTime.now());
+      target = diaryRoute(widget.diaryClock());
     }
     if ((validate || reuse) &&
         !RouteIndex(widget.store.document.data).exists(target)) {

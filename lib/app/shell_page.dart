@@ -80,10 +80,12 @@ class MyHomePage extends StatefulWidget {
     super.key,
     required this.store,
     required this.enableAutomaticUpdates,
+    this.diaryClock = DateTime.now,
     this.onAppearanceChanged,
   });
   final WorkspaceStore store;
   final bool enableAutomaticUpdates;
+  final DateTime Function() diaryClock;
   final VoidCallback? onAppearanceChanged;
   @override
   State<MyHomePage> createState() => _MyHomePageState();
@@ -465,6 +467,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
 
   Future<void> _saveWithDrafts() async {
     await _flushDrafts();
+    if (_page == AppPage.diary) _days[_route.id]?.rememberPosition();
     await widget.store.save();
     await widget.store.saveTabs();
     await widget.store.recovery?.flush();
@@ -887,6 +890,8 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         )
       : _page == AppPage.diary
       ? DiaryPage(
+          clock: widget.diaryClock,
+          history: _live.diaryHistory,
           onCalendar: openCalendar,
           dayRequest: _live.dayRequest,
           key: ValueKey(_route),
@@ -894,7 +899,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             _route.id!,
             () => DiaryDraft(widget.store, _route.id!),
           ),
-          onToday: () => browseJournalDay(diaryRoute(DateTime.now()).id!),
+          onToday: () => browseJournalDay(diaryRoute(widget.diaryClock()).id!),
           onDay: browseJournalDay,
           draftFor: (day) => _days[day],
           resolveDay: (day) =>

@@ -22,9 +22,11 @@ class MyApp extends StatefulWidget {
     super.key,
     required this.store,
     this.enableAutomaticUpdates = true,
+    this.diaryClock = DateTime.now,
   });
   final WorkspaceStore store;
   final bool enableAutomaticUpdates;
+  final DateTime Function() diaryClock;
   @override
   State<MyApp> createState() => _MyAppState();
 }
@@ -308,6 +310,7 @@ class _MyAppState extends State<MyApp> {
           store: widget.store,
           onAppearanceChanged: _refreshAppearance,
           enableAutomaticUpdates: widget.enableAutomaticUpdates,
+          diaryClock: widget.diaryClock,
         ),
       ),
     );

@@ -43,6 +43,21 @@ class DiaryDraft extends ChangeNotifier {
     _main = TextEditingController(
       text: available && row != null ? row['body'] as String : null,
     );
+    if (row != null &&
+        prefs['day'] == day &&
+        prefs['parent'] == row['id'] &&
+        prefs['child'] == _selected?['id'] &&
+        prefs['base'] is int &&
+        prefs['extent'] is int &&
+        available) {
+      final range = TextSelection(
+        baseOffset: prefs['base'] as int,
+        extentOffset: prefs['extent'] as int,
+      );
+      if (range.isValid && range.end <= controller.text.length) {
+        controller.selection = range;
+      }
+    }
   }
 
   // Only UI state belongs to this machine. Never persist search text or bodies.
@@ -58,6 +73,8 @@ class DiaryDraft extends ChangeNotifier {
     if (!available) return;
     final prefs = _view;
     final previous = store.localTabs[_space];
+    final selected = _composingNew ? _beforePending : _selected;
+    final caret = (selected == null ? _main : _bodies[selected])?.selection;
     store.localTabs[_space as String] = <String, dynamic>{
       if (previous is JsonObject) ...previous,
       'diaryView': <String, dynamic>{
@@ -68,10 +85,19 @@ class DiaryDraft extends ChangeNotifier {
         'ascending': ascending ?? prefs['ascending'] == true,
         'day': day,
         'parent': _note?['id'],
-        'child': _selected?['id'],
+        'child': selected?['id'],
+        if (caret != null && caret.isValid) ...{
+          'base': caret.baseOffset,
+          'extent': caret.extentOffset,
+        },
       },
     };
     unawaited(store.saveTabs());
+  }
+
+  /// Only the active diary tab may update the local resume position.
+  void rememberPosition() {
+    _remember(root: _view['day'] == day && _view['root'] == true);
   }
 
   final WorkspaceStore store;
@@ -81,7 +107,8 @@ class DiaryDraft extends ChangeNotifier {
   late final TextEditingController _main;
   final _bodies = <JsonObject, TextEditingController>{};
   final _titles = <JsonObject, TextEditingController>{};
-  JsonObject? _selected, _pending;
+  JsonObject? _selected, _pending, _beforePending;
+  bool get _composingNew => _pending != null && identical(_pending, _selected);
   TextEditingController get controller => _selected == null
       ? _main
       : _bodies.putIfAbsent(
@@ -201,7 +228,7 @@ class DiaryDraft extends ChangeNotifier {
       (_children(_note)?.contains(_selected) == true && _visible(_selected!));
 
   void addNote() {
-    if (!canAdd) return;
+    if (!canAdd || _composingNew) return;
     _pending ??= {
       'id':
           'note:${DateTime.now().microsecondsSinceEpoch}:${Random.secure().nextInt(1 << 30)}',
@@ -212,12 +239,30 @@ class DiaryDraft extends ChangeNotifier {
     selectNote(_pending);
   }
 
+  void _cancelNew() {
+    if (!_composingNew || !available) return;
+    final previous = _beforePending;
+    // Whitespace alone never materializes a note. Reuse its empty controllers.
+    controller.clear();
+    title.clear();
+    selectNote(
+      previous != null &&
+              _visible(previous) &&
+              _children(_note)?.contains(previous) == true
+          ? previous
+          : null,
+    );
+  }
+
   void selectNote(JsonObject? note) {
     if (!available) return;
     if (note != null &&
         !identical(note, _pending) &&
         (_children(_note)?.contains(note) != true || !_visible(note))) {
       return;
+    }
+    if (note != null && identical(note, _pending) && !_composingNew) {
+      _beforePending = _selected;
     }
     _selected = note;
     _remember();
@@ -298,6 +343,7 @@ class DiaryDraft extends ChangeNotifier {
       child['created'] = stamp;
       notes.add(child);
       _pending = null;
+      _beforePending = null;
       _remember();
     }
     (child ?? _note!)[field] = text;
@@ -378,6 +424,7 @@ class DiaryPage extends StatefulWidget {
     this.onDay,
     this.onCalendar,
     this.dayRequest = 0,
+    this.history,
     this.draftFor,
     this.resolveDay,
     this.clock = DateTime.now,
@@ -386,6 +433,7 @@ class DiaryPage extends StatefulWidget {
   final VoidCallback onToday;
   final ValueChanged<String>? onDay, onCalendar;
   final int dayRequest;
+  final DiarySearchHistory? history;
   final DiaryDraft? Function(String)? draftFor;
   final DiaryDraft Function(String)? resolveDay;
   final DateTime Function() clock;
@@ -424,6 +472,10 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   bool _active = false;
   bool _searchVisible = false;
   final _search = FocusNode();
+  // The docked field is unmounted when the full history opens. Each editor
+  // needs its own focus attachment and a fresh native input connection.
+  final _historyFocus = FocusNode();
+  late final _trail = widget.history ?? DiarySearchHistory();
   final _query = TextEditingController();
   late bool _rail = widget.draft._view['rail'] != false;
   late double? _width = widget.draft._view['width'] is num
@@ -454,6 +506,13 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     bool search = false,
     bool? dayOnly,
   }) {
+    if (root == true && !_root && dayOnly != true && _query.text.isEmpty) {
+      _query.value = _trail._query;
+    } else if (root == true &&
+        dayOnly != true &&
+        _query.text != _trail._query.text) {
+      _trail._clear();
+    }
     setState(() {
       _rail = rail ?? _rail;
       _root = root ?? _root;
@@ -465,7 +524,27 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       root: _root && !_dayOnly,
       ascending: _ascending,
     );
-    (search || _root ? _search : _focus).requestFocus();
+    (_root
+            ? _historyFocus
+            : search
+            ? _search
+            : _focus)
+        .requestFocus();
+  }
+
+  void _today() {
+    if (today == widget.draft.day) {
+      _query.clear();
+      _view(root: false);
+    } else {
+      widget.onToday();
+    }
+  }
+
+  void _cancelNew() {
+    if (widget.draft._composingNew) {
+      _changeEditor(_focus, widget.draft._cancelNew);
+    }
   }
 
   void _choose(_Entry entry) {
@@ -489,10 +568,17 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
-    if (_root) _query.clear();
+    if (_root) {
+      if (!_dayOnly) _trail._query = _query.value;
+      _query.clear();
+    }
     setState(() => _root = false);
-    target.selectNote(child);
-    _open(day);
+    if (day == current.day) {
+      _changeEditor(_focus, () => target.selectNote(child));
+    } else {
+      target.selectNote(child);
+      _open(day);
+    }
   }
 
   @override
@@ -505,7 +591,8 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
             _active &&
             widget.draft.available &&
             ModalRoute.of(context)?.isCurrent != false) {
-          (_root ? _search : _focus).requestFocus();
+          widget.draft._remember(root: _root && !_dayOnly);
+          (_root ? _historyFocus : _focus).requestFocus();
         }
       });
     }
@@ -536,6 +623,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   void dispose() {
     _timer?.cancel();
     _search.dispose();
+    _historyFocus.dispose();
     _query.dispose();
     _focus.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -582,7 +670,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         child: Text('Запись недоступна. Проверьте данные пространства.'),
       );
     }
-    final days = draft.entries(today).map((e) => e['date'] as String);
+    final days = _root
+        ? const <String>[]
+        : draft.entries(today).map((e) => e['date'] as String);
     final older = days.where((day) => day.compareTo(draft.day) < 0).firstOrNull;
     final newer = days.where((day) => day.compareTo(draft.day) > 0).lastOrNull;
     final now = DateTime.parse('${today}T00:00:00Z');
@@ -616,8 +706,22 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           if (save) draft._remember(rail: true, width: _width);
         }
 
+        final compact = box.maxWidth - (rail ? railWidth : 0) < 610;
         final calendar = widget.onCalendar == null
             ? const SizedBox.shrink()
+            : compact && (rail || short)
+            ? IconButton(
+                key: const ValueKey('diary-calendar'),
+                tooltip: 'Календарь',
+                onPressed: () => widget.onCalendar!(draft.day),
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
+                ),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                icon: const VectorIcon(Icons.calendar_month_outlined, size: 17),
+              )
             : Tooltip(
                 message: 'К событиям и задачам этой даты',
                 child: TextButton.icon(
@@ -632,10 +736,13 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                   label: const Text('Календарь'),
                 ),
               );
-        final compact = box.maxWidth - (rail ? railWidth : 0) < 610;
         final panelSwitch = IconButton(
+          constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
           tooltip: rail ? 'Скрыть заметки дня' : 'Показать заметки дня',
-          onPressed: () => _view(rail: !rail),
+          onPressed: () =>
+              fits ? _view(rail: !rail) : _view(root: true, dayOnly: true),
           icon: const VectorIcon(Icons.view_sidebar_outlined, size: 18),
         );
         final all = TextButton.icon(
@@ -656,14 +763,17 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           key: ValueKey(root),
           draft: draft,
           root: root,
+          trail: _trail,
+          onToday: _today,
           today: today,
           ascending: _ascending,
           sort: () => _view(ascending: !_ascending),
           onChoose: _choose,
-          search: _search,
+          search: root ? _historyFocus : _search,
           query: _query,
           focus: _focus,
           exit: () {
+            if (!_dayOnly) _trail._clear();
             _query.clear();
             _view(root: false);
           },
@@ -698,10 +808,8 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                 LogicalKeyboardKey.keyN,
                 control: true,
                 shift: true,
-              ): () {
-                draft.addNote();
-                _focus.requestFocus();
-              },
+              ): () =>
+                  _changeEditor(_focus, draft.addNote),
               const SingleActivator(LogicalKeyboardKey.keyJ, control: true):
                   _history,
             } else
@@ -819,8 +927,16 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                   if (!rail)
                                     Row(
                                       children: [
-                                        if (fits) panelSwitch,
+                                        panelSwitch,
                                         all,
+                                        if (!current && short)
+                                          TextButton(
+                                            style: vectorActionStyle(
+                                              appearance: context.appearance,
+                                            ),
+                                            onPressed: _today,
+                                            child: const Text('Сегодня'),
+                                          ),
                                         const Spacer(),
                                         calendar,
                                       ],
@@ -846,8 +962,26 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                             if (short)
                                               FittedBox(
                                                 fit: BoxFit.scaleDown,
-                                                child: Text(
-                                                  '${date.day} ${months[date.month - 1]} ${date.year}',
+                                                child: Text.rich(
+                                                  TextSpan(
+                                                    children: [
+                                                      if (label !=
+                                                          'Открытая дата')
+                                                        TextSpan(
+                                                          text: '$label  ·  ',
+                                                          style: TextStyle(
+                                                            color: c(
+                                                              VectorColor
+                                                                  .accent,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      TextSpan(
+                                                        text:
+                                                            '${date.day} ${months[date.month - 1]} ${date.year}',
+                                                      ),
+                                                    ],
+                                                  ),
                                                   style: TextStyle(
                                                     fontSize: 18,
                                                     fontWeight: FontWeight.w700,
@@ -872,33 +1006,21 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                           ],
                                         ),
                                       ),
-                                      if (rail && !compact) calendar,
-                                      if (rail &&
-                                          compact &&
-                                          widget.onCalendar != null)
-                                        IconButton(
-                                          key: const ValueKey('diary-calendar'),
-                                          tooltip: 'Календарь',
-                                          icon: const VectorIcon(
-                                            Icons.calendar_month_outlined,
-                                            size: 16,
-                                          ),
-                                          onPressed: () =>
-                                              widget.onCalendar!(draft.day),
-                                        ),
+                                      if (rail) calendar,
                                       if (!current &&
+                                          (rail || !short) &&
                                           compact &&
                                           box.maxWidth < 780)
                                         TextButton(
                                           style: vectorActionStyle(
                                             appearance: context.appearance,
                                           ),
-                                          onPressed: widget.onToday,
+                                          onPressed: _today,
                                           child: const Text('Сегодня'),
                                         )
-                                      else if (!current)
+                                      else if (!current && (rail || !short))
                                         TextButton(
-                                          onPressed: widget.onToday,
+                                          onPressed: _today,
                                           child: const Text('Открыть сегодня'),
                                         ),
                                       IconButton(
@@ -947,103 +1069,116 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                             child: Text('Заметка недоступна'),
                                           );
                                         }
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            if (!rail)
-                                              SizedBox(
-                                                height: 40,
-                                                child: _DayNotes(
+                                        return CallbackShortcuts(
+                                          bindings: {
+                                            if (draft._composingNew)
+                                              const SingleActivator(
+                                                LogicalKeyboardKey.escape,
+                                              ): _cancelNew,
+                                          },
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              if (!rail)
+                                                SizedBox(
+                                                  height: 40,
+                                                  child: _DayNotes(
+                                                    today: today,
+                                                    draft: draft,
+                                                    focus: _focus,
+                                                  ),
+                                                ),
+                                              Divider(
+                                                height: 1,
+                                                color: c(VectorColor.stroke2),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              if (draft.store.recovery != null)
+                                                _DiaryRecovery(
                                                   draft: draft,
                                                   focus: _focus,
                                                 ),
-                                              ),
-                                            Divider(
-                                              height: 1,
-                                              color: c(VectorColor.stroke2),
-                                            ),
-                                            const SizedBox(height: 12),
-                                            if (draft.store.recovery != null)
-                                              _DiaryRecovery(
-                                                draft: draft,
-                                                focus: _focus,
-                                              ),
-                                            if (draft._selected != null)
-                                              TextField(
-                                                key: ObjectKey(draft.title),
-                                                controller: draft.title,
-                                                selectAllOnFocus: false,
-                                                readOnly: draft.readOnly,
-                                                onChanged: draft.rename,
-                                                onSubmitted: (_) =>
-                                                    _focus.requestFocus(),
-                                                style: TextStyle(
-                                                  fontSize: 19,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: c(VectorColor.text1),
-                                                ),
-                                                decoration:
-                                                    InputDecoration.collapsed(
-                                                      hintText:
-                                                          'Название заметки',
-                                                      hintStyle: TextStyle(
-                                                        color: c(
-                                                          VectorColor.text3,
-                                                        ),
-                                                      ),
-                                                    ),
-                                              ),
-                                            if (draft._selected != null)
-                                              const SizedBox(height: 8),
-                                            Expanded(
-                                              child: KeyedSubtree(
-                                                key: ObjectKey(
-                                                  draft.controller,
-                                                ),
-                                                child: TextField(
-                                                  key: const ValueKey(
-                                                    'diary-body',
-                                                  ),
-                                                  controller: draft.controller,
+                                              if (draft._selected != null)
+                                                TextField(
+                                                  key: ObjectKey(draft.title),
+                                                  controller: draft.title,
+                                                  selectAllOnFocus: false,
                                                   readOnly: draft.readOnly,
-                                                  focusNode: _focus,
-                                                  expands: true,
-                                                  minLines: null,
-                                                  maxLines: null,
-                                                  textAlignVertical:
-                                                      TextAlignVertical.top,
-                                                  keyboardType:
-                                                      TextInputType.multiline,
-                                                  cursorColor: c(
-                                                    VectorColor.accent,
-                                                  ),
+                                                  onChanged: draft.rename,
+                                                  onSubmitted: (_) =>
+                                                      _focus.requestFocus(),
                                                   style: TextStyle(
-                                                    fontSize: 16,
-                                                    height: 1.55,
+                                                    fontSize: 19,
+                                                    fontWeight: FontWeight.w600,
                                                     color: c(VectorColor.text1),
                                                   ),
                                                   decoration:
                                                       InputDecoration.collapsed(
-                                                        hintText: draft.readOnly
-                                                            ? 'Нет текста'
-                                                            : 'Что хочется запомнить?',
+                                                        hintText:
+                                                            'Название заметки',
                                                         hintStyle: TextStyle(
                                                           color: c(
                                                             VectorColor.text3,
                                                           ),
                                                         ),
                                                       ),
-                                                  onChanged: draft.edit,
+                                                ),
+                                              if (draft._selected != null)
+                                                const SizedBox(height: 8),
+                                              Expanded(
+                                                child: KeyedSubtree(
+                                                  key: ObjectKey(
+                                                    draft.controller,
+                                                  ),
+                                                  child: TextField(
+                                                    key: const ValueKey(
+                                                      'diary-body',
+                                                    ),
+                                                    controller:
+                                                        draft.controller,
+                                                    readOnly: draft.readOnly,
+                                                    focusNode: _focus,
+                                                    expands: true,
+                                                    minLines: null,
+                                                    maxLines: null,
+                                                    textAlignVertical:
+                                                        TextAlignVertical.top,
+                                                    keyboardType:
+                                                        TextInputType.multiline,
+                                                    cursorColor: c(
+                                                      VectorColor.accent,
+                                                    ),
+                                                    style: TextStyle(
+                                                      fontSize: 16,
+                                                      height: 1.55,
+                                                      color: c(
+                                                        VectorColor.text1,
+                                                      ),
+                                                    ),
+                                                    decoration:
+                                                        InputDecoration.collapsed(
+                                                          hintText:
+                                                              draft.readOnly
+                                                              ? 'Нет текста'
+                                                              : 'Что хочется запомнить?',
+                                                          hintStyle: TextStyle(
+                                                            color: c(
+                                                              VectorColor.text3,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    onChanged: draft.edit,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            if (!short || !draft.empty)
-                                              _DiaryFileBar(
-                                                key: _files,
-                                                draft: draft,
-                                              ),
-                                          ],
+                                              if (!short || !draft.empty)
+                                                _DiaryFileBar(
+                                                  key: _files,
+                                                  draft: draft,
+                                                ),
+                                            ],
+                                          ),
                                         );
                                       },
                                     ),
@@ -1098,21 +1233,31 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                         ),
                                         if (rail && draft.available)
                                           _DayNotes(
+                                            today: today,
                                             draft: draft,
                                             focus: _focus,
                                             rail: true,
                                           ),
-                                        TextButton(
-                                          onPressed:
-                                              draft.dirty && !draft._dayLocked
-                                              ? draft.save
-                                              : null,
-                                          child: Text(
-                                            draft.failed
-                                                ? 'Повторить'
-                                                : 'Сохранить  ·  Ctrl+S',
+                                        if (draft._composingNew)
+                                          TextButton(
+                                            key: const ValueKey('diary-cancel'),
+                                            onPressed: _cancelNew,
+                                            child: const Text(
+                                              'Отменить  ·  Esc',
+                                            ),
+                                          )
+                                        else
+                                          TextButton(
+                                            onPressed:
+                                                draft.dirty && !draft._dayLocked
+                                                ? draft.save
+                                                : null,
+                                            child: Text(
+                                              draft.failed
+                                                  ? 'Повторить'
+                                                  : 'Сохранить  ·  Ctrl+S',
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     ),
                                   ),

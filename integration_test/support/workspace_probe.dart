@@ -27,11 +27,12 @@ void windowsFocusTests(
           ? const Size(800, 740)
           : const Size(1440, 900);
       t.testTextInput.register();
+      final probe = WorkspaceProbe(t, store, mode, narrow);
       try {
-        await run(WorkspaceProbe(t, store, mode, narrow));
+        await run(probe);
       } finally {
         await t.pumpWidget(const SizedBox());
-        await store.close();
+        await probe.store.close();
         await dir.delete(recursive: true);
         t.view.resetPhysicalSize();
         t.view.resetDevicePixelRatio();
@@ -43,17 +44,29 @@ void windowsFocusTests(
 class WorkspaceProbe {
   WorkspaceProbe(this.t, this.store, this.mode, this.narrow);
   final WidgetTester t;
-  final WorkspaceStore store;
+  WorkspaceStore store;
   final String mode;
   final bool narrow;
   final frame = GlobalKey();
 
-  Future<void> start() async {
+  Future<void> restart({required DateTime Function() diaryClock}) async {
+    final dir = store.directory;
+    await t.pumpWidget(const SizedBox());
+    await store.close();
+    store = await openVectorWorkspace(dir);
+    await start(diaryClock: diaryClock);
+  }
+
+  Future<void> start({DateTime Function() diaryClock = DateTime.now}) async {
     await store.save();
     await t.pumpWidget(
       RepaintBoundary(
         key: frame,
-        child: MyApp(store: store, enableAutomaticUpdates: false),
+        child: MyApp(
+          store: store,
+          enableAutomaticUpdates: false,
+          diaryClock: diaryClock,
+        ),
       ),
     );
     await t.pumpAndSettle();

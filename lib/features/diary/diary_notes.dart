@@ -1,5 +1,22 @@
 part of 'diary_page.dart';
 
+/// Replacing a keyed EditableText while its FocusNode is already focused can
+/// leave Windows without an input client. Activate the new field after layout.
+void _changeEditor(FocusNode focus, VoidCallback change) {
+  if (focus.hasFocus) focus.unfocus();
+  change();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ctx = focus.context;
+    if (ctx != null &&
+        ctx.mounted &&
+        focus.canRequestFocus &&
+        TickerMode.getValuesNotifier(ctx).value.enabled &&
+        ModalRoute.isCurrentOf(ctx) == true) {
+      focus.requestFocus();
+    }
+  });
+}
+
 String _caption(JsonObject note) {
   final name = (note['title'] as String).trim();
   if (name.isNotEmpty) return name;
@@ -16,9 +33,11 @@ class _DayNotes extends StatelessWidget {
   const _DayNotes({
     required this.draft,
     required this.focus,
+    required this.today,
     this.rail = false,
   });
   final bool rail;
+  final String today;
   final DiaryDraft draft;
   final FocusNode focus;
 
@@ -34,8 +53,7 @@ class _DayNotes extends StatelessWidget {
     final archived = notes?.where((n) => n['archived'] == true).toList() ?? [];
     final selected = draft._selected;
     void choose(JsonObject? n) {
-      draft.selectNote(n);
-      focus.requestFocus();
+      _changeEditor(focus, () => draft.selectNote(n));
     }
 
     Widget tab(JsonObject? n) {
@@ -77,8 +95,7 @@ class _DayNotes extends StatelessWidget {
         color: c(VectorColor.bg2),
         onSelected: (n) {
           if (restore) {
-            draft.setArchived(n, false);
-            focus.requestFocus();
+            _changeEditor(focus, () => draft.setArchived(n, false));
           } else {
             choose(n);
           }
@@ -143,38 +160,44 @@ class _DayNotes extends StatelessWidget {
             tooltip: 'В архив дня',
             icon: const VectorIcon(Icons.archive_outlined, size: 17),
             onPressed: () {
-              draft.setArchived(selected, true);
-              focus.requestFocus();
+              _changeEditor(focus, () => draft.setArchived(selected, true));
             },
           ),
         if (archived.isNotEmpty) menu(archived, restore: true),
         if (!rail && notes == null)
           const Text('Заметки недоступны')
         else if (!rail && !draft._dayLocked)
-          _AddNote(draft: draft, focus: focus),
+          _AddNote(draft: draft, focus: focus, today: today),
       ],
     );
   }
 }
 
 class _AddNote extends StatelessWidget {
-  const _AddNote({required this.draft, required this.focus});
+  const _AddNote({
+    required this.draft,
+    required this.focus,
+    required this.today,
+  });
   final DiaryDraft draft;
   final FocusNode focus;
+  final String today;
   @override
   Widget build(BuildContext context) {
     final c = context.appearance.color;
+    final date = shortCalendarDate(draft.day, draft.day);
+    final current = draft.day == today;
     return Tooltip(
-      message: 'Добавить заметку · Ctrl+Shift+N',
+      message: current
+          ? 'Добавить заметку · Ctrl+Shift+N'
+          : 'Добавить заметку за $date · Ctrl+Shift+N',
       child: TextButton.icon(
+        key: const ValueKey('diary-add'),
         style: vectorActionStyle(appearance: context.appearance),
-        onPressed: () {
-          draft.addNote();
-          focus.requestFocus();
-        },
+        onPressed: () => _changeEditor(focus, draft.addNote),
         icon: VectorIcon(Icons.add, color: c(VectorColor.accent), size: 17),
-        label: const Text(
-          'Добавить заметку',
+        label: Text(
+          current ? 'Добавить заметку' : 'Добавить за $date',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

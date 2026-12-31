@@ -2,6 +2,7 @@
 
 | Область | Файлы |
 | --- | --- |
+| Дневник после полуночи, вторая запись и возврат из поиска | `lib/features/diary/diary_page.dart`, `lib/features/diary/diary_notes.dart`, `lib/features/diary/diary_browser.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_page.dart`, `lib/app/vector_app.dart`, `test/diary_test.dart`, `integration_test/diary_midnight_windows_test.dart`, `integration_test/support/workspace_probe.dart` |
 | Фокус вкладок, панели и поиск | `lib/app/shell_page.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_bar.dart`, `lib/app/search/search_palette.dart`, `lib/features/tasks/task_inspector.dart`, `lib/features/notes/lab_navigation.dart`, `lib/features/diary/diary_page.dart` |
 | Доступность полей списка Windows | `lib/shared/field_hint.dart`, `lib/features/tasks/inline_task_fields.dart`, `test/field_hint_test.dart` |
 | Проверки клавиатуры и замеры на Windows | `integration_test/support/workspace_probe.dart`, `integration_test/workspace_focus_windows_test.dart`, `integration_test/editor_focus_windows_test.dart`, `test/overview_flow_test.dart` |

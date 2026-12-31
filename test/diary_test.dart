@@ -673,7 +673,7 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.text('Добавить заметку'));
+    await t.tap(find.text('Добавить за 31 дек'));
     await t.pumpAndSettle();
     await t.tap(find.text('Запись дня'));
     await t.pumpAndSettle();
@@ -700,6 +700,132 @@ void main() {
   };
 
   const search = ValueKey('diary-search');
+  testWidgets(
+    'Sort keeps the exact dated hit and reopening history restores its position',
+    (t) async {
+      final store = await setup(t, const Size(800, 650));
+      String date(int offset) => DateTime.utc(
+        2031,
+        12,
+        31 - offset,
+      ).toIso8601String().substring(0, 10);
+      final data = store.document.data;
+      data['diaryNotes'] = [
+        for (int i = 0; i < 60; i++) entry(date(i), 'Маршрут $i'),
+      ];
+      store.localTabs[data['activeWs']] = <String, dynamic>{
+        'active': 0,
+        'tabs': [
+          {
+            'position': 0,
+            'history': [
+              {'page': 'diary', 'id': day},
+            ],
+          },
+        ],
+      };
+      await t.pumpWidget(
+        MyApp(
+          store: store,
+          enableAutomaticUpdates: false,
+          diaryClock: () => DateTime(2031, 12, 31),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Все записи'));
+      await t.pumpAndSettle();
+      expect(t.testTextInput.hasAnyClients, isTrue);
+      t.testTextInput.enterText('маршрут');
+      await t.pumpAndSettle();
+      final hit = find.byKey(ValueKey('diary-item-${date(1)}-main'));
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Сначала новые'));
+      await t.pumpAndSettle();
+      expect(hit.hitTestable(), findsOneWidget);
+      final y = t.getTopLeft(hit).dy;
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byKey(field)).controller!.text,
+        'Маршрут 1',
+      );
+      await t.tap(find.text('Все записи'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byKey(search)).controller!.text,
+        'маршрут',
+      );
+      expect(hit.hitTestable(), findsOneWidget);
+      expect(t.getTopLeft(hit).dy, closeTo(y, 1));
+      expect(store.localTabs.toString(), isNot(contains('маршрут')));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Second note can be cancelled repeatedly without writing a blank or crossing the undo history',
+    (t) async {
+      final store = await setup(t, const Size(800, 650));
+      final row = entry(day, 'Основа')
+        ..['extraNotes'] = [extra('original', 'Книга', 'На полке')];
+      store.document.data['diaryNotes'] = [row];
+      final draft = DiaryDraft(store, day);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DiaryPage(
+              draft: draft,
+              onToday: () {},
+              clock: () => DateTime(2031, 12, 31),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Книга'));
+      await t.pumpAndSettle();
+      const position = TextSelection.collapsed(offset: 3);
+      draft.controller.selection = position;
+      Future<void> chord(LogicalKeyboardKey key, {bool shift = false}) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyEvent(key);
+        if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pumpAndSettle();
+      }
+
+      for (final keyboard in [true, false]) {
+        await chord(LogicalKeyboardKey.keyN, shift: true);
+        await chord(LogicalKeyboardKey.keyN, shift: true);
+        expect(find.text('Новая заметка'), findsOneWidget);
+        await t.enterText(find.byKey(field), '   ');
+        if (keyboard) {
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          await t.tap(find.byKey(const ValueKey('diary-cancel')));
+        }
+        await t.pumpAndSettle();
+        expect(draft.controller.text, 'На полке');
+        expect(draft.controller.selection, position);
+        expect(row['extraNotes'], hasLength(1));
+        expect(draft.dirty, isFalse);
+      }
+      await chord(LogicalKeyboardKey.keyN, shift: true);
+      t.testTextInput.enterText('Новая');
+      await t.pump(const Duration(milliseconds: 600));
+      t.testTextInput.enterText('Новая версия');
+      await t.pump(const Duration(milliseconds: 600));
+      await chord(LogicalKeyboardKey.keyZ);
+      expect(draft.controller.text, 'Новая');
+      expect(row['extraNotes'].first['body'], 'На полке');
+      expect(row['extraNotes'].last['body'], 'Новая');
+      await t.runAsync(draft.flush);
+      await t.pumpWidget(const SizedBox());
+      draft.dispose();
+    },
+  );
   test(
     'Calendar view belongs to its tab and rejects invalid persisted dates',
     () {

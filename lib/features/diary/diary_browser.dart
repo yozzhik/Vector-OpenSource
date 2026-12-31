@@ -3,11 +3,25 @@ part of 'diary_page.dart';
 /// Retain identities, not a second copy of the diary or its files.
 typedef _Entry = ({JsonObject? day, JsonObject? child});
 
+/// Per live tab. Queries and result positions never enter local-tabs.json.
+class DiarySearchHistory {
+  TextEditingValue _query = TextEditingValue.empty;
+  double _offset = 0;
+  ({String date, String? id})? _hit;
+  void _clear() {
+    _query = TextEditingValue.empty;
+    _offset = 0;
+    _hit = null;
+  }
+}
+
 class _DiaryBrowser extends StatefulWidget {
   const _DiaryBrowser({
     super.key,
     required this.draft,
     required this.root,
+    required this.trail,
+    required this.onToday,
     required this.today,
     required this.ascending,
     required this.sort,
@@ -22,6 +36,8 @@ class _DiaryBrowser extends StatefulWidget {
     required this.scope,
   });
   final DiaryDraft draft;
+  final DiarySearchHistory trail;
+  final VoidCallback onToday;
   final bool root, ascending, dayOnly;
   final VoidCallback scope;
   final ValueChanged<String>? onCalendar;
@@ -40,6 +56,94 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
   int _cursor = 0;
   bool _navigating = false;
   final _anchor = GlobalKey();
+  bool get _history => root && !widget.dayOnly;
+  late final _scroll = ScrollController(
+    keepScrollOffset: false,
+    initialScrollOffset: _history ? widget.trail._offset : 0,
+  );
+  bool _restore = true;
+  _Entry? _sortAnchor;
+  List<_Entry> _shown = const [];
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _choose(_Entry item) {
+    if (_history) {
+      widget.trail
+        .._offset = _scroll.hasClients ? _scroll.offset : 0
+        .._hit = (
+          date: item.day!['date'] as String,
+          id: item.child?['id'] as String?,
+        );
+    }
+    widget.onChoose(item);
+  }
+
+  void _reset() {
+    if (_history) widget.trail._clear();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _cursor = 0;
+    _navigating = false;
+  }
+
+  // Root results have two known extents. A jump to a distant match after
+  // reversing the dates must work even when its row has never been built.
+  double get _rowHeight =>
+      (MediaQuery.textScalerOf(context).scale(15) * 2.8 + 18).clamp(
+        60.0,
+        double.infinity,
+      );
+  bool _header(List<_Entry> entries, int i) =>
+      root && (i == 0 || !identical(entries[i - 1].day, entries[i].day));
+
+  void _sort() {
+    // When the user has scrolled past the keyboard cursor, anchor the
+    // visible page instead of jumping to an offscreen first match.
+    if (_scroll.hasClients && _scroll.offset > 0 && _shown.isNotEmpty) {
+      final height = _rowHeight;
+      final top = _scroll.offset,
+          bottom = top + _scroll.position.viewportDimension;
+      var start = 8.0;
+      int? first;
+      for (int i = 0; i < _shown.length && start < bottom; i++) {
+        if (_header(_shown, i)) start += 48;
+        if (start + height > top && start < bottom) {
+          first ??= i;
+          if (i == _cursor && (_navigating || query.text.isNotEmpty)) {
+            first = i;
+            break;
+          }
+        }
+        start += height;
+      }
+      if (first != null) {
+        _cursor = first;
+        _navigating = true;
+      }
+    }
+    widget.sort();
+  }
+
+  void _reveal(List<_Entry> entries, int index) {
+    final height = _rowHeight;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || index != _cursor) return;
+      final ctx = _anchor.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx, alignment: .45);
+      } else if (root) {
+        double offset = 8 + height * index;
+        for (int i = 0; i < index; i++) {
+          if (_header(entries, i)) offset += 48;
+        }
+        _scroll.jumpTo(offset.clamp(0, _scroll.position.maxScrollExtent));
+      }
+    });
+  }
 
   void _step(int delta, List<_Entry> items) {
     if (items.isEmpty) return;
@@ -47,10 +151,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
       _navigating = true;
       _cursor = (_cursor + delta).clamp(0, items.length - 1);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _anchor.currentContext;
-      if (ctx != null && mounted) Scrollable.ensureVisible(ctx, alignment: .45);
-    });
+    _reveal(items, _cursor);
   }
 
   Future<void> _menu(_Entry item, Offset position) async {
@@ -61,7 +162,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
     });
     if (!mounted || action == null || !draft.available) return;
     if (action == 'open') {
-      widget.onChoose(item);
+      _choose(item);
       return;
     }
     if (day == draft.day || draft.entries(widget.today).contains(item.day)) {
@@ -73,8 +174,12 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
   @override
   void didUpdateWidget(_DiaryBrowser oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.ascending != oldWidget.ascending ||
-        widget.dayOnly != oldWidget.dayOnly) {
+    if (widget.ascending != oldWidget.ascending &&
+        _shown.isNotEmpty &&
+        (_navigating || query.text.isNotEmpty)) {
+      _sortAnchor = _shown[_cursor];
+    }
+    if (widget.dayOnly != oldWidget.dayOnly) {
       _cursor = 0;
       _navigating = false;
     }
@@ -183,7 +288,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
           key: ValueKey('diary-item-$day-${child?['id'] ?? 'main'}'),
           onTap: () {
             setState(() => _navigating = false);
-            widget.onChoose(item);
+            _choose(item);
           },
           onSecondaryTapDown: (e) => _menu(item, e.globalPosition),
           borderRadius: BorderRadius.circular(6),
@@ -323,7 +428,33 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
     if (!draft.available) return const Center(child: Text('Записи недоступны'));
     final needle = query.text.trim().toLowerCase();
     final entries = matches(needle);
+    _shown = entries;
+    if (_restore && _history && widget.trail._hit != null) {
+      final hit = widget.trail._hit!;
+      final index = entries.indexWhere(
+        (e) => e.day?['date'] == hit.date && e.child?['id'] == hit.id,
+      );
+      if (index >= 0) {
+        _cursor = index;
+        _navigating = true;
+      }
+    }
+    _restore = false;
+    if (_sortAnchor case final previous?) {
+      _sortAnchor = null;
+      final index = entries.indexOf(previous);
+      if (index >= 0) {
+        _cursor = index;
+        _navigating = true;
+        _reveal(entries, index);
+      }
+    }
     if (_cursor >= entries.length) _cursor = 0;
+    final rowHeight = _rowHeight;
+    final yesterday = DateTime.parse('${widget.today}T00:00:00Z')
+        .subtract(const Duration(days: 1))
+        .toIso8601String()
+        .substring(0, 10);
     final list = entries.isEmpty
         ? Center(
             child: Text(
@@ -335,61 +466,73 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
             ),
           )
         : ListView.builder(
-            key: ValueKey((needle, widget.ascending, widget.dayOnly)),
+            controller: _scroll,
+            itemExtentBuilder: root
+                ? (i, _) => i >= entries.length
+                      ? null
+                      : rowHeight + (_header(entries, i) ? 48 : 0)
+                : null,
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: entries.length,
             itemBuilder: (_, i) {
               final e = entries[i];
-              if (!root || i > 0 && identical(entries[i - 1].day, e.day)) {
+              if (!_header(entries, i)) {
                 return row(e, needle, i);
               }
               final day = e.day?['date'] as String? ?? draft.day;
               final state = widget.draftFor?.call(day);
               final title = day == widget.today
                   ? 'Сегодня  ·  ${dateLabel(day)}'
+                  : day == yesterday
+                  ? 'Вчера  ·  ${dateLabel(day)}'
                   : dateLabel(day);
               return Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
-                    child: Row(
-                      children: [
-                        Text(
-                          title,
-                          style: TextStyle(
-                            color: c(VectorColor.accent),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(child: Divider(color: c(VectorColor.stroke2))),
-                        if (widget.onCalendar != null)
-                          IconButton(
-                            key: ValueKey('diary-calendar:$day'),
-                            tooltip: 'В календарь · ${dateLabel(day)}',
-                            onPressed: () => widget.onCalendar!(day),
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 30,
-                              height: 28,
-                            ),
-                            padding: EdgeInsets.zero,
-                            icon: VectorIcon(
-                              Icons.calendar_month_outlined,
-                              size: 16,
-                              color: c(VectorColor.text2),
-                            ),
-                          ),
-                        if (state?.failed == true)
+                  SizedBox(
+                    height: 48,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
+                      child: Row(
+                        children: [
                           Text(
-                            ' Не сохранено',
-                            style: TextStyle(color: c(VectorColor.danger)),
+                            title,
+                            style: TextStyle(
+                              color: c(VectorColor.accent),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Divider(color: c(VectorColor.stroke2)),
+                          ),
+                          if (widget.onCalendar != null)
+                            IconButton(
+                              key: ValueKey('diary-calendar:$day'),
+                              tooltip: 'В календарь · ${dateLabel(day)}',
+                              onPressed: () => widget.onCalendar!(day),
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 30,
+                                height: 28,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: VectorIcon(
+                                Icons.calendar_month_outlined,
+                                size: 16,
+                                color: c(VectorColor.text2),
+                              ),
+                            ),
+                          if (state?.failed == true)
+                            Text(
+                              ' Не сохранено',
+                              style: TextStyle(color: c(VectorColor.danger)),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                  row(e, needle, i),
+                  Expanded(child: row(e, needle, i)),
                 ],
               );
             },
@@ -403,8 +546,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (query.text.isNotEmpty) {
             setState(() {
-              _cursor = 0;
-              _navigating = false;
+              _reset();
               query.clear();
             });
           } else if (root) {
@@ -419,14 +561,11 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
         focusNode: widget.search,
         selectAllOnFocus: false,
         controller: query,
-        onChanged: (_) => setState(() {
-          _cursor = 0;
-          _navigating = false;
-        }),
+        onChanged: (_) => setState(_reset),
         onSubmitted: (_) {
           if (entries.isNotEmpty) {
             _navigating = false;
-            widget.onChoose(entries[_cursor]);
+            _choose(entries[_cursor]);
           } else {
             widget.search.requestFocus();
           }
@@ -453,8 +592,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                   tooltip: 'Очистить поиск',
                   onPressed: () {
                     setState(() {
-                      _cursor = 0;
-                      _navigating = false;
+                      _reset();
                       query.clear();
                     });
                     widget.search.requestFocus();
@@ -508,15 +646,19 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
               ),
             ),
             search,
-            Expanded(child: list),
-            Divider(color: c(VectorColor.stroke2)),
+            const SizedBox(height: 6),
             if (draft.canAdd)
               Align(
                 alignment: Alignment.centerLeft,
-                child: _AddNote(draft: draft, focus: widget.focus),
+                child: _AddNote(
+                  draft: draft,
+                  focus: widget.focus,
+                  today: widget.today,
+                ),
               )
             else if (!draft._dayLocked)
               const Text('Заметки недоступны'),
+            Expanded(child: list),
           ],
         ),
       );
@@ -530,11 +672,35 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextButton.icon(
-                style: vectorActionStyle(appearance: context.appearance),
-                onPressed: widget.exit,
-                icon: const VectorIcon(Icons.chevron_left, size: 16),
-                label: Text('К записи · ${dateLabel(draft.day)}'),
+              Row(
+                children: [
+                  Flexible(
+                    child: TextButton.icon(
+                      style: vectorActionStyle(appearance: context.appearance),
+                      onPressed: widget.exit,
+                      icon: const VectorIcon(Icons.chevron_left, size: 16),
+                      label: Text(
+                        'К записи · ${dateLabel(draft.day)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  if (draft.day != widget.today) ...[
+                    const SizedBox(width: 12),
+                    TextButton.icon(
+                      key: const ValueKey('diary-root-today'),
+                      onPressed: widget.onToday,
+                      style: vectorActionStyle(appearance: context.appearance),
+                      icon: VectorIcon(
+                        Icons.today_outlined,
+                        size: 16,
+                        color: c(VectorColor.accent),
+                      ),
+                      label: const Text('Сегодня'),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 10),
               Row(
@@ -574,7 +740,7 @@ class _DiaryBrowserState extends State<_DiaryBrowser> {
                     const SizedBox(width: 12),
                     TextButton.icon(
                       style: vectorActionStyle(appearance: context.appearance),
-                      onPressed: widget.sort,
+                      onPressed: _sort,
                       icon: VectorIcon(
                         widget.ascending
                             ? Icons.arrow_upward
