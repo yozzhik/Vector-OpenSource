@@ -17,7 +17,7 @@
 | Строка вкладок, прокрутка и клавиатура | `lib/app/shell_tab_strip.dart`, `lib/app/shell_navigation.dart`, `test/shell_caption_test.dart` |
 | Рамка Windows и системные команды | `lib/app/window_caption.dart`, `windows/runner/native_caption.cpp`, `windows/runner/flutter_window.cpp`, `test/windows/native_caption_test.cpp`, `test/windows/CMakeLists.txt` |
 | Запись и восстановление локальных предпочтений | `lib/data/workspace_store.dart` |
-| Экран настроек | `lib/features/settings/data_settings.dart`, `interface_settings.dart`, `task_appearance_settings.dart` в той же папке |
+| Экран настроек | `lib/features/settings/data_settings.dart`, `lib/features/settings/interface_settings.dart` |
 | Сроки, местный день и счётчики дел | `lib/domain/daily_tasks.dart`, `lib/domain/task_center.dart`, `test/daily_tasks_test.dart` |
 | Дом и личные задачи, быстрый ввод, действия и отмена | `lib/features/tasks/task_list_page.dart`, `daily_controls.dart`, `daily_actions.dart`, `inline_task_fields.dart`, `task_surface.dart`, `test/daily_flow_test.dart` |
 | Поиск Ctrl+K, счётчик и порции дел | `lib/app/search/search_entries.dart`, `lib/app/search/search_palette.dart`, `test/app_logic_test.dart`, `test/task_reveal_test.dart` |
@@ -32,6 +32,13 @@
 | Поиск в заметках и переход к совпадению | `lib/domain/note_search.dart`, `lib/features/notes/lab_search.dart`, `lib/features/notes/lab_matches.dart`, `lib/app/shell_content.dart`, `lib/app/shell_navigation.dart` |
 | Проверки поиска и сохранения заметок | `test/note_search_test.dart`, `test/lab_search_flow_test.dart` |
 | Неделя и нагрузка, список, переходы из календаря | `lib/domain/calendar_week.dart`, `lib/features/calendar/week_overview.dart`, `lib/features/calendar/events_page.dart`, `lib/app/shell_navigation.dart`, `lib/features/tasks/task_inspector.dart`, `test/calendar_week_test.dart` |
+| Размеры панелей, фокус разделителя и ширина содержимого | `lib/shared/workspace_layout.dart`, `lib/shared/vector_palette.dart` |
+| Список проекта, этапы и подсчёт прогресса | `lib/features/projects/project_workspace.dart`, `project_header.dart`, `project_stage_rail.dart`, `project_roadmap.dart` |
+| Строки, быстрые действия и формат сроков | `lib/features/tasks/task_surface.dart`, `inline_task_fields.dart`, `task_appearance.dart`, `lib/shared/context_actions.dart` |
+| Личные документы и открытые вкладки | `lib/domain/personal_knowledge.dart`, `lib/features/notes/knowledge.dart`, `lib/app/shell_navigation.dart` |
+| Интеллект-карты в Лаборатории проекта | `lib/features/notes/lab_maps.dart`, `lib/features/notes/lab_tree.dart` |
+| Локальные комнаты, участники и сообщения | `lib/features/chat/chat_workspace.dart`, `lib/features/chat/general_chat.dart` |
+| Сквозные проверки панелей, задач, заметок, карт и чата | `test/workspace_routes_test.dart` |
 | Проверки оформления | `test/interface_settings_test.dart`, `test/secondary_views_test.dart` |
 | Обновления | `lib/core/updates/`, `test/windows/test_update_handoff.py`, `tool/verify_previous_release_upgrade.ps1`, `tool/publish_update_manifest.ps1` |
 | Сборка и выпуск | `.github/workflows/ci.yml`, `.github/actions/windows-build/action.yml`, `docs/RELEASE_NOTES.md` |
