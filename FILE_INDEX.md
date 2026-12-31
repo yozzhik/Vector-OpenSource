@@ -2,6 +2,8 @@
 
 | Область | Файлы |
 | --- | --- |
+| Быстрая мысль и возврат в исходную вкладку | `lib/app/workspace_controls.dart`, `lib/app/shell_navigation.dart`, `lib/app/shell_content.dart`, `lib/features/overview/idea_note.dart`, `lib/features/overview/overview_ideas.dart`, `lib/features/notes/lab_toolbar.dart`, `test/overview_flow_test.dart`, `integration_test/thought_return_windows_test.dart` |
+| Выделение в карточке и восстановление подзадачи | `lib/features/tasks/task_inspector.dart`, `lib/data/draft_book.dart`, `lib/shared/recovery_strip.dart`, `test/draft_book_test.dart` |
 | Меню полей, отмена и повторное открытие «Дома» | `lib/features/tasks/task_surface.dart`, `lib/features/tasks/task_list_page.dart`, `lib/features/tasks/inline_task_fields.dart`, `test/daily_flow_test.dart`, `integration_test/home_fields_windows_test.dart` |
 | Публичная документация и проверка состава сборки | `README.ru.md`, `THIRD_PARTY_NOTICES.md`, `docs/DEPENDENCIES.md`, `third_party/bom.cdx.json`, `tool/check_notices.py`, `tool/package_windows.ps1` |
 | Алиса, перенос вопроса в ChatGPT и OpenAI Responses API | `lib/features/ai/chatgpt.dart`, `lib/features/ai/model_picker.dart`, `test/ai_context_test.dart` |

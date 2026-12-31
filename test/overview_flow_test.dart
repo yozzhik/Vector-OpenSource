@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,8 @@ import 'package:vector/data/vector_document.dart';
 import 'package:vector/features/notes/project_notes.dart';
 import 'package:vector/features/planning/planning_page.dart';
 import 'package:vector/features/projects/projects.dart';
+import 'package:vector/features/tasks/list_tasks.dart';
+import 'package:vector/features/tasks/task_inspector.dart';
 import 'package:vector/main.dart';
 
 // The file-backed writer is exercised separately in ideas_test.dart.
@@ -33,13 +36,28 @@ void main() {
 
   Future<void> shell(
     WidgetTester t,
-    Future<void> Function(WorkspaceStore store) body,
-  ) async {
+    Future<void> Function(WorkspaceStore store) body, {
+    bool twoHomes = false,
+  }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1440, 900);
     final store = _Store();
     vectorSaveBeforeUpdate = store.save;
     final data = store.document.data;
+    if (twoHomes) {
+      store.localTabs[data['activeWs']] = <String, dynamic>{
+        'active': 1,
+        'tabs': [
+          for (int i = 0; i < 2; i++)
+            {
+              'position': 0,
+              'history': [
+                {'page': 'home'},
+              ],
+            },
+        ],
+      };
+    }
     data['projects'].add(
       createProject(title: 'Студия', color: '#f2a66c', stages: false),
     );
@@ -468,6 +486,187 @@ void main() {
   final path = find.byKey(const ValueKey('idea-note-path'));
   final writeNote = find.byKey(const ValueKey('write-note'));
   final pane = find.byKey(const ValueKey('lab-tree-pane'));
+
+  Future<JsonObject> captureFromTask(
+    WidgetTester t,
+    WorkspaceStore store,
+  ) async {
+    final task = createListTask(
+      store.document,
+      'home',
+      'Пробный тираж',
+      DateTime.now(),
+    );
+    store.document.data['tasks'].add(task);
+    await t.tap(find.byTooltip('Дом'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Пробный тираж'), kind: PointerDeviceKind.mouse);
+    await t.pump(const Duration(milliseconds: 320));
+    await t.pumpAndSettle();
+    expect(find.byType(TaskInspector), findsOneWidget);
+    final description = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'Добавить описание',
+    );
+    expect(description, findsOneWidget);
+    await t.enterText(description, 'На бумаге');
+    t.widget<TextField>(description).controller!.selection =
+        const TextSelection(baseOffset: 3, extentOffset: 7);
+    await chord(t, LogicalKeyboardKey.keyM, shift: true);
+    expect(t.widget<TextField>(capture).focusNode!.hasFocus, isTrue);
+    await t.enterText(capture, 'Подобрать цвет');
+    return task;
+  }
+
+  testWidgets(
+    'Cancel keeps the thought and restores the task selection without creating a note',
+    (t) => shell(t, (store) async {
+      final task = await captureFromTask(t, store);
+      await chord(t, LogicalKeyboardKey.enter);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(path, findsNothing);
+      expect(t.widget<TextField>(capture).focusNode!.hasFocus, isTrue);
+      await t.tap(find.text('К задаче'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TaskInspector>(find.byType(TaskInspector)).task,
+        same(task),
+      );
+      final editor = t.widget<TextField>(
+        find.byWidgetPredicate(
+          (w) =>
+              w is TextField && w.decoration?.hintText == 'Добавить описание',
+        ),
+      );
+      expect(editor.focusNode!.hasFocus, isTrue);
+      expect(
+        editor.controller!.selection,
+        const TextSelection(baseOffset: 3, extentOffset: 7),
+      );
+      await chord(t, LogicalKeyboardKey.keyM, shift: true);
+      expect(t.widget<TextField>(capture).controller!.text, 'Подобрать цвет');
+      expect(store.document.data['projects'].single['notes'], isEmpty);
+      expect(store.document.data['ideas'], isEmpty);
+    }),
+  );
+
+  testWidgets(
+    'A repeated submission produces one note, and a replaced task cannot receive the return',
+    (t) => shell(t, (store) async {
+      final task = await captureFromTask(t, store);
+      await chord(t, LogicalKeyboardKey.enter);
+      final submit = t.widget<TextField>(path).onSubmitted!;
+      submit('');
+      submit('');
+      await t.pumpAndSettle();
+      expect(body, findsOneWidget);
+      expect(store.document.data['projects'].single['notes'], hasLength(1));
+      expect(store.document.data['ideas'], isEmpty);
+      store.document.data['tasks'][0] = <String, dynamic>{
+        ...task,
+        'title': 'Другое дело',
+      };
+      await t.tap(find.text('К задаче'));
+      await t.pumpAndSettle();
+      expect(find.byType(TaskInspector), findsNothing);
+      expect(capture, findsOneWidget);
+      expect(find.textContaining('Исходная вкладка'), findsOneWidget);
+    }),
+  );
+
+  testWidgets(
+    'Switching tabs mid-thought keeps the exact second Home tab and draft',
+    (t) => shell(t, (store) async {
+      final firstInput = find.byType(TextField).first;
+      await t.enterText(firstInput, 'Второй список');
+      await chord(t, LogicalKeyboardKey.keyM, shift: true);
+      await t.enterText(capture, 'Не потерять');
+      await chord(t, LogicalKeyboardKey.digit1);
+      await t.enterText(firstInput, 'Первый список');
+      await chord(t, LogicalKeyboardKey.digit3);
+      expect(t.widget<TextField>(capture).controller!.text, 'Не потерять');
+      await t.tap(writeNote);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Создать и открыть'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('К списку'));
+      await t.pumpAndSettle();
+      final tabs = store.localTabs[store.document.data['activeWs']];
+      expect(tabs['active'], 1);
+      expect(tabs['tabs'], hasLength(4));
+      expect(t.widget<TextField>(firstInput).controller!.text, 'Второй список');
+      expect(t.widget<TextField>(firstInput).focusNode!.hasFocus, isTrue);
+      await chord(t, LogicalKeyboardKey.digit1);
+      expect(t.widget<TextField>(firstInput).controller!.text, 'Первый список');
+    }, twoHomes: true),
+  );
+
+  testWidgets(
+    'A task on Overview leaves the same capture usable under a narrow inspector',
+    (t) => shell(t, (store) async {
+      final data = store.document.data;
+      final task = <String, dynamic>{
+        'id': 'mine',
+        'title': 'Репетиция',
+        'projectId': data['projects'].single['id'],
+        'status': 'todo',
+        'assignee': 'me',
+        'subs': [],
+        'comments': [],
+      };
+      data['tasks'].add(task);
+      await t.tap(find.byTooltip('Задачи'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Обзор'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Репетиция'));
+      await t.pumpAndSettle();
+      expect(find.byType(TaskInspector), findsOneWidget);
+      t.view.physicalSize = const Size(720, 690);
+      await t.pumpAndSettle();
+      await chord(t, LogicalKeyboardKey.keyM, shift: true);
+      expect(writeNote.hitTestable(), findsOneWidget);
+      expect(find.byType(TaskInspector), findsNothing);
+      await t.tap(find.text('К задаче'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TaskInspector>(find.byType(TaskInspector)).task,
+        same(task),
+      );
+      expect(store.localTabs[data['activeWs']]['tabs'], hasLength(1));
+    }),
+  );
+
+  testWidgets(
+    'The receipt opens the same note and returns after a tab switch',
+    (t) => shell(t, (store) async {
+      final task = await captureFromTask(t, store);
+      await t.tap(find.byTooltip('Куда записать'));
+      await t.pumpAndSettle();
+      await t.tap(studioInMenu);
+      await t.pumpAndSettle();
+      await t.tap(capture);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(find.text('Заметка в проекте «Студия»'), findsOneWidget);
+      await t.tap(find.text('Открыть'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(body).controller!.text, 'Подобрать цвет');
+      await chord(t, LogicalKeyboardKey.digit2);
+      await chord(t, LogicalKeyboardKey.digit3);
+      await t.tap(find.text('К задаче'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TaskInspector>(find.byType(TaskInspector)).task,
+        same(task),
+      );
+      expect(store.document.data['projects'].single['notes'], hasLength(1));
+      expect(
+        store.localTabs[store.document.data['activeWs']]['tabs'],
+        hasLength(3),
+      );
+    }),
+  );
 
   testWidgets(
     'Inbox to named note in a nested folder, save, return and reuse the exact editor',

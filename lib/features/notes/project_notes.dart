@@ -59,11 +59,13 @@ part 'lab_import.dart';
 const _labRowHeight = 28.0;
 const _labPaneWidth = LabLayout.normal;
 
-/// One-shot handoff, scoped to the exact new note and original overview tab.
+/// One-shot handoff scoped to the new note and the initiating tab.
 class LabCapture {
-  LabCapture(this.note, this.back);
+  LabCapture(this.note, this.back, {this.returnLabel});
   final JsonObject note;
   final VoidCallback back;
+  final String? returnLabel;
+  VoidCallback? requestBack;
   bool delivered = false;
 }
 
@@ -159,6 +161,9 @@ class _ProjectNotesState extends State<ProjectNotes>
 
   void _receiveCapture() {
     final request = widget.capture;
+    if (request != null && request.returnLabel != null) {
+      request.requestBack = () => _backToIdeas(request);
+    }
     if (request == null ||
         request.delivered ||
         !identical(widget.current, request.note)) {
@@ -325,7 +330,10 @@ class _ProjectNotesState extends State<ProjectNotes>
   @override
   void didUpdateWidget(ProjectNotes oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.capture != oldWidget.capture) _receiveCapture();
+    if (widget.capture != oldWidget.capture) {
+      oldWidget.capture?.requestBack = null;
+      _receiveCapture();
+    }
     if (widget.backlink != null && widget.backlink != oldWidget.backlink) {
       _receiveBacklink(widget.backlink!);
     }
@@ -386,6 +394,7 @@ class _ProjectNotesState extends State<ProjectNotes>
     _hitScroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.registerFlush?.call(this, null);
+    widget.capture?.requestBack = null;
     saveTimer?.cancel();
     suggestTimer?.cancel();
     expandTimer?.cancel();

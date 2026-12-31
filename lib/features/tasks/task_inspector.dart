@@ -11,6 +11,8 @@ import '../../shared/vector_palette.dart';
 import '../../domain/task_status.dart';
 import '../../domain/task_center.dart';
 import '../../core/save_change.dart';
+import '../../data/draft_book.dart';
+import '../../shared/recovery_strip.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../shared/calendar_date.dart';
@@ -19,6 +21,15 @@ import 'inline_task_fields.dart';
 import 'task_due_picker.dart';
 
 part 'inspector_properties.dart';
+
+enum _InspectorField { title, description, subtask, comment }
+
+/// Scope transient selection and unsubmitted input to one task in one tab.
+class TaskInspectorDraft {
+  TextEditingValue _subtask = TextEditingValue.empty;
+  double _scroll = 0;
+  ({_InspectorField field, TextEditingValue value})? _resume;
+}
 
 class TaskInspector extends StatefulWidget {
   const TaskInspector({
@@ -29,6 +40,7 @@ class TaskInspector extends StatefulWidget {
     required this.onClose,
     this.focusNode,
     this.commentDrafts,
+    this.draft,
     this.onOpenIdea,
     this.onOpenQuote,
     this.onOpenChat,
@@ -38,6 +50,27 @@ class TaskInspector extends StatefulWidget {
   });
   final VoidCallback? onCalendarSource, onShowInList;
   final Expando<TextEditingValue>? commentDrafts;
+  final TaskInspectorDraft? draft;
+
+  static void rememberFocus(BuildContext? context) {
+    final inspector = context?.findAncestorStateOfType<_TaskInspectorState>();
+    final editable = context?.findAncestorWidgetOfExactType<EditableText>();
+    if (inspector == null || editable == null) return;
+    for (final entry in inspector._inputs.entries) {
+      if (identical(editable.controller, entry.value)) {
+        if (entry.key == _InspectorField.subtask &&
+            inspector.widget.draft != null) {
+          inspector._rememberSubtask(checkpoint: true);
+        }
+        inspector.widget.draft?._resume = (
+          field: entry.key,
+          value: entry.value.value,
+        );
+        return;
+      }
+    }
+  }
+
   final FocusNode? focusNode;
   final VoidCallback? onOpenIdea, onOpenQuote, onOpenChat, onOpenProject;
   final WorkspaceStore store;
@@ -49,6 +82,19 @@ class TaskInspector extends StatefulWidget {
 
 class _TaskInspectorState extends State<TaskInspector> {
   final _sub = TextEditingController(), _comment = TextEditingController();
+  final _focus = {
+    for (final field in _InspectorField.values) field: FocusNode(),
+  };
+  late final ScrollController _scroll = ScrollController(
+    initialScrollOffset: widget.draft?._scroll ?? 0,
+    keepScrollOffset: false,
+  )..addListener(() => widget.draft?._scroll = _scroll.offset);
+  Map<_InspectorField, TextEditingController> get _inputs => {
+    _InspectorField.title: _title,
+    _InspectorField.description: _description,
+    _InspectorField.subtask: _sub,
+    _InspectorField.comment: _comment,
+  };
   Timer? _timer;
   late final _title = TextEditingController(text: task['title']?.toString());
   late final _description = TextEditingController(
@@ -80,12 +126,69 @@ class _TaskInspectorState extends State<TaskInspector> {
     super.initState();
     if (_writable) {
       _comment.value = widget.commentDrafts?[task] ?? TextEditingValue.empty;
+      final draft = widget.draft;
+      if (draft != null) {
+        _sub.value = draft._subtask;
+        final resume = draft._resume;
+        draft._resume = null;
+        if (resume != null &&
+            _inputs[resume.field]!.text == resume.value.text) {
+          _inputs[resume.field]!.selection = resume.value.selection;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+            _focusField(resume.field, resume.value);
+          });
+        }
+        _sub.addListener(_rememberSubtask);
+      }
     }
     _comment.addListener(_rememberComment);
   }
 
+  // Desktop fields select all on keyboard focus. Restore only once,
+  // after the editor has handled that transition.
+  void _focusField(_InspectorField field, TextEditingValue value) {
+    final node = _focus[field]!;
+    if (node.context == null || !node.canRequestFocus || node.hasFocus) return;
+    void restore() {
+      node.removeListener(restore);
+      final controller = _inputs[field]!;
+      if (node.hasFocus && controller.text == value.text) {
+        controller.selection = value.selection;
+      }
+    }
+
+    node.addListener(restore);
+    node.requestFocus();
+  }
+
   void _rememberComment() {
     widget.commentDrafts?[task] = _comment.text.isEmpty ? null : _comment.value;
+  }
+
+  DraftTarget get _subTarget => draftTarget(
+    DraftKind.subtask,
+    id: task['id'],
+    project: task['projectId'],
+    origin: task['list'],
+  );
+
+  void _rememberSubtask({bool checkpoint = false}) {
+    final draft = widget.draft!;
+    final changed = draft._subtask.text != _sub.text;
+    draft._subtask = _sub.value.copyWith(composing: TextRange.empty);
+    if (!changed && (!checkpoint || _sub.text.isEmpty)) return;
+    final book = widget.store.recovery;
+    if (_sub.text.isEmpty) {
+      book?.finish(draft);
+    } else {
+      book?.stage(
+        draft,
+        _subTarget,
+        _sub.text,
+        offset: _sub.selection.extentOffset,
+      );
+    }
   }
 
   Future<bool> _commit(VoidCallback apply, VoidCallback rollback) async {
@@ -277,6 +380,10 @@ class _TaskInspectorState extends State<TaskInspector> {
   void dispose() {
     if (_timer != null) unawaited(_save());
     _title.dispose();
+    _scroll.dispose();
+    for (final node in _focus.values) {
+      node.dispose();
+    }
     _description.dispose();
     _sub.dispose();
     _comment.dispose();
@@ -357,6 +464,7 @@ class _TaskInspectorState extends State<TaskInspector> {
             border: Border(left: BorderSide(color: color(VectorColor.stroke1))),
           ),
           child: ListView(
+            controller: _scroll,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
               Row(
@@ -494,6 +602,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                       TextField(
                         readOnly: !writable,
                         controller: _title,
+                        focusNode: _focus[_InspectorField.title],
                         maxLines: null,
                         decoration: const InputDecoration(
                           hintText: 'Название дела',
@@ -521,6 +630,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                   TextField(
                     readOnly: !writable,
                     controller: _description,
+                    focusNode: _focus[_InspectorField.description],
                     minLines: 1,
                     maxLines: null,
                     decoration: InputDecoration(
@@ -639,6 +749,7 @@ class _TaskInspectorState extends State<TaskInspector> {
               if (writable)
                 TextField(
                   controller: _sub,
+                  focusNode: _focus[_InspectorField.subtask],
                   onSubmitted: _addSub,
                   style: const TextStyle(fontSize: 13.5),
                   decoration: const InputDecoration(
@@ -649,6 +760,17 @@ class _TaskInspectorState extends State<TaskInspector> {
                     prefixIconConstraints: BoxConstraints.tightFor(width: 30),
                     border: InputBorder.none,
                   ),
+                ),
+              if (writable && widget.draft != null)
+                RecoveryStrip(
+                  book: widget.store.recovery,
+                  owner: widget.draft!,
+                  target: _subTarget,
+                  available: () => _sub.text.isEmpty && !_busy && _writable,
+                  restore: (item) {
+                    _sub.value = resumedValue(item);
+                    _focusField(_InspectorField.subtask, _sub.value);
+                  },
                 ),
               if (shared) ...[
                 _section('Комментарии'),
@@ -687,6 +809,7 @@ class _TaskInspectorState extends State<TaskInspector> {
                 if (writable)
                   TextField(
                     controller: _comment,
+                    focusNode: _focus[_InspectorField.comment],
                     onSubmitted: (_) => _sendComment(),
                     style: const TextStyle(fontSize: 13.5),
                     decoration: InputDecoration(

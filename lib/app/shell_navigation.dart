@@ -1,5 +1,11 @@
 part of 'shell_page.dart';
 
+typedef _ThoughtOrigin = ({
+  WorkingTab tab,
+  AppRoute route,
+  TaskListTarget? task,
+});
+
 /// Live editors are created only after the user activates their tab. Keep the
 /// last widget configuration for hidden tabs so the current route cannot
 /// leak into them when the toolbar or the task inspector rebuilds.
@@ -18,6 +24,8 @@ class _LivePage {
   RevealQuote? reveal;
   LabSearchRequest? searchRequest;
   LabCapture? capture;
+  _ThoughtOrigin? thoughtOrigin;
+  final inspectors = Expando<TaskInspectorDraft>();
   LabBacklinkRequest? backlink;
   ChatReveal? chatReveal;
   PlanningView? planView;
@@ -26,6 +34,24 @@ class _LivePage {
   ({WorkingTab tab, AppRoute route, String? day})? taskOrigin;
   FocusNode? lastInput;
   Widget? child;
+  Size? lastSize;
+
+  // Offstage still lays out its descendants. Opening a side inspector in
+  // another tab must not reflow an invisible editor or clamp its scroll.
+  Widget viewport(bool visible) => LayoutBuilder(
+    builder: (_, box) {
+      if (visible || lastSize == null) lastSize = box.biggest;
+      final size = lastSize!;
+      return OverflowBox(
+        alignment: Alignment.topLeft,
+        minWidth: size.width,
+        maxWidth: size.width,
+        minHeight: size.height,
+        maxHeight: size.height,
+        child: child,
+      );
+    },
+  );
 }
 
 extension _ShellNavigation on _MyHomePageState {
@@ -61,7 +87,10 @@ extension _ShellNavigation on _MyHomePageState {
                   excluding: entry.key != active,
                   child: PageStorage(
                     bucket: entry.value.storage,
-                    child: entry.value.child!,
+                    child: TooltipVisibility(
+                      visible: entry.key == active,
+                      child: entry.value.viewport(entry.key == active),
+                    ),
                   ),
                 ),
               ),
@@ -73,6 +102,10 @@ extension _ShellNavigation on _MyHomePageState {
   void _rememberInput() {
     final node = FocusManager.instance.primaryFocus;
     final ctx = node?.context;
+    if (_selected != null) {
+      _live.lastInput = null;
+      TaskInspector.rememberFocus(ctx);
+    }
     if (ctx == null ||
         ModalRoute.of(ctx)?.isCurrent != true ||
         ctx.findAncestorWidgetOfExactType<EditableText>() == null) {
@@ -98,10 +131,16 @@ extension _ShellNavigation on _MyHomePageState {
         _live.taskOrigin = null;
         _live.searchRequest = null;
         _live.capture = null;
+        _live.thoughtOrigin = null;
         _live.backlink = null;
         _live.chatReveal = null;
       }
       if (old != _session.active || previous != _route) {
+        // A hover from the previous page must not intercept Escape in a dialog.
+        Tooltip.dismissAllToolTips();
+        if (_pages[old]?.thoughtOrigin?.tab == _session.active) {
+          _pages[old]?.thoughtOrigin = null;
+        }
         // Never keep two editable copies of a note. An old controller could
         // otherwise overwrite a newer draft on the next exit / update flush.
         if (_page == AppPage.note) {

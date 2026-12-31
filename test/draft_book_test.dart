@@ -437,6 +437,38 @@ void main() {
       },
     );
 
+    test('A subtask draft survives restart privately and requires the same writable task', () async {
+      final target = draftTarget(DraftKind.subtask, id: 'job', origin: 'home');
+      store.document.data['tasks'].add(<String, dynamic>{
+        'id': 'job',
+        'list': 'home',
+        'created': 1,
+        'title': 'Тираж',
+        'status': 'todo',
+        'subs': [],
+        'comments': [],
+      });
+      await store.save();
+      book.stage(Object(), target, sample, offset: 4);
+      await restart();
+      expect(
+        await file.readAsBytes(),
+        isNot(containsAllInOrder(utf8.encode(sample))),
+      );
+      final task = store.document.data['tasks'].single;
+      expect(task['subs'], isEmpty);
+      expect(book.offer(target)?.text, sample);
+      expect(book.offer(target)?.offset, 4);
+      task['readOnly'] = true;
+      expect(book.offer(target), isNull);
+      task.remove('readOnly');
+      task['created'] = 2;
+      expect(book.offer(target), isNull);
+      task['created'] = 1;
+      task['subs'].add({'id': 'submitted', 'title': sample});
+      expect(book.offer(target), isNull);
+    });
+
     test('a failed replacement keeps the last local draft', () async {
       book.stage(Object(), idea, sample);
       await restart();

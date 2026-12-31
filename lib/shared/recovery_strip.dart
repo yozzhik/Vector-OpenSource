@@ -76,6 +76,7 @@ class RecoveryStrip extends StatelessWidget {
           DraftKind.idea =>
             item.target.project == null ? 'Мысль' : 'Заметка в проект',
           DraftKind.note => 'Правки заметки',
+          DraftKind.subtask => 'Подзадача',
           DraftKind.diary => description ?? 'Запись дня',
           _ => 'Новое дело',
         };

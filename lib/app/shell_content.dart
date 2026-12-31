@@ -8,8 +8,39 @@ extension _ShellContent on _MyHomePageState {
     visit(noteRoute(project['id'], noteId ?? first?['id'] ?? ''), reuse: true);
   }
 
-  void _editCapture(JsonObject project, JsonObject note) {
+  void _returnFromThought(_ThoughtOrigin from, WorkingTab overviewTab) {
+    if (!mounted || switchingSpace) return;
+    _live.thoughtOrigin = null;
+    final data = widget.store.document.data;
+    if (_session.tabs.contains(from.tab) &&
+        from.tab.route == from.route &&
+        identical(_pages[from.tab]?.task, from.task?.task) &&
+        (from.task?.current(data) ?? true) &&
+        RouteIndex(data).exists(from.route)) {
+      activateTab(from.tab);
+      return;
+    }
+    if (_session.tabs.contains(overviewTab) && overviewTab.route == overview) {
+      activateTab(overviewTab);
+    } else {
+      visit(overview, separate: true, reuse: true);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Исходная вкладка изменилась или закрыта. Открыт «Обзор».',
+        ),
+      ),
+    );
+  }
+
+  void _editCapture(
+    JsonObject project,
+    JsonObject note, {
+    required bool fromInput,
+  }) {
     final origin = _session.active;
+    final from = fromInput ? _live.thoughtOrigin : null;
     if (!visit(
       noteRoute(project['id'], note['id']),
       separate: true,
@@ -18,13 +49,19 @@ extension _ShellContent on _MyHomePageState {
       return;
     }
     _live.capture = LabCapture(note, () {
-      if (_session.tabs.contains(origin) && origin.route == overview) {
+      if (from != null) {
+        _returnFromThought(from, origin);
+      } else if (_session.tabs.contains(origin) && origin.route == overview) {
         activateTab(origin);
       } else {
         visit(overview, separate: true, reuse: true);
       }
-    });
+    }, returnLabel: from == null ? null : _returnLabel(from));
+    _pages[origin]?.thoughtOrigin = null;
   }
+
+  String _returnLabel(_ThoughtOrigin from) =>
+      from.task == null ? 'К списку' : 'К задаче';
 
   Future<void> openLabTarget(LabTarget target) async {
     switch (target.type) {

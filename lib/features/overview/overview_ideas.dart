@@ -49,42 +49,74 @@ extension _IdeaControls on OverviewPageState {
   }
 
   Widget _captureRow(IdeaInbox inbox) => LayoutBuilder(
-    builder: (_, box) => Row(
-      children: [
-        Expanded(child: _capture(inbox)),
-        if (writableProjects.isNotEmpty)
-          _noteAction(inbox, wide: box.maxWidth >= 630),
-        const SizedBox(width: 8),
-        StreamBuilder<void>(
-          stream: widget.store.changes,
-          builder: (_, _) {
-            final count = _proposalsIndex
-                .read(widget.store.document.data)
-                .length;
-            final tint = _c(count > 0 ? VectorColor.accent : VectorColor.text2);
-            return Tooltip(
-              message: 'Предложения из мыслей и чатов · $count',
-              child: TextButton.icon(
-                key: const ValueKey('idea-proposals'),
-                style: vectorActionStyle(appearance: context.appearance)
-                    .copyWith(
-                      foregroundColor: WidgetStatePropertyAll(tint),
-                      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: 8),
+    builder: (_, box) {
+      final back = widget.returnAction;
+      final split = back != null && box.maxWidth < 740;
+      final row = Row(
+        children: [
+          Expanded(child: _capture(inbox)),
+          if (!split && writableProjects.isNotEmpty)
+            _noteAction(inbox, wide: box.maxWidth >= 630),
+          if (!split && back != null) _backAction(back),
+          const SizedBox(width: 8),
+          StreamBuilder<void>(
+            stream: widget.store.changes,
+            builder: (_, _) {
+              final count = _proposalsIndex
+                  .read(widget.store.document.data)
+                  .length;
+              final tint = _c(
+                count > 0 ? VectorColor.accent : VectorColor.text2,
+              );
+              return Tooltip(
+                message: 'Предложения из мыслей и чатов · $count',
+                child: TextButton.icon(
+                  key: const ValueKey('idea-proposals'),
+                  style: vectorActionStyle(appearance: context.appearance)
+                      .copyWith(
+                        foregroundColor: WidgetStatePropertyAll(tint),
+                        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+                        padding: const WidgetStatePropertyAll(
+                          EdgeInsets.symmetric(horizontal: 8),
+                        ),
                       ),
-                    ),
-                icon: VectorIcon(Icons.inbox_outlined, size: 18, color: tint),
-                label: Text(
-                  box.maxWidth >= 660 ? 'Предложения · $count' : '$count',
-                  semanticsLabel: 'Предложения задач, $count',
+                  icon: VectorIcon(Icons.inbox_outlined, size: 18, color: tint),
+                  label: Text(
+                    box.maxWidth >= 660 ? 'Предложения · $count' : '$count',
+                    semanticsLabel: 'Предложения задач, $count',
+                  ),
+                  onPressed: writing ? null : _proposals,
                 ),
-                onPressed: writing ? null : _proposals,
-              ),
-            );
-          },
-        ),
-      ],
+              );
+            },
+          ),
+        ],
+      );
+      if (!split) return row;
+      return Column(
+        children: [
+          row,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              children: [
+                if (writableProjects.isNotEmpty) _noteAction(inbox, wide: true),
+                _backAction(back),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _backAction(({String label, VoidCallback back}) action) => Tooltip(
+    message: '${action.label} · Alt+←',
+    child: TextButton.icon(
+      onPressed: writing ? null : action.back,
+      style: vectorActionStyle(appearance: context.appearance),
+      icon: const VectorIcon(Icons.arrow_back, size: 15),
+      label: Text(action.label),
     ),
   );
 
@@ -123,7 +155,11 @@ extension _IdeaControls on OverviewPageState {
           choice.place.current(widget.store.document.data) &&
           (project['notes'] as List).contains(note)) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        widget.editCapture!(project, note);
+        widget.editCapture!(
+          project,
+          note,
+          fromInput: index == null && !keepInput,
+        );
         return;
       }
       if (index == null) {
@@ -167,7 +203,13 @@ extension _IdeaControls on OverviewPageState {
                       TickerMode.valuesOf(context).enabled &&
                       data.projects.contains(project) &&
                       (project['notes'] as List).contains(note)) {
-                    widget.openLab(project, note['id']);
+                    if (index == null &&
+                        widget.returnAction != null &&
+                        widget.editCapture != null) {
+                      widget.editCapture!(project, note, fromInput: true);
+                    } else {
+                      widget.openLab(project, note['id']);
+                    }
                   }
                 },
               ),
@@ -314,6 +356,11 @@ extension _IdeaControls on OverviewPageState {
 
   Widget _capture(IdeaInbox inbox) {
     void send() {
+      if (writing ||
+          !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       if (input.text.trim().isEmpty) {
         focus.requestFocus();
         return;

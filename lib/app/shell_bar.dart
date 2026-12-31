@@ -207,11 +207,13 @@ extension _ShellBar on _MyHomePageState {
                 ),
                 if (inset > 0)
                   SizedBox(key: gapEnd, width: gap, height: double.infinity),
-                if (width >= 445)
-                  _BarButton(
-                    'Записать мысль (Ctrl+Shift+M)',
-                    Icons.edit_note_outlined,
-                    _captureIdea,
+                if (width >= 360)
+                  TextFieldTapRegion(
+                    child: _BarButton(
+                      'Записать мысль (Ctrl+Shift+M)',
+                      Icons.edit_note_outlined,
+                      _captureIdea,
+                    ),
                   ),
                 if (width >= 380)
                   PopupMenuButton<String>(

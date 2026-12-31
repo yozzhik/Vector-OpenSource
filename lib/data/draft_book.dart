@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../domain/task_center.dart';
+import '../domain/task_list_target.dart';
 import '../domain/event_access.dart';
 import 'event_draft.dart';
 import 'vector_document.dart';
@@ -19,7 +20,16 @@ Future<Uint8List> _protect(Uint8List data, bool seal) =>
 
 enum DraftStatus { pending, saved, memoryOnly, failed }
 
-enum DraftKind { idea, home, personal, note, diary, newEvent, eventEdit }
+enum DraftKind {
+  idea,
+  home,
+  personal,
+  note,
+  diary,
+  newEvent,
+  eventEdit,
+  subtask,
+}
 
 extension EventDraftKind on DraftKind {
   bool get isEvent => this == DraftKind.newEvent || this == DraftKind.eventEdit;
@@ -212,6 +222,14 @@ class DraftBook {
             RegExp(r'^note:\d+:\d+$').hasMatch(t.child!);
       case DraftKind.idea:
         return _folderAllowed(p, t.id);
+      case DraftKind.subtask:
+        final task = _one(data['tasks'], 'id', t.id);
+        return task != null &&
+            !_locked(task) &&
+            t.child == null &&
+            task['list'] == t.origin &&
+            task['projectId'] == t.project &&
+            TaskListTarget(data, task).current(data);
       case DraftKind.home:
       case DraftKind.personal:
         return t.id == null && t.project == null;
@@ -242,6 +260,7 @@ class DraftBook {
     }
     final parent = switch (t.kind) {
       DraftKind.note => _one(p?['notes'], 'id', t.id),
+      DraftKind.subtask => _one(_data['tasks'], 'id', t.id),
       DraftKind.diary => _days(t).singleOrNull,
       _ => null,
     };
@@ -265,6 +284,11 @@ class DraftBook {
         row['folderId'],
         row['title'],
         row['body'],
+        if (t.kind == DraftKind.subtask) ...[
+          row['list'],
+          row['projectId'],
+          row['subs'],
+        ],
       ],
     ]);
   }

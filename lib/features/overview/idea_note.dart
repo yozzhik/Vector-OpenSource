@@ -38,7 +38,13 @@ extension _CaptureNote on OverviewPageState {
         context: context,
         builder: (_) => _NotePicker(places, text, linked: linked),
       );
-      if (!mounted || choice == null || !TickerMode.valuesOf(context).enabled) {
+      if (!mounted || !TickerMode.valuesOf(context).enabled) {
+        return;
+      }
+      if (choice == null) {
+        if (index == null && ModalRoute.of(context)?.isCurrent == true) {
+          focus.requestFocus();
+        }
         return;
       }
       inbox.checkCurrent(widget.store.document.data, index);
@@ -99,7 +105,9 @@ extension _CaptureNote on OverviewPageState {
             EdgeInsets.symmetric(horizontal: 6),
           ),
         ),
-        label: const Text('В заметку'),
+        label: Text(
+          quick && widget.returnAction != null ? 'В Лабораторию' : 'В заметку',
+        ),
       ),
     );
   }
@@ -120,8 +128,20 @@ class _NotePickerState extends State<_NotePicker> {
   );
   late List<IdeaDestination> visible = widget.places;
   int active = 0;
+  bool submitted = false;
   final scroll = ScrollController();
-  final filter = FocusNode();
+  late final filter = FocusNode(
+    onKeyEvent: (_, event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape &&
+          !submitted &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+  );
   static const extent = 40.0;
 
   @override
@@ -132,7 +152,13 @@ class _NotePickerState extends State<_NotePicker> {
   }
 
   void _save() {
-    if (visible.isEmpty || title.trim().isEmpty) return;
+    if (submitted ||
+        visible.isEmpty ||
+        title.trim().isEmpty ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    submitted = true;
     Navigator.of(context).pop((place: visible[active], title: title.trim()));
   }
 

@@ -4,9 +4,22 @@ part of 'shell_page.dart';
 /// Never persist the temporary contrast override supplied by Windows.
 extension _WorkspaceControls on _MyHomePageState {
   void _captureIdea() {
+    final selected = _selected;
+    final _ThoughtOrigin? origin =
+        _live.thoughtOrigin ??
+        (selected != null || _page == AppPage.home || _page == AppPage.personal
+            ? (
+                tab: _session.active,
+                route: _route,
+                task: selected == null
+                    ? null
+                    : TaskListTarget(widget.store.document.data, selected),
+              )
+            : null);
     final project = projectOf(_route);
     final folder = _page == AppPage.note ? activeNote?.note['folderId'] : null;
     if (!visit(overview, separate: true, reuse: true)) return;
+    _live.thoughtOrigin = origin;
     if (_ideaDraft.empty) {
       _ideaDraft.sourceProject = project;
       _ideaDraft.sourceFolder = folder is String ? folder : null;
@@ -119,11 +132,13 @@ extension _WorkspaceControls on _MyHomePageState {
           return const SizedBox.shrink();
         }
         final routes = <AppRoute>{};
+        final tasks = <AppRoute, JsonObject>{};
         for (final target in book.pending) {
           final route = switch (target.kind) {
             DraftKind.newEvent ||
             DraftKind.eventEdit => (page: AppPage.events, id: null),
             DraftKind.idea => overview,
+            DraftKind.subtask => (page: AppPage.mine, id: target.id),
             DraftKind.home => (page: AppPage.home, id: null),
             DraftKind.personal => (page: AppPage.personal, id: null),
             DraftKind.diary => (page: AppPage.diary, id: target.id),
@@ -132,7 +147,14 @@ extension _WorkspaceControls on _MyHomePageState {
               id: Uri(pathSegments: [target.project!, target.id!]).toString(),
             ),
           };
-          if (index.exists(route) && index.trail(route) != null) {
+          if (target.kind == DraftKind.subtask) {
+            final task = uniqueTabItem(source.data['tasks'], target.id);
+            if (task != null &&
+                TaskListTarget(source.data, task).current(source.data)) {
+              tasks[route] = task;
+              routes.add(route);
+            }
+          } else if (index.exists(route) && index.trail(route) != null) {
             routes.add(route);
           }
         }
@@ -144,6 +166,17 @@ extension _WorkspaceControls on _MyHomePageState {
           tooltip: 'К черновикам',
           position: PopupMenuPosition.under,
           onSelected: (route) => finish(() {
+            if (tasks[route] case final task?) {
+              if (source != widget.store.document ||
+                  !book.pending.any(
+                    (t) => t.kind == DraftKind.subtask && t.id == route.id,
+                  )) {
+                unavailable();
+                return;
+              }
+              _openLinkedTask(task, resumeDraft: true);
+              return;
+            }
             if (!routes.contains(route) ||
                 source != widget.store.document ||
                 !RouteIndex(source.data).exists(route) ||
@@ -169,7 +202,9 @@ extension _WorkspaceControls on _MyHomePageState {
               PopupMenuItem(
                 value: route,
                 child: Text(
-                  index.title(route, full: true),
+                  tasks.containsKey(route)
+                      ? 'Подзадача · ${tasks[route]!['title']}'
+                      : index.title(route, full: true),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

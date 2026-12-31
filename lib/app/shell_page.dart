@@ -193,6 +193,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     JsonObject? task, {
     bool calendar = false,
     bool separate = false,
+    bool resumeDraft = false,
     bool show = false,
   }) {
     final data = widget.store.document.data;
@@ -208,6 +209,13 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
             id: null,
           );
     final source = _live, tab = _session.active;
+    if (resumeDraft) {
+      final existing = _session.findOpen(route);
+      final inspected = _pages[existing]?.task;
+      // Reuse a restored list, but never replace an unrelated inspector.
+      separate =
+          existing == null || inspected != null && !identical(inspected, task);
+    }
     final origin = calendar
         ? (
             tab: tab,
@@ -269,7 +277,16 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     }
   }
 
-  void _back() => _traverse(false);
+  void _back() {
+    if (_live.thoughtOrigin case final from?) {
+      _returnFromThought(from, _session.active);
+    } else if (_live.capture?.requestBack case final back?) {
+      back();
+    } else {
+      _traverse(false);
+    }
+  }
+
   void _forward() => _traverse(true);
   void _traverse(bool forward) => changeTabs(
     () => _session.traverse(
@@ -280,7 +297,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
 
   AppRoute get _route => _history.current;
   AppPage get _page => _route.page;
-  bool get _canBack => _session.canBack;
+  bool get _canBack =>
+      _session.canBack ||
+      _live.thoughtOrigin != null ||
+      _live.capture?.returnLabel != null;
   bool get _canForward => _session.canForward;
   JsonObject? get _project {
     final id = projectOf(_route);
@@ -503,8 +523,11 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
         !TaskListTarget(data, _selected!).current(data)) {
       _selected = null;
     }
+    // The existing Overview tab may itself host the source inspector.
+    // Temporarily uncover its input without dropping the selected task.
+    final visibleTask = _live.thoughtOrigin == null ? _selected : null;
     final overlay =
-        _selected != null && size.width < (projectList ? 780 : 1050);
+        visibleTask != null && size.width < (projectList ? 780 : 1050);
     final calendar =
         _page == AppPage.events ||
         _page == AppPage.projectCalendar ||
@@ -512,9 +535,10 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
     Widget inspector(JsonObject task) => ValueListenableBuilder<int>(
       valueListenable: _taskChanges,
       builder: (context, value, child) => TaskInspector(
+        draft: _live.inspectors[task] ??= TaskInspectorDraft(),
         commentDrafts: _commentDrafts,
         focusNode: _page == AppPage.mine || projectList ? _taskDetails : null,
-        key: ValueKey(task['id']),
+        key: ValueKey((_session.active, task)),
         store: widget.store,
         task: task,
         onOpenChat: ChatQuote.forTask(widget.store.document.data, task) == null
@@ -587,12 +611,12 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                            if (!overlay && _selected != null)
+                            if (!overlay && visibleTask != null)
                               SizedBox(
                                 width: projectList ? 336 : 384,
                                 child: PanelEntrance(
                                   right: true,
-                                  child: inspector(_selected!),
+                                  child: inspector(visibleTask),
                                 ),
                               ),
                           ],
@@ -628,7 +652,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
                             width: size.width.clamp(0, 384).toDouble(),
                             child: PanelEntrance(
                               right: true,
-                              child: inspector(_selected!),
+                              child: inspector(visibleTask),
                             ),
                           ),
                       ],
@@ -800,13 +824,20 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           openMessage: _openProposalMessage,
           store: widget.store,
           revision: revision,
-          openTask: (t) => setState(() => _selected = t),
+          openTask: (t) => setState(() {
+            _live.thoughtOrigin = null;
+            _selected = t;
+          }),
           openProject: (id) => _go(AppPage.project, id),
           openFocus: () => _go(AppPage.focus),
           ideas: _ideas,
           opened: _session.recentNotes,
           openLab: openLab,
           editCapture: _editCapture,
+          returnAction: switch (_live.thoughtOrigin) {
+            final from? => (label: _returnLabel(from), back: _back),
+            null => null,
+          },
           openHome: () => _go(AppPage.home),
           openGoal: (id) => _go(AppPage.planning, id),
           createProject: () => withCatalog((p) => p.edit()),

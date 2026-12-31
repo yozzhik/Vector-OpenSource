@@ -32,6 +32,9 @@ extension _LabToolbar on _ProjectNotesState {
       child: Row(
         children: [
           _focusButton(),
+          if (widget.capture?.returnLabel != null &&
+              identical(widget.capture?.note, note))
+            _captureBack(widget.capture!),
           const SizedBox(width: 8),
           Expanded(
             child: Tooltip(
@@ -61,11 +64,29 @@ extension _LabToolbar on _ProjectNotesState {
     );
   }
 
+  Widget _captureBack(LabCapture capture) {
+    final label = capture.returnLabel;
+    final button = _labButton(
+      label ?? 'К мыслям',
+      icon: Icons.arrow_back,
+      onPressed: () => _backToIdeas(capture),
+    );
+    return label == null
+        ? button
+        : Tooltip(message: '$label · Alt+←', child: button);
+  }
+
   Future<void> _backToIdeas(LabCapture capture) async {
+    if (!mounted || !_visible || !identical(widget.current, capture.note)) {
+      return;
+    }
     if (editing && (!await _flushDraft() || !mounted || !_draftMatches())) {
       return;
     }
-    if (mounted && _visible && identical(widget.current, capture.note)) {
+    if (mounted &&
+        _visible &&
+        identical(widget.capture, capture) &&
+        identical(widget.current, capture.note)) {
       capture.back();
     }
   }
@@ -171,11 +192,7 @@ extension _LabToolbar on _ProjectNotesState {
             if (materials &&
                 note != null &&
                 identical(widget.capture?.note, note))
-              _labButton(
-                'К мыслям',
-                icon: Icons.arrow_back,
-                onPressed: () => _backToIdeas(widget.capture!),
-              ),
+              _captureBack(widget.capture!),
             if (materials &&
                 note != null &&
                 widget.pinNote != null &&
@@ -298,9 +315,11 @@ extension _LabToolbar on _ProjectNotesState {
   Widget _locationBar(JsonObject note) {
     final path = _parents(note);
     final edit = editing && identical(editingNote, note);
-    final location = path.isEmpty
-        ? (widget.project['title']?.toString() ?? 'Корень проекта')
-        : path.map((f) => f['name']).join('  /  ');
+    final location = [
+      if (path.isEmpty || identical(widget.capture?.note, note))
+        widget.project['title']?.toString() ?? 'Корень проекта',
+      ...path.map((f) => f['name']),
+    ].join('  /  ');
     final crumb = Tooltip(
       message:
           'Показать в дереве · ${[if (location.isNotEmpty) location, note['title']].join(' / ')}',

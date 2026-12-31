@@ -85,6 +85,7 @@ class OverviewPage extends StatefulWidget {
     required this.openHome,
     required this.openLab,
     this.editCapture,
+    this.returnAction,
     required this.openGoal,
     required this.createProject,
     required this.createEvent,
@@ -100,7 +101,9 @@ class OverviewPage extends StatefulWidget {
   final ValueChanged<String> openProject, openEvent;
   final ValueChanged<String?> openGoal;
   final void Function(JsonObject, [String?]) openLab;
-  final void Function(JsonObject, JsonObject)? editCapture;
+  final void Function(JsonObject, JsonObject, {required bool fromInput})?
+  editCapture;
+  final ({String label, VoidCallback back})? returnAction;
   final VoidCallback openFocus,
       openProjects,
       openEvents,
