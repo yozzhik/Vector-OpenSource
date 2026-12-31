@@ -46,6 +46,12 @@ runs:
     - name: Restore dependencies
       shell: pwsh
       run: flutter pub get --enforce-lockfile
+    - name: Verify package licenses and CycloneDX inventory
+      shell: pwsh
+      run: python tool/check_notices.py
+    - name: Check Dart formatting
+      shell: pwsh
+      run: dart format --output=none --set-exit-if-changed lib test integration_test
     - name: Analyze
       shell: pwsh
       run: flutter analyze

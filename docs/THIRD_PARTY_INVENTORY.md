@@ -1,6 +1,6 @@
 # Third-party dependency inventory
 
-The following exact hosted package versions are locked by pubspec.lock. License families were checked against the public package license pages. Full upstream notices are preserved under [third_party/licenses](../third_party/licenses/); exact source archives and SHA-256 are in [SOURCES.json](../third_party/SOURCES.json). These components retain their respective licenses. Flutter/Dart SDK modules and their bundled licenses remain subject to SDK notices.
+The versions below come from pubspec.lock. CI compares the [bundled notices](../third_party/licenses/) with each resolved package's LICENSE, ignoring whitespace. [SOURCES.json](../third_party/SOURCES.json) records exact archives and hashes. See the [dependency guide](DEPENDENCIES.md) for runtime and test scope, and [third-party notices](../THIRD_PARTY_NOTICES.md) for attribution and redistribution.
 
 | Package | Version | Upstream license family | License |
 |---|---:|---|---|
