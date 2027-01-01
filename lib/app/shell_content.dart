@@ -90,7 +90,11 @@ extension _ShellContent on _MyHomePageState {
         final file = target.item;
         if (file == null) return;
         try {
-          await saveAttachmentToDisk(file);
+          await saveAttachmentToDisk(
+            file,
+            store: widget.store,
+            available: () => mounted,
+          );
         } catch (error) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(

@@ -66,8 +66,19 @@ extension _LabMenu on _ProjectNotesState {
     JsonObject? item, {
     bool header = false,
   }) {
+    final current =
+        kind == 'note' &&
+        item != null &&
+        widget.store != null &&
+        identical(item, widget.current);
+    final noteActions = [
+      if (current && item['mdImport'] == null && !live)
+        const _LabMenuItem('attach', 'Прикрепить к заметке'),
+      if (current) const _LabMenuItem('history', 'История версий'),
+    ];
     if (header && kind == 'note') {
       return [
+        ...noteActions,
         const _LabMenuItem('rename', 'Переименовать'),
         const _LabMenuItem.divider(),
         const _LabMenuItem('delete', 'Удалить заметку', danger: true),
@@ -85,6 +96,7 @@ extension _LabMenu on _ProjectNotesState {
       ];
     }
     return [
+      ...noteActions,
       const _LabMenuItem('rename', 'Переименовать'),
       const _LabMenuItem('move', 'Переместить'),
       const _LabMenuItem.divider(),
@@ -155,6 +167,22 @@ extension _LabMenu on _ProjectNotesState {
   }) async {
     if (!mounted || !_canOrganize(item)) return;
     switch (action) {
+      case 'attach':
+        if (item == null ||
+            !identical(widget.current, item) ||
+            live ||
+            !_canEditNote(item)) {
+          return;
+        }
+        if (_drawer) _refresh(() => _drawer = false);
+        if (!editing) _beginEdit(item, focusBody: true);
+        await _attachFiles();
+        return;
+      case 'history':
+        if (item != null && identical(widget.current, item)) {
+          await _openHistory(item);
+        }
+        return;
       case 'new':
         if (item != null) _startNewFolder(item['id'] as String);
         return;
@@ -722,7 +750,16 @@ extension _LabMenu on _ProjectNotesState {
 
   Future<void> _openAttachment(JsonObject file) async {
     try {
-      await saveAttachmentToDisk(file);
+      final origin = widget.project;
+      await saveAttachmentToDisk(
+        file,
+        store: widget.store,
+        available: () =>
+            mounted &&
+            _visible &&
+            identical(origin, widget.project) &&
+            _hasProject,
+      );
     } catch (e) {
       _notify('Не удалось сохранить файл. $e');
     }

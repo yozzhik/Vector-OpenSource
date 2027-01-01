@@ -9,6 +9,7 @@ import '../../shared/vector_palette.dart';
 import '../../shared/quote_menu.dart';
 import '../../data/vector_document.dart';
 import '../../domain/note_links.dart';
+import '../../domain/attachments.dart' show hasAttachmentData;
 import '../../domain/note_markdown.dart';
 
 final _imageCache = <String, Uint8List?>{};
@@ -40,11 +41,16 @@ Uint8List? _imageFor(JsonObject file) {
 
 JsonObject? _attachmentNamed(JsonObject? project, String name) {
   if (project == null) return null;
-  for (final f
-      in (project['attachments'] as List? ?? const []).cast<JsonObject>()) {
-    if (f['name'] == name && _isImageData(f['data'])) return f;
-  }
-  return null;
+  final file = (project['attachments'] as List? ?? const [])
+      .whereType<JsonObject>()
+      .where((f) => f['name'] == name)
+      .singleOrNull;
+  return file != null &&
+          file['hidden'] != true &&
+          file['archived'] != true &&
+          _isImageData(file['data'])
+      ? file
+      : null;
 }
 
 typedef ReadQuote = void Function(
@@ -457,15 +463,23 @@ class LabBlockView extends StatelessWidget {
         final target = project == null || links == null
             ? null
             : links!.resolveTarget(project!, targetName);
-        final resolved = target != null || links == null;
-        final missing = !resolved && targetName.startsWith('note:');
-        final description = missing
+        final damaged =
+            target?.type == LabTargetType.file &&
+            !hasAttachmentData(target!.item!);
+        final resolved = !damaged && (target != null || links == null);
+        final missingFile =
+            damaged || !resolved && targetName.startsWith('file:');
+        final missing =
+            !resolved && (targetName.startsWith('note:') || missingFile);
+        final description = missingFile
+            ? 'Файл недоступен · Ссылка сохранена'
+            : missing
             ? 'Заметка недоступна · Ссылка сохранена'
             : target?.type == LabTargetType.note && target!.title != span.text
             ? target.title
             : '';
         final label = Text(
-          span.text,
+          missingFile ? '${span.text} · файл недоступен' : span.text,
           style: TextStyle(
             fontFamily: 'Segoe UI',
             fontSize: 14.5,

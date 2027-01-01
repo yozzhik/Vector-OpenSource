@@ -165,16 +165,18 @@ final _move = DynamicLibrary.open('kernel32.dll')
 
 void writeNewLocalFile(
   String path,
-  String directory,
+  String? directory,
   String extension,
   List<int> bytes,
 ) {
   validateLocalFile(path, extension, newDestination: true);
   final parent = Directory(p.dirname(path));
-  final root = Directory(directory).resolveSymbolicLinksSync();
   final dest = parent.resolveSymbolicLinksSync();
-  if (p.equals(root, dest) || p.isWithin(root, dest)) {
-    throw const FormatException('Выберите папку вне хранилища Вектора.');
+  if (directory != null) {
+    final root = Directory(directory).resolveSymbolicLinksSync();
+    if (p.equals(root, dest) || p.isWithin(root, dest)) {
+      throw const FormatException('Выберите папку вне хранилища Вектора.');
+    }
   }
   final temp = parent.createTempSync('.vector-copy-');
   try {

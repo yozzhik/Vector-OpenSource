@@ -5,6 +5,26 @@ import '../data/vector_document.dart';
 
 const attachmentLimit = 2 * 1024 * 1024;
 
+// Validate once per in-memory revision, never retain a second binary copy.
+final _readable = Expando<({Object? data, Object? size, bool ok})>();
+bool hasAttachmentData(JsonObject file) {
+  final last = _readable[file];
+  if (last != null &&
+      identical(last.data, file['data']) &&
+      last.size == file['size']) {
+    return last.ok;
+  }
+  var ok = false;
+  try {
+    final length = attachmentBytes(file).length;
+    ok = file['size'] == null || file['size'] == length;
+  } on FormatException {
+    ok = false;
+  }
+  _readable[file] = (data: file['data'], size: file['size'], ok: ok);
+  return ok;
+}
+
 JsonObject makeAttachment({
   required String id,
   required String name,
@@ -53,8 +73,17 @@ Uint8List attachmentBytes(JsonObject file) {
   return bytes;
 }
 
-bool linkedFile(JsonObject file, Iterable<JsonObject> notes) => notes.any((n) {
+bool linkedFile(
+  JsonObject file,
+  Iterable<JsonObject> notes, {
+  String? projectId,
+}) => notes.any((n) {
   final body = n['body'] as String? ?? '';
+  if (projectId != null) {
+    final ref =
+        '[[file:${Uri.encodeComponent(projectId)}:${Uri.encodeComponent(file['id'].toString())}';
+    if (body.contains('$ref|') || body.contains('$ref]]')) return true;
+  }
   return body.contains("[[${file['name']}]]") ||
       body.contains("[[file:${file['id']}|") ||
       body.contains("[[file:${file['id']}]]");

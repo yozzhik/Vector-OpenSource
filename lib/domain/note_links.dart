@@ -57,6 +57,18 @@ typedef LabGraphData = ({List<LabTarget> nodes, List<(String, String)> edges});
 String qualifiedLabId(LabTarget target) =>
     '${target.type.name}:${Uri.encodeComponent(target.project['id'].toString())}:${Uri.encodeComponent(target.id)}';
 
+String labReference(LabTarget target) {
+  final cleaned = target.title.replaceAll(RegExp(r'[\[\]|\r\n]'), '').trim();
+  final label = cleaned.isEmpty ? 'Без названия' : cleaned;
+  final address = switch (target.type) {
+    LabTargetType.stage ||
+    LabTargetType.note ||
+    LabTargetType.file => qualifiedLabId(target),
+    _ => '${target.type.name}:${target.id}',
+  };
+  return '[[$address|$label]]';
+}
+
 final typedLabId = RegExp(r'^(note|stage|project|task|file):');
 
 String labNorm(String value) => value.toLowerCase().replaceAll('ё', 'е');
@@ -319,7 +331,9 @@ class NoteLinks {
     for (final t in _allTargets(project)) {
       final idKey = '${t.type.name}:${t.id}';
       ids.putIfAbsent(idKey, () => t);
-      if (t.type == LabTargetType.note || t.type == LabTargetType.stage) {
+      if (t.type == LabTargetType.note ||
+          t.type == LabTargetType.stage ||
+          t.type == LabTargetType.file) {
         ids[qualifiedLabId(t)] = t;
       }
       names.putIfAbsent(labNorm(t.title), () => t);

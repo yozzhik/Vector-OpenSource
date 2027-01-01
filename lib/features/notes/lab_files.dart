@@ -3,8 +3,11 @@ import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../../data/attachment_history.dart';
+import '../../data/local_import_file.dart';
+import '../../domain/task_center.dart' show TaskActionTarget;
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../shared/vector_dialog.dart';
@@ -20,16 +23,136 @@ part 'lab_file_versions.dart';
 /// chosen path, or null when the dialog was cancelled.
 Future<String?> saveAttachmentToDisk(
   JsonObject file, {
+  String? directory,
+  WorkspaceStore? store,
+  bool Function()? available,
   Future<String?> Function(String name)? pickPath,
 }) async {
+  final doc = store?.document;
+  final space = doc?.data['activeWs'];
+  bool current() {
+    if (available?.call() == false ||
+        file['hidden'] == true ||
+        file['archived'] == true) {
+      return false;
+    }
+    if (doc == null) return true;
+    if (!identical(store?.document, doc) || doc.data['activeWs'] != space) {
+      return false;
+    }
+    return (doc.data['projects'] as List).whereType<JsonObject>().any(
+      (p) =>
+          p['hidden'] != true &&
+          p['archived'] != true &&
+          p['members'] is List &&
+          (p['members'] as List).contains('me') &&
+          p['attachments'] is List &&
+          identical(
+            (p['attachments'] as List)
+                .whereType<JsonObject>()
+                .where((f) => f['id'] == file['id'])
+                .singleOrNull,
+            file,
+          ),
+    );
+  }
+
+  if (!current() || !hasAttachmentData(file)) {
+    throw const FormatException('Нет доступа к содержимому файла.');
+  }
+  final snapshot = <String, dynamic>{
+    'data': file['data'],
+    'size': file['size'],
+  };
   final name = file['name'].toString().replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
   final path = pickPath != null
       ? await pickPath(name)
       : (await getSaveLocation(suggestedName: name))?.path;
   if (path == null) return null;
-  await XFile.fromData(attachmentBytes(file), name: name).saveTo(path);
+  if (!current() || snapshot['data'] != file['data']) {
+    throw const FormatException('Вложение изменилось. Повторите сохранение.');
+  }
+  await _writeLabCopy(path, store?.directory.path ?? directory, name, snapshot);
   return path;
 }
+
+bool canAddLabFiles(JsonObject project, JsonObject? data) =>
+    project['hidden'] != true &&
+    project['archived'] != true &&
+    project['readOnly'] != true &&
+    project['readonly'] != true &&
+    (data == null ||
+        (TaskActionTarget.canWriteWorkspace(data) &&
+            project['members'] is List &&
+            (project['members'] as List).contains('me') &&
+            identical(
+              (data['projects'] as List)
+                  .whereType<JsonObject>()
+                  .where((p) => p['id'] == project['id'])
+                  .singleOrNull,
+              project,
+            )));
+
+/// Copy selected files into project storage once. A duplicate display name
+/// must never redirect an existing name-based embed.
+Future<({List<JsonObject> added, int skipped})> readLabFiles(
+  List<String> paths, {
+  required String? folder,
+  required int order,
+  required List<String> existing,
+}) => WorkspaceStore.runIsolated(() {
+  final used = existing.map((s) => s.trim().toLowerCase()).toSet();
+  final added = <JsonObject>[];
+  int skipped = 0;
+  for (final path in paths) {
+    final ext = p.extension(path);
+    validateLocalFile(path, ext.toLowerCase());
+    final handle = File(path).openSync();
+    try {
+      validateLocalFile(path, ext.toLowerCase());
+      final length = handle.lengthSync();
+      if (length > attachmentLimit) {
+        skipped++;
+        continue;
+      }
+      final bytes = handle.readSync(length);
+      if (bytes.length != length || handle.lengthSync() != length) {
+        throw const FormatException('Файл изменился во время чтения.');
+      }
+      final stem = p.basenameWithoutExtension(path);
+      var name = p.basename(path), suffix = 2;
+      while (!used.add(name.trim().toLowerCase())) {
+        name = '$stem (${suffix++})$ext';
+      }
+      added.add(
+        makeAttachment(
+          id: newEntityId('a'),
+          name: name,
+          bytes: bytes,
+          folder: folder,
+          order: order,
+        ),
+      );
+      order += 1000;
+    } finally {
+      handle.closeSync();
+    }
+  }
+  return (added: added, skipped: skipped);
+});
+
+Future<void> _writeLabCopy(
+  String path,
+  String? directory,
+  String name,
+  JsonObject file,
+) => WorkspaceStore.runIsolated(() {
+  final bytes = attachmentBytes(file);
+  if (file['size'] != null && bytes.length != file['size']) {
+    throw const FormatException('Данные файла недоступны или повреждены.');
+  }
+  writeNewLocalFile(path, directory, p.extension(name).toLowerCase(), bytes);
+});
 
 class LabFiles extends StatefulWidget {
   const LabFiles({
@@ -72,42 +195,45 @@ class _LabFilesState extends State<LabFiles> {
   Future<void> pick() async {
     setState(() => busy = true);
     try {
-      final selected = await openFiles();
-      if (!mounted || selected.isEmpty) return;
-      final added = <JsonObject>[], rejected = <String>[];
-      var order = widget.nextOrder();
+      final project = widget.project;
+      final doc = widget.store?.document;
+      final space = doc?.data['activeWs'];
       final folder = widget.folder;
-      for (final file in selected) {
-        if (await file.length() > attachmentLimit) {
-          rejected.add(file.name);
-          continue;
-        }
-        added.add(
-          makeAttachment(
-            id: newEntityId('a'),
-            name: file.name,
-            bytes: await file.readAsBytes(),
-            folder: folder,
-            order: order,
-          ),
-        );
-        order += 1000;
-      }
-      if (!mounted) return;
-      if (rejected.isNotEmpty) {
-        notify('Слишком большие файлы: ${rejected.join(', ')}. Лимит — 2 МБ.');
-      }
+      final list = project['attachments'];
+      final names = files.map((f) => f['name'].toString()).toList();
+      bool allowed() =>
+          mounted &&
+          identical(widget.project, project) &&
+          identical(widget.store?.document, doc) &&
+          doc?.data['activeWs'] == space &&
+          TickerMode.valuesOf(context).enabled &&
+          widget.folder == folder &&
+          identical(project['attachments'], list) &&
+          files.length == names.length &&
+          names.indexed.every((entry) => files[entry.$1]['name'] == entry.$2) &&
+          canAddLabFiles(project, doc?.data);
+      if (!allowed()) return;
+      final selected = await openFiles();
+      if (selected.isEmpty || !allowed()) return;
+      final result = await readLabFiles(
+        [for (final f in selected) f.path],
+        folder: folder,
+        order: widget.nextOrder(),
+        existing: names,
+      );
+      if (!allowed()) return;
+      final added = result.added;
       if (added.isNotEmpty) {
-        final list = files;
         final ok = await widget.commit(
           () => list.addAll(added),
           () => list.removeWhere(added.contains),
         );
-        if (ok && mounted) {
-          setState(() => filter = 0);
-          notify('Прикреплено файлов: ${added.length}');
-        }
+        if (!mounted || !ok || !identical(project, widget.project)) return;
+        setState(() => filter = 0);
       }
+      notify(
+        'Прикреплено файлов: ${added.length}${result.skipped == 0 ? '' : '. Пропущено свыше 2 МиБ: ${result.skipped}'}',
+      );
     } catch (e) {
       notify('Не удалось прочитать файл');
     } finally {
@@ -117,7 +243,16 @@ class _LabFilesState extends State<LabFiles> {
 
   Future<void> save(JsonObject file) async {
     try {
-      await saveAttachmentToDisk(file);
+      final origin = widget.project;
+      await saveAttachmentToDisk(
+        file,
+        store: widget.store,
+        available: () =>
+            mounted &&
+            identical(origin, widget.project) &&
+            files.contains(file) &&
+            TickerMode.valuesOf(context).enabled,
+      );
     } catch (e) {
       notify('Не удалось сохранить файл. $e');
     }
@@ -230,7 +365,7 @@ class _LabFilesState extends State<LabFiles> {
         .where(
           (f) => switch (filter) {
             1 => f['ownerId'] == 'me',
-            2 => linkedFile(f, notes),
+            2 => linkedFile(f, notes, projectId: widget.project['id']),
             3 => f['starred'] == true,
             _ => true,
           },
@@ -534,7 +669,14 @@ class _LabFilesState extends State<LabFiles> {
                 ),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              onPressed: busy ? null : pick,
+              onPressed:
+                  busy ||
+                      !canAddLabFiles(
+                        widget.project,
+                        widget.store?.document.data,
+                      )
+                  ? null
+                  : pick,
               icon: const VectorIcon(Icons.upload, size: 14),
               label: const Text('Прикрепить'),
             ),

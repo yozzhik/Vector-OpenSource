@@ -233,6 +233,7 @@ extension _LabEditor on _ProjectNotesState {
   );
 
   void _markTyping() {
+    _undoVersion = null;
     final note = editingNote;
     final book = widget.store?.recovery;
     if (book != null && note != null && _canEditNote(note)) {
@@ -264,6 +265,17 @@ extension _LabEditor on _ProjectNotesState {
 
   KeyEventResult _suggestionKey(FocusNode _, KeyEvent event) {
     final kb = HardwareKeyboard.instance;
+    if (_undoVersion != null &&
+        kb.isControlPressed &&
+        !kb.isShiftPressed &&
+        !kb.isAltPressed &&
+        !kb.isMetaPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyZ &&
+        !_composing &&
+        event is! KeyUpEvent) {
+      if (event is KeyDownEvent) _undoRestore();
+      return KeyEventResult.handled;
+    }
     if (event is KeyUpEvent ||
         !editing ||
         live ||
@@ -373,14 +385,7 @@ extension _LabEditor on _ProjectNotesState {
     }
     if (text.startsWith(']]', end)) end += 2;
     suggestTimer?.cancel();
-    final clean = target.title.replaceAll(RegExp(r'[\[\]|\r\n]'), '').trim();
-    final title = clean.isEmpty ? 'Без названия' : clean;
-    final qualified =
-        target.type == LabTargetType.stage || target.type == LabTargetType.note;
-    final address = qualified
-        ? qualifiedLabId(target)
-        : '${target.type.name}:${target.id}';
-    final insert = '[[$address|$title]]';
+    final insert = labReference(target);
     final next = text.replaceRange(start, end, insert);
     bodyCtrl.value = TextEditingValue(
       text: next,
@@ -616,11 +621,13 @@ extension _LabEditor on _ProjectNotesState {
   }
 
   Future<void> _closeEditor() async {
+    if (_writingVersion) return;
     if (!await _flushDraft() || !mounted || !_draftMatches()) return;
     _cancelTimers();
     _refresh(() {
       _matches = null;
       editing = false;
+      _undoVersion = null;
       editingNote = null;
       live = false;
       split = false;
@@ -689,6 +696,7 @@ extension _LabEditor on _ProjectNotesState {
     final color = _color;
     final title = TextField(
       key: const ValueKey('note-title-input'),
+      readOnly: _writingVersion,
       controller: titleCtrl,
       maxLines: 2,
       minLines: 1,
@@ -796,71 +804,103 @@ extension _LabEditor on _ProjectNotesState {
               height: 32,
               child: Row(
                 children: [
-                  Flexible(
-                    flex: 3,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Tooltip(
-                        message: 'Сохранить сейчас · Ctrl+S',
-                        child: TextFieldTapRegion(
-                          child: InkWell(
-                            key: const ValueKey('lab-save-now'),
-                            onTap: _flushDraft,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 5),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  VectorIcon(
-                                    switch (status) {
-                                      'Сохранено' => Icons.check_circle_outline,
-                                      'Ошибка сохранения' ||
-                                      'Нет доступа для записи' =>
-                                        Icons.error_outline,
-                                      'Сохранение…' ||
-                                      'Черновик' => Icons.edit_outlined,
-                                      _ => Icons.save_outlined,
-                                    },
-                                    size: 15,
-                                    color: color(_saveTint),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      status,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: color(_saveTint),
+                  if (_undoVersion != null && !live) ...[
+                    Flexible(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _undoFailed ? 'Ошибка отмены' : 'Восстановлено',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: color(
+                              _undoFailed
+                                  ? VectorColor.danger
+                                  : VectorColor.text2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextFieldTapRegion(
+                      child: _labButton(
+                        'Отменить · Ctrl+Z',
+                        pressed: true,
+                        onPressed: _writingVersion ? null : _undoRestore,
+                      ),
+                    ),
+                  ] else ...[
+                    Flexible(
+                      flex: 3,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Tooltip(
+                          message: 'Сохранить сейчас · Ctrl+S',
+                          child: TextFieldTapRegion(
+                            child: InkWell(
+                              key: const ValueKey('lab-save-now'),
+                              onTap: _flushDraft,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 5,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    VectorIcon(
+                                      switch (status) {
+                                        'Сохранено' =>
+                                          Icons.check_circle_outline,
+                                        'Ошибка сохранения' ||
+                                        'Нет доступа для записи' =>
+                                          Icons.error_outline,
+                                        'Сохранение…' ||
+                                        'Черновик' => Icons.edit_outlined,
+                                        _ => Icons.save_outlined,
+                                      },
+                                      size: 15,
+                                      color: color(_saveTint),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        status,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: color(_saveTint),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      switch (status) {
-                        'Ошибка сохранения' => 'Повторить · Ctrl+S',
-                        'Сохранение…' || 'Черновик' => 'Черновик · Ctrl+S',
-                        _ => 'Ctrl+S',
-                      },
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: color(VectorColor.text3),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        switch (status) {
+                          'Ошибка сохранения' => 'Повторить · Ctrl+S',
+                          'Сохранение…' || 'Черновик' => 'Черновик · Ctrl+S',
+                          _ => 'Ctrl+S',
+                        },
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: color(VectorColor.text3),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   const Spacer(),
                   Tooltip(
                     message: 'Сохранить и перейти к чтению · Ctrl+Enter',
@@ -881,6 +921,7 @@ extension _LabEditor on _ProjectNotesState {
       constraints: BoxConstraints(minHeight: minHeight),
       child: TextField(
         key: const ValueKey('note-body-input'),
+        readOnly: _writingVersion,
         scrollController: _bodyScroll,
         contextMenuBuilder: (_, field) =>
             quoteMenu(field, widget.showNoteTask == null ? null : _fromEditor),

@@ -24,6 +24,8 @@ import '../../shared/vector_icon.dart';
 import '../../shared/vector_palette.dart';
 import '../../data/vector_document.dart';
 import '../../domain/note_links.dart';
+import '../../domain/note_comparison.dart';
+import '../../domain/attachments.dart' show hasAttachmentData;
 import '../../domain/note_search.dart';
 import '../../domain/task_center.dart' show TaskActionTarget;
 import '../../domain/note_markdown.dart';
@@ -41,6 +43,7 @@ import 'lab_files.dart';
 part 'lab_editor.dart';
 part 'lab_link_composer.dart';
 part 'lab_history.dart';
+part 'lab_note_files.dart';
 part 'lab_outline.dart';
 part 'lab_backlinks.dart';
 part 'lab_split_preview.dart';
@@ -230,6 +233,10 @@ class _ProjectNotesState extends State<ProjectNotes>
   // Inline editor state.
   bool editing = false;
   bool _historyOpen = false;
+  bool _pickingFiles = false, _writingVersion = false;
+  NoteRestore? _undoVersion;
+  bool _undoFailed = false;
+  VoidCallback? _closeRestoreError;
   bool _outlineOpen = false;
   int _liveJump = 0;
   NoteHistory _history = NoteHistory();
@@ -354,7 +361,9 @@ class _ProjectNotesState extends State<ProjectNotes>
     if (widget.reveal != oldWidget.reveal && widget.reveal != null) {
       _revealQuote(widget.reveal!);
     }
-    if (widget.current?['id'] != oldWidget.current?['id']) {
+    if (!identical(widget.current, oldWidget.current) ||
+        !identical(widget.project, oldWidget.project)) {
+      _undoVersion = null;
       _matches = null;
       _returnToTask = null;
       _atLink = null;

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +25,82 @@ class _Store extends Fake implements WorkspaceStore {
   Stream<void> get changes => const Stream.empty();
 }
 
+class _PendingChooser extends FileSelectorPlatform {
+  bool called = false;
+  final picked = Completer<List<XFile>>();
+  @override
+  Future<List<XFile>> openFiles({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) {
+    called = true;
+    return picked.future;
+  }
+}
+
 void main() {
+  testWidgets(
+    'A pending picker cannot attach to a different project or a replacement document with the same IDs',
+    (t) async {
+      final old = FileSelectorPlatform.instance;
+      final chooser = _PendingChooser();
+      FileSelectorPlatform.instance = chooser;
+      addTearDown(() => FileSelectorPlatform.instance = old);
+      final store = _Store();
+      final data = store.document.data;
+      final JsonObject a = data['projects'].first;
+      final JsonObject b = jsonDecode(jsonEncode(a))..['id'] = 'other';
+      data['projects'].add(b);
+      var project = a;
+      var writes = 0;
+      late StateSetter update;
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (_, set) {
+                update = set;
+                return ProjectNotes(
+                  store: store,
+                  project: project,
+                  current: project['notes'][0],
+                  projects: [a, b],
+                  tasks: const [],
+                  select: (_) {},
+                  openNote: (_, _) {},
+                  openTarget: (_) {},
+                  commit: (change, rollback) async {
+                    writes++;
+                    change();
+                    return true;
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Редактировать'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Прикрепить к заметке · Ctrl+Shift+U'));
+      await t.pump();
+      expect(chooser.called, isTrue);
+      update(() => project = b);
+      await t.pumpAndSettle();
+      chooser.picked.complete([XFile('never-read.txt')]);
+      await t.pumpAndSettle();
+      expect(writes, 0);
+      for (final p in [a, b]) {
+        expect(p['notes'].first['body'], original);
+        expect(p['attachments'] ?? [], isEmpty);
+      }
+      expect(find.text('Редактировать'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   test(
     'Blocked disk rolls back the restored body and checkpoint together',
     () async {

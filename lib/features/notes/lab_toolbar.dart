@@ -258,6 +258,21 @@ extension _LabToolbar on _ProjectNotesState {
               ),
             if (materials && edit && widget.showNoteTask != null)
               _selectionButton(),
+            if (materials && edit && widget.store != null && !live)
+              TextFieldTapRegion(
+                child: _iconButton(
+                  tooltip: 'Сравнить версии · Ctrl+Shift+H',
+                  icon: const VectorIcon(Icons.history, size: 18),
+                  onPressed: () => _openHistory(note),
+                  size: 30,
+                ),
+              ),
+            if (materials &&
+                edit &&
+                !live &&
+                note['mdImport'] == null &&
+                widget.store != null)
+              _attachmentButton(),
             if (materials && note != null)
               if (edit)
                 Tooltip(

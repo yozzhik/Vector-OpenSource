@@ -23,6 +23,19 @@ extension _LabNavigation on _ProjectNotesState {
         kb.isShiftPressed &&
         !kb.isAltPressed &&
         !kb.isMetaPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyU &&
+        section == 0 &&
+        editing &&
+        !live &&
+        editingNote?['mdImport'] == null &&
+        widget.store != null) {
+      _attachFiles();
+      return true;
+    }
+    if (kb.isControlPressed &&
+        kb.isShiftPressed &&
+        !kb.isAltPressed &&
+        !kb.isMetaPressed &&
         event.logicalKey == LogicalKeyboardKey.keyB &&
         section == 0 &&
         widget.current != null) {

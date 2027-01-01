@@ -123,6 +123,8 @@ class NoteHistoryReview {
         active['activeWs'] == space &&
         project['hidden'] != true &&
         project['archived'] != true &&
+        note['hidden'] != true &&
+        note['archived'] != true &&
         project['members'] is List &&
         (project['members'] as List).contains('me') &&
         unique(active['projects'], projectId, project) &&
@@ -130,5 +132,33 @@ class NoteHistoryReview {
         note['body'] == body &&
         note['updated'] == updated &&
         identical(history, note[NoteHistory.field]);
+  }
+}
+
+/// Keep only references to text and the previous immutable checkpoint list.
+/// Undo can recover even the oldest entry evicted at the twelve-version cap.
+class NoteRestore {
+  NoteRestore(NoteHistoryReview before, String text)
+    : _before = before,
+      _revert = NoteHistory().write(before.note, text, restore: true),
+      applied = NoteHistoryReview(before.data, before.project, before.note);
+
+  final NoteHistoryReview _before, applied;
+  final void Function() _revert;
+  String get original => _before.body?.toString() ?? '';
+  bool current(JsonObject data) => applied.current(data);
+  void rollback() => _revert();
+
+  void Function() undo(JsonObject data) {
+    if (!current(data)) throw StateError('Версия изменилась');
+    _revert();
+    return () {
+      if (!_before.current(data)) return;
+      applied.note.addAll({
+        'body': applied.body,
+        'updated': applied.updated,
+        NoteHistory.field: applied.history,
+      });
+    };
   }
 }
