@@ -45,6 +45,7 @@
 | Список заметок, размеры панели и оглавление в режиме чтения | `lib/features/notes/lab_library.dart`, `lib/features/notes/lab_layout.dart`, `lib/features/notes/lab_reader.dart`, `lib/app/working_tabs.dart` |
 | Лаборатория, дерево и редактор | `lib/features/notes/project_notes.dart`, `lab_navigation.dart`, `lab_tree.dart`, `lab_editor.dart`, `lab_toolbar.dart`, `lab_outline.dart` |
 | Обратные ссылки, разрешение целей и переход к абзацу | `lib/domain/note_links.dart`, `lib/domain/note_mentions.dart`, `lib/features/notes/lab_backlinks.dart`, `lib/features/notes/note_preview.dart`, `lib/features/notes/lab_outline.dart` |
+| Подбор по `[[`, переход из редактора и возврат к курсору | `lib/features/notes/lab_link_composer.dart`, `lib/features/notes/lab_editor.dart`, `lib/features/notes/lab_menu.dart`, `test/note_links_test.dart`, `test/lab_backlinks_flow_test.dart`, `integration_test/note_links_windows_test.dart` |
 | Проверки обратных ссылок, доступа и переходов между проектами | `test/note_mentions_test.dart`, `test/lab_backlinks_flow_test.dart` |
 | Поиск в заметках и переход к совпадению | `lib/domain/note_search.dart`, `lib/features/notes/lab_search.dart`, `lib/features/notes/lab_matches.dart`, `lib/app/shell_content.dart`, `lib/app/shell_navigation.dart` |
 | Проверки поиска и сохранения заметок | `test/note_search_test.dart`, `test/lab_search_flow_test.dart` |

@@ -458,6 +458,12 @@ class LabBlockView extends StatelessWidget {
             ? null
             : links!.resolveTarget(project!, targetName);
         final resolved = target != null || links == null;
+        final missing = !resolved && targetName.startsWith('note:');
+        final description = missing
+            ? 'Заметка недоступна · Ссылка сохранена'
+            : target?.type == LabTargetType.note && target!.title != span.text
+            ? target.title
+            : '';
         final label = Text(
           span.text,
           style: TextStyle(
@@ -477,31 +483,42 @@ class LabBlockView extends StatelessWidget {
         );
         final active = resolved
             ? onOpen != null && target != null
-            : onNewLink != null;
+            : !missing && onNewLink != null;
         return WidgetSpan(
           alignment: PlaceholderAlignment.baseline,
           baseline: TextBaseline.alphabetic,
-          child: MouseRegion(
-            cursor: active ? SystemMouseCursors.click : SystemMouseCursors.text,
-            child: GestureDetector(
-              onTapDown: (d) => lastLabTapPosition = d.globalPosition,
-              onTap: active
-                  ? () => resolved
-                        ? _follow(context, target!, targetName)
-                        : onNewLink!(targetName)
-                  : null,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 1),
-                decoration: resolved
-                    ? BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: color(VectorColor.accentLine),
-                          ),
-                        ),
-                      )
-                    : null,
-                child: label,
+          child: Semantics(
+            link: active,
+            enabled: active,
+            hint: description.isEmpty ? null : description,
+            child: Tooltip(
+              message: description,
+              excludeFromSemantics: true,
+              child: MouseRegion(
+                cursor: active
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.text,
+                child: GestureDetector(
+                  onTapDown: (d) => lastLabTapPosition = d.globalPosition,
+                  onTap: active
+                      ? () => resolved
+                            ? _follow(context, target!, targetName)
+                            : onNewLink!(targetName)
+                      : null,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    decoration: resolved
+                        ? BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: color(VectorColor.accentLine),
+                              ),
+                            ),
+                          )
+                        : null,
+                    child: label,
+                  ),
+                ),
               ),
             ),
           ),

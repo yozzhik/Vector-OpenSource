@@ -466,7 +466,16 @@ extension _LabMenu on _ProjectNotesState {
       }
       final index = notes.indexOf(item);
       if (index < 0) return;
+      final origin = widget.project;
+      final document = widget.store?.document;
+      final space = document?.data['activeWs'];
+      bool stillHere() =>
+          mounted &&
+          identical(widget.project, origin) &&
+          identical(widget.store?.document, document) &&
+          document?.data['activeWs'] == space;
       final wasCurrent = widget.current?['id'] == item['id'];
+      final back = wasCurrent ? _deletionOrigin(item) : null;
       if (identical(editingNote, item)) {
         _cancelTimers();
         editing = false;
@@ -482,16 +491,40 @@ extension _LabMenu on _ProjectNotesState {
         () => notes.removeAt(index),
         () => notes.insert(index.clamp(0, notes.length), item),
       );
-      if (!ok || !mounted) return;
+      if (!ok || !stillHere()) return;
       if (wasCurrent) {
-        widget.select(notes.firstOrNull?['id'] as String? ?? '');
+        bool available(NoteMention row) =>
+            row.source.note['body'] == row.body &&
+            row.source.note['id'] == row.id &&
+            _canEditNote(row.source.note);
+        if (back != null && available(back.row)) {
+          widget.select(back.row.id as String);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (stillHere() &&
+                _visible &&
+                !editing &&
+                identical(widget.current, back.row.source.note) &&
+                available(back.row)) {
+              _revealMention(back.row, back.caret);
+            }
+          });
+        } else {
+          widget.select(notes.firstOrNull?['id'] as String? ?? '');
+        }
       }
       _notify(
-        'Заметка «${_trimChars(title, 36)}» удалена',
+        back == null
+            ? 'Заметка «${_trimChars(title, 36)}» удалена'
+            : 'Заметка удалена. Ссылка сохранена.',
         action: SnackBarAction(
           label: 'Отменить',
           onPressed: () {
-            if (notes.contains(item)) return;
+            if (!stillHere() ||
+                !_canWriteProject ||
+                _locked(item) ||
+                notes.any((n) => n['id'] == item['id'])) {
+              return;
+            }
             widget.commit(
               () => notes.insert(index.clamp(0, notes.length), item),
               () => notes.remove(item),
@@ -642,7 +675,7 @@ extension _LabMenu on _ProjectNotesState {
     if (mounted) _refresh(() {});
   }
 
-  Future<void> _activateTarget(LabTarget target) async {
+  Future<void> _activateTarget(LabTarget target, {_AtLink? fromEditor}) async {
     if (!mounted || !TickerMode.valuesOf(context).enabled) return;
     final original = widget.current;
     final document = widget.store?.document;
@@ -676,6 +709,7 @@ extension _LabMenu on _ProjectNotesState {
       return;
     }
     if (target.type == LabTargetType.note) {
+      if (fromEditor != null) _rememberSource(fromEditor, target);
       if (identical(target.project, widget.project)) {
         if (target.id != widget.current?['id']) widget.select(target.id);
       } else {

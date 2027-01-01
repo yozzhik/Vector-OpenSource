@@ -136,6 +136,41 @@ bool sameLabSources(List<Object?> a, List<Object?> b) {
 
 final labWikiLink = RegExp(r'\[\[([^\]|]+)(?:\|[^\]]+)?\]\]');
 
+/// A title-only lookup for the editor. Each target occurs once in each
+/// character bucket, in the same project-first order as the link resolver.
+/// An empty prefix reads just the visible rows. Refinements never read bodies.
+class _LabTitleIndex {
+  _LabTitleIndex(this.rows) {
+    for (final (i, row) in rows.indexed) {
+      final name = labNorm(row.title);
+      names.add(name);
+      for (final unit in name.codeUnits.toSet()) {
+        (letters[unit] ??= []).add(i);
+      }
+    }
+  }
+  final List<LabTarget> rows;
+  final names = <String>[];
+  final letters = <int, List<int>>{};
+
+  Iterable<LabTarget> matches(String query) sync* {
+    final q = labNorm(query);
+    if (q.isEmpty) {
+      yield* rows;
+      return;
+    }
+    List<int>? smallest;
+    for (final unit in q.codeUnits) {
+      final hits = letters[unit];
+      if (hits == null) return;
+      if (smallest == null || hits.length < smallest.length) smallest = hits;
+    }
+    for (final i in smallest!) {
+      if (names[i].contains(q)) yield rows[i];
+    }
+  }
+}
+
 /// Resolves Markdown wiki links against projects, notes, stages, tasks and
 /// files of every project. Rules follow buildLabTargets/resolveLink in
 /// the original Vector notes implementation.
@@ -247,6 +282,26 @@ class NoteLinks {
       }
     }
     return list;
+  }
+
+  final _suggestions = <JsonObject, _LabTitleIndex>{};
+
+  List<LabTarget> suggest(JsonObject project, String query) {
+    final index = _suggestions[project] ??= _LabTitleIndex(
+      targetsFrom(project),
+    );
+    return index
+        .matches(query)
+        .where((row) {
+          if (!workspace) return true;
+          final members = row.project['members'];
+          return _available(row.project) &&
+              members is List &&
+              members.contains('me') &&
+              (row.item == null || _available(row.item!));
+        })
+        .take(8)
+        .toList();
   }
 
   List<LabTarget> targetsFrom(JsonObject project) =>

@@ -16,6 +16,7 @@ extension _LabEditor on _ProjectNotesState {
       _holdQuoteDraft = false;
       editing = true;
       _history = NoteHistory();
+      _atLink = null;
       editingNote = note;
       titleCtrl.text = note['title']?.toString() ?? '';
       bodyCtrl.text = note['body']?.toString() ?? '';
@@ -180,6 +181,7 @@ extension _LabEditor on _ProjectNotesState {
 
   void _onBodyFocus() {
     if (bodyFocus.hasFocus) lastEditorFocus = bodyFocus;
+    _scheduleSuggestions();
     if (!bodyFocus.hasFocus &&
         editing &&
         !_pickingLocation &&
@@ -258,57 +260,14 @@ extension _LabEditor on _ProjectNotesState {
 
   void _onBodyInput() {
     _markTyping();
-    _scheduleSuggestions();
-  }
-
-  void _scheduleSuggestions() {
-    suggestTimer?.cancel();
-    suggestTimer = Timer(const Duration(milliseconds: 120), _updateSuggestions);
-  }
-
-  void _updateSuggestions() {
-    if (!mounted) return;
-    final text = bodyCtrl.text;
-    final selection = bodyCtrl.selection;
-    final end = selection.isValid && selection.baseOffset >= 0
-        ? selection.baseOffset.clamp(0, text.length)
-        : text.length;
-    final start = end >= 2 ? text.lastIndexOf('[[', end - 2) : -1;
-    var next = const <LabTarget>[];
-    var validStart = -1;
-    if (start >= 0) {
-      final q = text.substring(start + 2, end);
-      if (!q.contains(']') && !q.contains('\n')) {
-        validStart = start;
-        final links = _workspaceLinks();
-        next = links
-            .targetsFrom(widget.project)
-            .where((t) => labNorm(t.title).contains(labNorm(q)))
-            .take(8)
-            .toList();
-      }
-    }
-    final same =
-        end == suggestEnd &&
-        validStart == suggestStart &&
-        next.length == suggestions.length &&
-        next.every((t) => suggestions.any((s) => s.key == t.key));
-    if (same || validStart < 0 && suggestStart < 0 && suggestions.isEmpty) {
-      return;
-    }
-    _refresh(() {
-      _choice = 0;
-      suggestStart = validStart;
-      suggestEnd = end;
-      suggestions = next;
-    });
   }
 
   KeyEventResult _suggestionKey(FocusNode _, KeyEvent event) {
     final kb = HardwareKeyboard.instance;
     if (event is KeyUpEvent ||
         !editing ||
-        suggestions.isEmpty ||
+        live ||
+        kb.isMetaPressed ||
         !bodyCtrl.value.composing.isCollapsed ||
         kb.isControlPressed ||
         kb.isShiftPressed ||
@@ -316,9 +275,29 @@ extension _LabEditor on _ProjectNotesState {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.f12 ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.tab ||
+        key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final close =
+          key == LogicalKeyboardKey.tab &&
+          bodyCtrl.selection.isValid &&
+          bodyCtrl.text.startsWith(']]', bodyCtrl.selection.extentOffset);
+      if (suggestTimer?.isActive == true || close) {
+        suggestTimer?.cancel();
+        _updateSuggestions(completeClosed: close);
+      }
+    }
+    if (key == LogicalKeyboardKey.f12 && _atLink != null) {
+      if (event is KeyDownEvent) _openAtCaret();
+      return KeyEventResult.handled;
+    }
+    if (suggestions.isEmpty) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.escape) {
-      suggestTimer?.cancel();
-      _refresh(() => suggestions = const []);
+      _dismissLinks();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter ||
@@ -333,11 +312,10 @@ extension _LabEditor on _ProjectNotesState {
         key != LogicalKeyboardKey.arrowUp) {
       return KeyEventResult.ignored;
     }
-    _refresh(
-      () => _choice =
-          (_choice + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)) %
-          suggestions.length,
-    );
+    _choice =
+        (_choice + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)) %
+        suggestions.length;
+    _linkRevision.value++;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _chosenLink.currentContext;
       if (ctx != null && mounted) {
@@ -367,8 +345,13 @@ extension _LabEditor on _ProjectNotesState {
   }
 
   void _insertSuggestion(LabTarget target) {
-    if (!_canWriteProject || !_workspaceLinks().containsTarget(target)) {
-      _refresh(() => suggestions = const []);
+    if (!_canWriteProject ||
+        editingNote == null ||
+        !_canEditNote(editingNote!) ||
+        editingNote?['mdImport'] != null ||
+        _composing ||
+        !_workspaceLinks().containsTarget(target)) {
+      _dismissLinks();
       _notify('Объект удалён или больше недоступен');
       return;
     }
@@ -378,25 +361,22 @@ extension _LabEditor on _ProjectNotesState {
     final start = end >= 2 ? text.lastIndexOf('[[', end - 2) : -1;
     if (start < 0 ||
         start != suggestStart ||
+        end != suggestEnd ||
         !selection.isCollapsed ||
+        !_prose(text, start) ||
+        !_links!
+            .suggest(widget.project, text.substring(start + 2, end))
+            .contains(target) ||
         text.substring(start + 2, end).contains(RegExp(r'[\]\n]'))) {
-      _refresh(() => suggestions = const []);
+      _dismissLinks();
       return;
     }
     if (text.startsWith(']]', end)) end += 2;
     suggestTimer?.cancel();
-    final title = target.title.replaceAll(RegExp(r'[\]|]'), '');
+    final clean = target.title.replaceAll(RegExp(r'[\[\]|\r\n]'), '').trim();
+    final title = clean.isEmpty ? 'Без названия' : clean;
     final qualified =
-        target.type == LabTargetType.stage ||
-        target.type == LabTargetType.note &&
-            (!identical(target.project, widget.project) ||
-                widget.projects.any(
-                  (p) =>
-                      !identical(p, widget.project) &&
-                      (p['notes'] as List? ?? const []).any(
-                        (n) => n['id'] == target.id,
-                      ),
-                ));
+        target.type == LabTargetType.stage || target.type == LabTargetType.note;
     final address = qualified
         ? qualifiedLabId(target)
         : '${target.type.name}:${target.id}';
@@ -406,8 +386,9 @@ extension _LabEditor on _ProjectNotesState {
       text: next,
       selection: TextSelection.collapsed(offset: start + insert.length),
     );
-    _refresh(() => suggestions = const []);
+    _dismissLinks();
     _onBodyInput();
+    _updateSuggestions();
     bodyFocus.requestFocus();
   }
 
@@ -809,31 +790,7 @@ extension _LabEditor on _ProjectNotesState {
             _matches != null && !live ? _matchStrip() : const SizedBox.shrink(),
             Divider(height: 14, color: color(VectorColor.stroke2)),
             Expanded(child: live ? _livePane(title, color, links) : panes()),
-            if (suggestions.isNotEmpty)
-              SizedBox(
-                height: 36,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final (i, t) in suggestions.indexed)
-                        Padding(
-                          key: i == _choice ? _chosenLink : null,
-                          padding: const EdgeInsets.only(right: 5),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 270),
-                            child: _labButton(
-                              _targetLabel(t),
-                              secondary: true,
-                              pressed: i == _choice,
-                              onPressed: () => _insertSuggestion(t),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            if (!live) _linkStrip(links),
             Divider(height: 1, color: color(VectorColor.stroke2)),
             SizedBox(
               height: 32,

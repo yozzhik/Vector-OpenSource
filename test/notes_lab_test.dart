@@ -237,7 +237,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(bodyField).controller!.text,
-      'См. [[note:n1|Черновик]]',
+      'См. [[note:${project['id']}:n1|Черновик]]',
     );
 
     // Formatting buttons wrap the selected text.

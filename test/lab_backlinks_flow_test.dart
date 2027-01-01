@@ -160,6 +160,166 @@ class _Book {
 
 void main() {
   testWidgets(
+    'Deleting a link target keeps the reference and the Undo action',
+    (t) async {
+      final book = _Book();
+      const text = 'Заказать [[note:press:proof|оттиски]]';
+      book.first['body'] = text;
+      await book.show(t);
+      await _tap(t, find.byTooltip('Ещё'));
+      await _tap(t, find.text('Удалить заметку'));
+      expect(book.current, same(book.first));
+      expect(find.text('оттиски'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('оттиски'),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.hint == 'Заметка недоступна · Ссылка сохранена',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await _tap(t, find.text('оттиски'));
+      expect(book.current, same(book.first));
+      await _press(t, LogicalKeyboardKey.keyE, ctrl: true);
+      await t.showKeyboard(_body);
+      _editor(t).selection = const TextSelection.collapsed(offset: 23);
+      await t.pumpAndSettle();
+      expect(
+        find.text('Заметка недоступна · Ссылка сохранена'),
+        findsOneWidget,
+      );
+      await _press(t, LogicalKeyboardKey.f12);
+      expect(book.current, same(book.first));
+      await _tap(t, find.text('Отменить'));
+      expect(book.project['notes'], contains(same(book.target)));
+      expect(book.first['body'], text);
+      await t.showKeyboard(_body);
+      await _press(t, LogicalKeyboardKey.f12);
+      expect(book.current, same(book.target));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final change in ['permission', 'reused id']) {
+    testWidgets('Undo cannot reinsert a deleted note after $change changes', (
+      t,
+    ) async {
+      final book = _Book();
+      await book.show(t);
+      await _tap(t, find.byTooltip('Ещё'));
+      await _tap(t, find.text('Удалить заметку'));
+      if (change == 'permission') {
+        book.project['readOnly'] = true;
+      } else {
+        book.project['notes'].add(<String, dynamic>{
+          ...book.target,
+          'title': 'Другой оттиск',
+        });
+      }
+      await _tap(t, find.text('Отменить'));
+      expect(book.project['notes'], isNot(contains(same(book.target))));
+      expect(book.commits, 1);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets(
+    'Composer shows same-folder alternatives, Esc and Tab, skips examples and external links',
+    (t) async {
+      final book = _Book();
+      book.second['folderId'] = 'print';
+      await book.show(t, width: 800, scale: 1.5);
+      await _press(t, LogicalKeyboardKey.keyE, ctrl: true);
+      final option = find.text('Заметка · План выпуска');
+      for (final s in [
+        '`[[План',
+        '~~~\n[[План',
+        '![[План',
+        r'\[[План',
+        '[[План выпуска]]',
+        '[[https://example.invalid]]',
+      ]) {
+        await t.enterText(_body, s);
+        await t.pumpAndSettle();
+        expect(option, findsNothing, reason: s);
+        expect(_key('lab-link-open'), findsNothing);
+        expect(_editor(t).text, s);
+      }
+      await t.enterText(_body, '[[План');
+      await t.pumpAndSettle();
+      expect(option, findsNWidgets(2));
+      expect(
+        find.bySemanticsLabel(
+          RegExp('План выпуска · Издательство / Типография · plan'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(
+          RegExp('План выпуска · Издательство / Типография · cover'),
+        ),
+        findsOneWidget,
+      );
+      await _press(t, LogicalKeyboardKey.escape);
+      expect(option, findsNothing);
+      expect(_editor(t).text, '[[План');
+      await t.enterText(_body, '[[План в');
+      await t.pumpAndSettle();
+      const ambiguous = '[[План выпуска]]';
+      await t.enterText(_body, ambiguous);
+      _editor(t).selection = TextSelection.collapsed(
+        offset: ambiguous.length - 2,
+      );
+      await _press(t, LogicalKeyboardKey.tab);
+      expect(_editor(t).text, ambiguous);
+      expect(option, findsNothing);
+      await t.enterText(_body, 'Здесь [[План в');
+      await _press(t, LogicalKeyboardKey.arrowUp);
+      await _press(t, LogicalKeyboardKey.tab);
+      expect(_editor(t).text, 'Здесь [[note:press:cover|План выпуска]]');
+      expect(option, findsNothing);
+      final open = _key('lab-link-open');
+      await _press(t, LogicalKeyboardKey.tab);
+      expect(t.widget<InkWell>(open).focusNode!.hasFocus, isTrue);
+      await _press(t, LogicalKeyboardKey.enter);
+      expect(book.current, same(book.second));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Failed save leaves the source intact. A different paragraph does not inherit the caret',
+    (t) async {
+      final book = _Book();
+      book.current = book.first;
+      await book.show(t);
+      await _press(t, LogicalKeyboardKey.keyE, ctrl: true);
+      const draft =
+          'Сначала [[note:proof|цвета]]\nПотом [[note:press:proof|пробный оттиск]]';
+      book.fail = true;
+      await t.enterText(_body, draft);
+      await _press(t, LogicalKeyboardKey.f12);
+      expect(book.current, same(book.first));
+      expect(_editor(t).text, draft);
+      expect(_editor(t).selection.extentOffset, draft.length);
+      expect(book.first['body'], isNot(draft));
+      book.fail = false;
+      await _press(t, LogicalKeyboardKey.f12);
+      expect(book.current, same(book.target));
+      expect(book.first['body'], draft);
+      await _open(t);
+      await _tap(t, _row(0));
+      expect(book.current, same(book.first));
+      expect(_body, findsNothing);
+      expect(_paragraph, findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Autosave preserves the active filter. Revocation hides source context while the picker is open',
     (t) async {
       final book = _Book();

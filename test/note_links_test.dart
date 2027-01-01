@@ -3,6 +3,72 @@ import 'package:vector/data/vector_document.dart';
 import 'package:vector/domain/note_links.dart';
 
 void main() {
+  test('Picker preserves project order and filters revoked results from a warm index', () {
+    final local = <String, dynamic>{
+      'id': 'a',
+      'title': 'Каталог',
+      'members': ['me'],
+      'notes': [
+        for (int i = 0; i < 10; i++)
+          <String, dynamic>{'id': 'n$i', 'title': 'Ёжик $i'},
+      ],
+    };
+    final other = <String, dynamic>{
+      'id': 'b',
+      'title': 'Вторая',
+      'members': ['me'],
+      'notes': [
+        <String, dynamic>{'id': 'n1', 'title': 'Ежик 11'},
+      ],
+    };
+    final links = NoteLinks([other, local], workspace: true);
+    expect(links.suggest(local, 'ЕЖ').map((t) => t.id), [
+      for (int i = 0; i < 8; i++) 'n$i',
+    ]);
+    expect(links.suggest(local, 'ИК 1').map(qualifiedLabId), [
+      'note:a:n1',
+      'note:b:n1',
+    ]);
+    local['notes'][1]['hidden'] = true;
+    expect(links.suggest(local, 'ик 1').single.project, same(other));
+    other['members'] = [];
+    expect(links.suggest(local, 'ик 1'), isEmpty);
+    expect(links.suggest(local, 'жик 292'), isEmpty);
+  });
+
+  test(
+    'Qualified references follow a rename and never fall through on deletion',
+    () {
+      final target = <String, dynamic>{'id': 'd:1', 'title': 'Введение'};
+      final source = <String, dynamic>{'id': 'doc', 'title': 'Оглавление'};
+      final notes = <JsonObject>[source, target];
+      final local = <String, dynamic>{
+        'id': 'a:1',
+        'notes': notes,
+        'members': ['me'],
+      };
+      final other = <String, dynamic>{
+        'id': 'b',
+        'members': ['me'],
+        'notes': [
+          <String, dynamic>{...target},
+        ],
+      };
+      NoteLinks build() => NoteLinks([local, other], workspace: true);
+      final address = qualifiedLabId(build().suggest(local, 'Введение').first);
+      expect(address, 'note:a%3A1:d%3A1');
+      final text = '[[$address|подпись]] и [[Введение]]';
+      source['body'] = text;
+      target['title'] = 'Пролог';
+      expect(build().resolveTarget(local, address)?.title, 'Пролог');
+      notes.remove(target);
+      expect(build().resolveTarget(local, address), isNull);
+      notes.add(target);
+      expect(build().mentions(local, target).single.label, 'подпись');
+      expect(source['body'], text);
+    },
+  );
+
   test('Links prefer the local project and deduplicate inbound aliases', () {
     final a = {'id': 'a', 'title': 'Ёж'};
     final b = {'id': 'b', 'title': 'Еж'};

@@ -39,6 +39,7 @@ import 'lab_layout.dart';
 import 'lab_files.dart';
 
 part 'lab_editor.dart';
+part 'lab_link_composer.dart';
 part 'lab_history.dart';
 part 'lab_outline.dart';
 part 'lab_backlinks.dart';
@@ -205,6 +206,9 @@ class _ProjectNotesState extends State<ProjectNotes>
   final _bodyScroll = ScrollController(keepScrollOffset: false);
   final _liveScroll = ScrollController(keepScrollOffset: false);
   int _choice = 0;
+  _AtLink? _atLink;
+  NoteLinks? _linksAtQuery;
+  final _linkRevision = ValueNotifier<int>(0);
   final _chosenLink = GlobalKey();
   final _panelWidth = ValueNotifier<double>(_labPaneWidth);
   final _treeScroll = ScrollController();
@@ -234,6 +238,7 @@ class _ProjectNotesState extends State<ProjectNotes>
   final bodyCtrl = TextEditingController();
   final titleFocus = FocusNode();
   final bodyFocus = FocusNode();
+  final _linkFocus = FocusNode(debugLabel: 'Open note at caret');
   FocusNode? lastEditorFocus;
   bool _visible = true;
 
@@ -326,6 +331,8 @@ class _ProjectNotesState extends State<ProjectNotes>
     titleFocus.addListener(_onTitleFocus);
     bodyFocus.addListener(_onBodyFocus);
     bodyFocus.onKeyEvent = _suggestionKey;
+    _linkFocus.addListener(_scheduleSuggestions);
+    bodyCtrl.addListener(_scheduleSuggestions);
     liveFocus.addListener(_onLiveFocus);
     renameFocus.addListener(_onRenameFocus);
   }
@@ -350,6 +357,8 @@ class _ProjectNotesState extends State<ProjectNotes>
     if (widget.current?['id'] != oldWidget.current?['id']) {
       _matches = null;
       _returnToTask = null;
+      _atLink = null;
+      _linksAtQuery = null;
       final target = widget.current;
       _switchRequest++;
       _cancelTimers();
@@ -408,12 +417,15 @@ class _ProjectNotesState extends State<ProjectNotes>
     liveFocus.removeListener(_onLiveFocus);
     renameFocus.removeListener(_onRenameFocus);
     titleCtrl.dispose();
+    bodyCtrl.removeListener(_scheduleSuggestions);
+    _linkRevision.dispose();
     bodyCtrl.dispose();
     liveCtrl.dispose();
     renameCtrl.dispose();
     searchCtrl.dispose();
     titleFocus.dispose();
     bodyFocus.dispose();
+    _linkFocus.dispose();
     liveFocus.dispose();
     renameFocus.dispose();
     searchFocus.dispose();
@@ -522,6 +534,7 @@ class _ProjectNotesState extends State<ProjectNotes>
     if (_links == null || !sameLabSources(_sources, sources)) {
       _links = NoteLinks(projects, tasks: tasks, workspace: true);
       _sources = sources;
+      if (editing && suggestions.isNotEmpty) _scheduleSuggestions();
     }
     return _links!;
   }

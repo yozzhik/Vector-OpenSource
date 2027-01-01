@@ -260,7 +260,7 @@ void main() {
       ctrl.selection = const TextSelection.collapsed(offset: 10);
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pumpAndSettle();
-      expect(ctrl.text, 'См. [[note:two|Звук]] далее');
+      expect(ctrl.text, "См. [[note:${p['id']}:two|Звук]] далее");
       await t.enterText(body, '[[');
       await t.pump(const Duration(milliseconds: 160));
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);

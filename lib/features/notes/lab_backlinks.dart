@@ -17,6 +17,7 @@ class LabBacklinkRequest {
   final VectorDocument? document;
   final bool separate;
   bool delivered = false;
+  int? _caret;
   NoteRef get source => row.source;
 
   bool _valid(_ProjectNotesState state) =>
@@ -168,6 +169,7 @@ extension _Backlinks on _ProjectNotesState {
         return;
       }
     }
+    request._caret = _sourcePosition(request);
     if (widget.openBacklink case final open?) {
       open(request);
       return;
@@ -201,30 +203,44 @@ extension _Backlinks on _ProjectNotesState {
         _notify(_staleBacklink);
         return;
       }
-      _refresh(() {
-        _drawer = false;
-        section = 0;
-        if (!editing) {
-          PageStorage.of(context).writeState(
-            context,
-            _ReadingAnchor(
-              row.line,
-              row.offset,
-              identityHashCode(row.body),
-              mention: true,
-            ),
-            identifier: _readerKey(request.source.note),
-          );
-        } else if (live) {
-          liveLine = null;
-          _liveOrigin = row.line;
-          _liveJump++;
-        } else {
-          suggestions = const [];
-          _locateOffset(row.offset);
-        }
-      });
+      _revealMention(row, request._caret ?? _sourcePosition(request));
     });
+  }
+
+  void _revealMention(NoteMention row, int? caret) {
+    final source = row.source.note;
+    final resume =
+        caret != null &&
+        _canEditNote(source) &&
+        (widget.store?.recovery?.offer(_target(source)) == null);
+    if (caret != null) {
+      PageStorage.maybeOf(context)
+          ?.writeState(context, null, identifier: _LinkComposer._returnKey);
+    }
+    _refresh(() {
+      _drawer = false;
+      section = 0;
+      if (!editing) {
+        PageStorage.of(context).writeState(
+          context,
+          _ReadingAnchor(
+            row.line,
+            resume ? caret : row.offset,
+            identityHashCode(row.body),
+            mention: true,
+          ),
+          identifier: _readerKey(source),
+        );
+      } else if (live) {
+        liveLine = null;
+        _liveOrigin = row.line;
+        _liveJump++;
+      } else {
+        suggestions = const [];
+        _locateOffset(resume ? caret : row.offset);
+      }
+    });
+    if (!editing && resume) _beginEdit(source, focusBody: true);
   }
 }
 
