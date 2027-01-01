@@ -115,7 +115,7 @@ extension _LabHistory on _ProjectNotesState {
         final before = bodyCtrl.value;
         late NoteRestore change;
         _refresh(() => _writingVersion = true);
-        final ok = await widget.commit(
+        final ok = await widget.commitInEditor(
           () {
             change = NoteRestore(review, chosen.body);
             if (edit) {
@@ -218,7 +218,7 @@ extension _LabHistory on _ProjectNotesState {
       late VoidCallback redo;
       _refresh(() => _writingVersion = true);
       try {
-        final ok = await widget.commit(
+        final ok = await widget.commitInEditor(
           () {
             redo = change.undo(data);
             bodyCtrl.value = TextEditingValue(
@@ -244,8 +244,6 @@ extension _LabHistory on _ProjectNotesState {
           });
           _locateOffset(offset);
         } else {
-          // A bottom snackbar would cover the very action needed to retry.
-          ScaffoldMessenger.of(context).removeCurrentSnackBar();
           _refresh(() => _undoFailed = true);
         }
         return ok;

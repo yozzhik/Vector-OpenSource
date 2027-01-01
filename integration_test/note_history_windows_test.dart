@@ -352,6 +352,7 @@ void main() => windowsFocusTests('Studio attachment history', (p) async {
   await denyWrite(() async {
     await t.tap(find.byTooltip('Прикрепить к заметке · Ctrl+Shift+U'));
   }, 'Ошибка сохранения');
+  expect(find.byType(SnackBar), findsNothing);
   expect(doc['body'], changed);
   expect(p.field(body).controller!.text, changed);
   expect(project2['attachments'], hasLength(2));

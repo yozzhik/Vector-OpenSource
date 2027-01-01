@@ -409,6 +409,8 @@ extension _ShellContent on _MyHomePageState {
         openNote: openLab,
         select: (id) => openLab(project, id),
         commit: applyChange,
+        commitWithOwnError: (change, rollback) =>
+            applyChange(change, rollback, showError: false),
         openTarget: openLabTarget,
         registerFlush: _registerFlush,
       ),

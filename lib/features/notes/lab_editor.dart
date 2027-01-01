@@ -809,13 +809,17 @@ extension _LabEditor on _ProjectNotesState {
                       child: Semantics(
                         liveRegion: true,
                         child: Text(
-                          _undoFailed ? 'Ошибка отмены' : 'Восстановлено',
+                          _undoFailed
+                              ? 'Ошибка отмены'
+                              : status == 'Ошибка сохранения'
+                              ? status
+                              : 'Восстановлено',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: color(
-                              _undoFailed
+                              _undoFailed || status == 'Ошибка сохранения'
                                   ? VectorColor.danger
                                   : VectorColor.text2,
                             ),

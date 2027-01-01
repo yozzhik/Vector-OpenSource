@@ -108,7 +108,7 @@ extension _NoteFiles on _ProjectNotesState {
         final dest = list as List? ?? <JsonObject>[];
         late VoidCallback undo;
         _refresh(() => _writingVersion = true);
-        final ok = await widget.commit(
+        final ok = await widget.commitInEditor(
           () {
             project['attachments'] = dest;
             dest.addAll(batch.added);

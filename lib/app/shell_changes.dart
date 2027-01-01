@@ -21,14 +21,18 @@ extension _ShellChanges on _MyHomePageState {
     );
   }
 
-  Future<bool> applyChange(VoidCallback change, VoidCallback rollback) async {
+  Future<bool> applyChange(
+    VoidCallback change,
+    VoidCallback rollback, {
+    bool showError = true,
+  }) async {
     final workspace = widget.store.document;
     _refreshShell(change);
     final error = await saveOrRollback(widget.store, rollback);
     if (error == null) return true;
     if (mounted && identical(workspace, widget.store.document)) {
       _refreshShell(() {});
-      showSaveError(context, error, 'Не удалось сохранить');
+      if (showError) showSaveError(context, error, 'Не удалось сохранить');
     }
     return false;
   }

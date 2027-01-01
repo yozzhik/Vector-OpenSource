@@ -992,6 +992,7 @@ void main() {
         extentOffset: 7,
       );
       for (final section in ['Файлы', 'Карта связей']) {
+        expect(find.text(section).hitTestable(), findsOneWidget);
         await t.tap(find.text(section));
         await t.pumpAndSettle();
         await t.tap(find.text('Материалы'));

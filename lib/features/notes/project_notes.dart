@@ -88,6 +88,7 @@ class ProjectNotes extends StatefulWidget {
     required this.openNote,
     required this.select,
     required this.commit,
+    this.commitWithOwnError,
     required this.openTarget,
     this.store,
     this.pickMarkdown,
@@ -130,6 +131,12 @@ class ProjectNotes extends StatefulWidget {
   final JsonObject? current;
   final ValueChanged<String> select;
   final Future<bool> Function(VoidCallback, VoidCallback) commit;
+  final Future<bool> Function(VoidCallback, VoidCallback)? commitWithOwnError;
+
+  // These actions report errors in the editor or their own dialog. A second
+  // shell snackbar would cover the retry action or links in the reader.
+  Future<bool> commitInEditor(VoidCallback change, VoidCallback rollback) =>
+      (commitWithOwnError ?? commit)(change, rollback);
   final ValueChanged<LabTarget> openTarget;
   final void Function(Object owner, Future<void> Function()? flush)?
   registerFlush;

@@ -188,6 +188,19 @@ extension _LabToolbar on _ProjectNotesState {
               ),
             ),
           ];
+          final editorTools = <Widget>[
+            if (materials && edit && widget.store != null && !live) ...[
+              TextFieldTapRegion(
+                child: _iconButton(
+                  tooltip: 'Сравнить версии · Ctrl+Shift+H',
+                  icon: const VectorIcon(Icons.history, size: 18),
+                  onPressed: () => _openHistory(note),
+                  size: 30,
+                ),
+              ),
+              if (note['mdImport'] == null) _attachmentButton(),
+            ],
+          ];
           final actions = <Widget>[
             if (materials &&
                 note != null &&
@@ -258,21 +271,7 @@ extension _LabToolbar on _ProjectNotesState {
               ),
             if (materials && edit && widget.showNoteTask != null)
               _selectionButton(),
-            if (materials && edit && widget.store != null && !live)
-              TextFieldTapRegion(
-                child: _iconButton(
-                  tooltip: 'Сравнить версии · Ctrl+Shift+H',
-                  icon: const VectorIcon(Icons.history, size: 18),
-                  onPressed: () => _openHistory(note),
-                  size: 30,
-                ),
-              ),
-            if (materials &&
-                edit &&
-                !live &&
-                note['mdImport'] == null &&
-                widget.store != null)
-              _attachmentButton(),
+            ...editorTools,
             if (materials && note != null)
               if (edit)
                 Tooltip(
@@ -290,7 +289,7 @@ extension _LabToolbar on _ProjectNotesState {
           // Reserve a usable section switcher even when long action labels
           // or large text would otherwise squeeze its viewport down to zero.
           final narrow =
-              box.maxWidth <
+              box.maxWidth - 30 * editorTools.length <
               MediaQuery.textScalerOf(context).scale(13) *
                   (_returnToTask != null || widget.capture != null ? 65 : 54);
           if (narrow && actions.isNotEmpty) {
