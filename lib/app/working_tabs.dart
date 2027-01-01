@@ -1,5 +1,6 @@
 import '../data/vector_document.dart' show JsonObject;
 import '../features/tasks/task_view_state.dart';
+import '../features/calendar/calendar_day_view.dart';
 import '../features/notes/lab_layout.dart';
 import '../features/tasks/daily_view_state.dart';
 import '../shared/calendar_date.dart';
@@ -203,6 +204,7 @@ class WorkingTab {
   String? get embeddedReturn =>
       embeddedCalendar?.owner == route ? embeddedCalendar?.origin : null;
   String? calendarDay, calendarReturn;
+  final dayView = CalendarDayView();
   bool agenda = false;
   final _daily = <String, DailyViewState>{};
   DailyViewState daily(String list) =>
@@ -222,6 +224,7 @@ class WorkingTab {
         'origin': ?cal.origin,
       },
     'calendarDay': ?calendarDay,
+    if (calendarDay != null && dayView.expanded) 'dayFilter': dayView.filter,
     'calendarReturn': ?calendarReturn,
     if (agenda) 'agenda': true,
     if (_lab?.encode() case final JsonObject prefs when prefs.isNotEmpty)
@@ -256,6 +259,12 @@ class WorkingTab {
     if (value['calendarDay'] case final String day
         when shortCalendarDate(day, '') != day) {
       tab.calendarDay = day;
+      if (value['dayFilter'] case final int index
+          when index >= 0 && index < 4) {
+        tab.dayView
+          ..expanded = true
+          ..filter = index;
+      }
       if (value['calendarReturn'] case final String origin
           when shortCalendarDate(origin, '') != origin) {
         tab.calendarReturn = origin;

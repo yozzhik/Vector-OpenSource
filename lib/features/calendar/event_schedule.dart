@@ -1,6 +1,66 @@
 part of 'event_dialog.dart';
 
 extension _EventSchedule on _EventDialogState {
+  Widget _overlapHint() {
+    if (!available ||
+        zone == null ||
+        eventClock(begin.text) == null ||
+        eventClock(finish.text) == null ||
+        (localChoice ??
+                (event == null ? 'UNKNOWN' : eventAvailability(event!))) ==
+            'TRANSPARENT') {
+      return const SizedBox.shrink();
+    }
+    // Changing the note or title never re-runs the zone conversion. Only
+    // the civil hours go to the local isolate. Never reuse a previous result.
+    final value = hours;
+    if (_previewHours != value) {
+      _previewHours = value;
+      _preview = resolveEventHours(value);
+    }
+    return FutureBuilder<JsonObject>(
+      future: _preview,
+      builder: (context, snapshot) {
+        if (!available ||
+            snapshot.connectionState != ConnectionState.done ||
+            !snapshot.hasData) {
+          return const SizedBox.shrink();
+        }
+        final clash = firstCalendarConflict(
+          snapshot.requireData,
+          visibleCalendarEvents(widget.store.document.data),
+          exclude: widget.edit.id,
+        );
+        if (clash == null) return const SizedBox.shrink();
+        final text = [
+          'Пересечение',
+          if ((clash['time'] ?? '') != '') clash['time'],
+          clash['title'],
+        ].join(' · ');
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Semantics(
+            liveRegion: true,
+            child: Tooltip(
+              message: text,
+              child: Text(
+                text,
+                key: const ValueKey('event-overlap'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: _c(VectorColor.warn),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _dateLabel(String value) {
     final parsed = DateTime.tryParse('${value}T00:00:00Z');
     if (parsed == null) return 'Указать дату';
@@ -270,6 +330,7 @@ extension _EventSchedule on _EventDialogState {
                 ],
               ],
             ),
+            _overlapHint(),
           ],
         ],
       ),

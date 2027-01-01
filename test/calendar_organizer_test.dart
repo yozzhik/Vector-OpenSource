@@ -147,18 +147,32 @@ void main() {
       final today = isoDay(DateTime.now());
       await t.tap(find.byKey(ValueKey('calendar-overflow:$today')));
       await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agenda-query')), findsOneWidget);
+      expect(find.text('Task 5'), findsOneWidget);
+      expect(find.text('Completed task'), findsOneWidget);
+      expect(find.text('Restricted task'), findsNothing);
+      expect(find.text('Restricted event'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('agenda-back')));
+      await t.pumpAndSettle();
       final panel = find.byKey(const ValueKey('calendar-selected-day'));
       expect(panel, findsOneWidget);
       expect(
         find.descendant(of: panel, matching: find.text('Task 5')),
         findsOneWidget,
       );
-      expect(
-        find.descendant(of: panel, matching: find.text('Completed task')),
-        findsOneWidget,
-      );
       await t.tap(find.descendant(of: panel, matching: find.text('Task 5')));
       expect(opened?['id'], 'task-5');
+      await t.drag(
+        find.descendant(of: panel, matching: find.byType(ListView)),
+        const Offset(0, -450),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find
+            .descendant(of: panel, matching: find.text('Completed task'))
+            .hitTestable(),
+        findsOneWidget,
+      );
       await t.tap(find.byKey(const ValueKey('calendar-clear-day')));
       await t.pumpAndSettle();
       expect(panel, findsNothing);

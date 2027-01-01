@@ -58,6 +58,7 @@
 | Строки задач, поля и удержание подсветки при открытом меню | `lib/shared/context_actions.dart`, `lib/features/tasks/inline_task_fields.dart`, `lib/features/tasks/task_surface.dart`, `lib/features/projects/project_roadmap.dart` |
 | Состав проекта, собственные задачи и счётчики | `lib/features/projects/project_work.dart`, `lib/features/projects/project_workspace.dart`, `lib/features/projects/projects.dart` |
 | Сводка дня и полноэкранное расписание | `lib/features/calendar/events_page.dart`, `lib/features/calendar/day_agenda.dart` |
+| Планирование дня, пересечения, перенос срока и возврат из проекта | `lib/domain/calendar_conflicts.dart`, `lib/features/calendar/calendar_deadline.dart`, `lib/features/calendar/calendar_day_view.dart`, `lib/features/calendar/event_spans.dart`, `test/calendar_conflicts_test.dart`, `test/calendar_deadline_test.dart`, `integration_test/calendar_day_windows_test.dart` |
 | Карты проекта и отдельные карты во вкладках | `lib/features/notes/lab_maps.dart`, `lib/features/notes/lab_tree.dart`, `lib/app/shell_content.dart` |
 | Ссылки на общие документы, создание и повторное открытие | `lib/features/tabs/custom_tabs.dart`, `lib/app/shell_tabs.dart`, `lib/app/shell_navigation.dart`, `lib/features/notes/lab_toolbar.dart` |
 | Локальные комнаты, участники и сообщения | `lib/features/chat/chat_workspace.dart`, `lib/features/chat/general_chat.dart` |

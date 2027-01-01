@@ -143,9 +143,10 @@ class TaskFieldMenu {
     String current,
     Map<String, String> options, {
     Offset? menuOrigin,
+    DateTime Function() clock = DateTime.now,
   }) async {
     final isDue = field == TaskField.due;
-    final now = DateTime.now();
+    final now = clock();
     final selected = !isDue
         ? current
         : current == taskDay(now)
@@ -225,7 +226,7 @@ class TaskFieldMenu {
     );
     if (!context.mounted || command == null) return null;
     return isDue
-        ? await pickTaskDue(context, command, current, DateTime.now())
+        ? await pickTaskDue(context, command, current, clock())
         : command;
   }
 

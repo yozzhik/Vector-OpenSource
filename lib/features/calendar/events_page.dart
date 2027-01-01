@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:vector/shared/vector_motion.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/save_change.dart';
+import '../../domain/calendar_conflicts.dart';
 import '../../domain/day_plan.dart';
+import '../tasks/task_due_picker.dart';
+import '../tasks/inline_task_fields.dart' show TaskField, TaskFieldMenu;
+import 'calendar_day_view.dart';
 import '../../domain/calendar_week.dart';
 import 'week_overview.dart';
 import '../../domain/ics_import.dart' show calendarProjects;
@@ -29,6 +36,7 @@ import '../projects/projects.dart';
 
 part 'event_recovery.dart';
 part 'day_agenda.dart';
+part 'calendar_deadline.dart';
 
 class EventsPage extends StatefulWidget {
   const EventsPage({
@@ -37,6 +45,8 @@ class EventsPage extends StatefulWidget {
     this.openDiary,
     this.initialEventId,
     this.initialDay,
+    this.dayView,
+    this.clock = DateTime.now,
     this.initialAgenda = false,
     this.initialWeekReturn,
     this.onViewChanged,
@@ -53,6 +63,8 @@ class EventsPage extends StatefulWidget {
   final Future<String?> Function()? pickIcs;
   final String? initialEventId, tabProjectId, initialDay;
   final bool initialAgenda;
+  final CalendarDayView? dayView;
+  final DateTime Function() clock;
   final String? initialWeekReturn;
   final void Function(String?, bool, String?)? onViewChanged;
   final Set<String>? tabTaskProjects;
@@ -63,8 +75,45 @@ class EventsPage extends StatefulWidget {
   State<EventsPage> createState() => EventsPageState();
 }
 
-class EventsPageState extends State<EventsPage> {
+class EventsPageState extends State<EventsPage> with WidgetsBindingObserver {
+  final _localView = CalendarDayView();
+  CalendarDayView get _view => widget.dayView ?? _localView;
+  Timer? _midnight;
+  late String _today;
+  bool _moving = false;
+  void _markMoving(bool value) => setState(() => _moving = value);
+  void _scheduleMidnight() {
+    _midnight?.cancel();
+    final now = widget.clock();
+    _today = isoDay(now);
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(next.difference(now), _refreshToday);
+  }
+
+  void _refreshToday() {
+    final previous = _today;
+    _scheduleMidnight();
+    if (previous == _today) return;
+    setState(() {
+      if (selected == null &&
+          month.year == int.parse(previous.substring(0, 4)) &&
+          month.month == int.parse(previous.substring(5, 7))) {
+        month = widget.clock();
+      }
+      if (selected != null &&
+          !inCalendarRange(selected!, _today, shiftCalendarDay(_today, 6))) {
+        _returnDay = null;
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshToday();
+  }
+
   final _firstImported = GlobalKey();
+  final _dayKey = GlobalKey<_DayAgendaState>();
   final _selectedJournal = GlobalKey();
   final _pageScroll = ScrollController();
   final _sideScroll = ScrollController();
@@ -106,7 +155,7 @@ class EventsPageState extends State<EventsPage> {
   }
 
   void showDay(String iso) {
-    _fullDay = false;
+    _view.reset();
     final date = DateTime.tryParse(iso);
     if (date == null || isoDay(date) != iso) return;
     _returnDay = null;
@@ -124,7 +173,7 @@ class EventsPageState extends State<EventsPage> {
       selected = day;
       if (day != null) {
         month = DateTime.parse(day);
-        final today = isoDay(DateTime.now());
+        final today = _today;
         if (goToday ||
             !inCalendarRange(day, today, shiftCalendarDay(today, 6))) {
           _returnDay = null;
@@ -223,6 +272,8 @@ class EventsPageState extends State<EventsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
     HardwareKeyboard.instance.removeHandler(_importShortcut);
     _sideScroll.dispose();
     _pageScroll.dispose();
@@ -230,13 +281,13 @@ class EventsPageState extends State<EventsPage> {
     super.dispose();
   }
 
-  DateTime month = DateTime.now();
+  late DateTime month;
   String? selected;
-  bool _fullDay = false;
+  bool get _fullDay => _view.expanded;
   bool _weekGrid = false;
   void _viewDay(String date) {
+    _view.expanded = true;
     _pickDay(date);
-    setState(() => _fullDay = true);
   }
 
   bool agenda = false, busy = false;
@@ -285,6 +336,9 @@ class EventsPageState extends State<EventsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    month = widget.clock();
+    _scheduleMidnight();
     HardwareKeyboard.instance.addHandler(_importShortcut);
     final id = widget.initialEventId;
     if (id == null) {
@@ -293,7 +347,7 @@ class EventsPageState extends State<EventsPage> {
           : null;
       month = DateTime.tryParse(selected ?? '') ?? month;
       agenda = widget.initialAgenda;
-      final today = isoDay(DateTime.now());
+      final today = _today;
       if (selected != null &&
           inCalendarRange(selected!, today, shiftCalendarDay(today, 6))) {
         _returnDay = widget.initialWeekReturn;
@@ -311,7 +365,7 @@ class EventsPageState extends State<EventsPage> {
 
   String get _creationDay {
     if (selected != null) return selected!;
-    final now = DateTime.now();
+    final now = widget.clock();
     // A month change clears selection. Stay in the displayed month
     // instead of silently creating an event in today's calendar.
     if (month.year != now.year || month.month != now.month) {
@@ -348,7 +402,11 @@ class EventsPageState extends State<EventsPage> {
     await edit(original, item);
   }
 
-  Future<void> edit([JsonObject? existing, LocalDraft? resume]) async {
+  Future<void> edit([
+    JsonObject? existing,
+    LocalDraft? resume,
+    bool timed = false,
+  ]) async {
     if (busy || _importing) return;
     final store = widget.store;
     final book = store.recovery;
@@ -404,9 +462,13 @@ class EventsPageState extends State<EventsPage> {
             edit: op,
             resume: resume,
             day: _creationDay,
+            timed: timed,
           ),
         );
         if (mounted && result != null) {
+          if (_fullDay && existing == null && result.event != null) {
+            _dayKey.currentState?.showCreated();
+          }
           final day = result.event?['start'];
           if (day is String) {
             final date = eventDay(day);
@@ -435,7 +497,7 @@ class EventsPageState extends State<EventsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Блок перенесён · ${shortCalendarDate(selected!, isoDay(DateTime.now()))} · ${event["time"]}',
+              'Блок перенесён · ${shortCalendarDate(selected!, _today)} · ${event["time"]}',
             ),
           ),
         );
@@ -550,9 +612,9 @@ class EventsPageState extends State<EventsPage> {
         : this.tasks
               .where((t) => widget.tabTaskProjects!.contains(t['projectId']))
               .toList();
-    final today = isoDay(DateTime.now()), color = context.appearance.color;
+    final today = _today, color = context.appearance.color;
     final anchor = _anchor(today);
-    final week = CalendarWeek(
+    late final week = CalendarWeek(
       anchor: anchor,
       today: today,
       rolling: _returnDay != null,
@@ -563,28 +625,33 @@ class EventsPageState extends State<EventsPage> {
     final start = DateTime.utc(first.year, first.month, 2 - first.weekday);
     final days = DateTime(month.year, month.month + 1, 0).day;
     final count = ((first.weekday - 1 + days + 6) ~/ 7) * 7;
-    final byDay = <String, List<JsonObject>>{};
-    for (final t in tasks) {
-      if (t['due'] case final String due) (byDay[due] ??= []).add(t);
-    }
-    for (final rows in byDay.values) {
-      rows.sort(compareTaskDeadlines);
-    }
-    final eventsByDay = <String, List<JsonObject>>{};
     final singleWeek = _weekGrid && !agenda;
+    final expandedDay = _fullDay && selected != null && _reveal == null;
     final visibleDays = [
-      if (singleWeek)
+      if (expandedDay)
+        DateTime.parse('${selected}T00:00:00Z')
+      else if (singleWeek)
         for (final date in week.days) DateTime.parse('${date}T00:00:00Z')
       else
         for (int i = 0; i < count; i++)
           DateTime.utc(start.year, start.month, start.day + i),
     ];
-    final from = isoDay(visibleDays.first), to = isoDay(visibleDays.last);
+    final keys = visibleDays.map(isoDay).toList();
+    final from = keys.first, to = keys.last;
+    final byDay = <String, List<JsonObject>>{};
+    for (final t in tasks) {
+      if (t['due'] case final String due when inCalendarRange(due, from, to)) {
+        (byDay[due] ??= []).add(t);
+      }
+    }
+    for (final rows in byDay.values) {
+      rows.sort(compareTaskDeadlines);
+    }
+    final eventsByDay = <String, List<JsonObject>>{};
     for (final e in events) {
       final a = eventDay(e['start']), b = eventDay(e['end'] ?? e['start']);
       if (a.compareTo(to) > 0 || b.compareTo(from) < 0) continue;
-      for (final day in visibleDays) {
-        final key = isoDay(day);
+      for (final key in keys) {
         if (key.compareTo(a) >= 0 && key.compareTo(b) <= 0) {
           (eventsByDay[key] ??= []).add(e);
         }
@@ -604,11 +671,24 @@ class EventsPageState extends State<EventsPage> {
       return item['list'] == 'home' ? 'Дом' : 'Личные задачи';
     }
 
-    Widget entry(JsonObject item, {required bool event, String? date}) {
+    final conflicts = selected == null
+        ? <JsonObject>{}
+        : calendarConflicts(eventsByDay[selected] ?? const []);
+    Widget entry(
+      JsonObject item, {
+      required bool event,
+      String? date,
+      FocusNode? focus,
+    }) {
       final title = item['title']?.toString() ?? '';
       final time = item['time']?.toString() ?? '';
       final done = !event && (item['status'] == 'done' || item['done'] == true);
       final planned = event && item['taskPlan'] != null;
+      final overlap = event && conflicts.contains(item);
+      final clock = event && _fullDay && time.isNotEmpty
+          ? RegExp(r'^([0-2]?\d:\d\d)\s*[–-]\s*([0-2]?\d:\d\d)(.*)$')
+                .firstMatch(time)
+          : null;
       final tint = event
           ? color(VectorColor.accent)
           : done
@@ -625,7 +705,11 @@ class EventsPageState extends State<EventsPage> {
         if (event &&
             eventDay(item['start']) != eventDay(item['end'] ?? item['start']))
           '${shortCalendarDate(eventDay(item['start']), today)} – ${shortCalendarDate(eventDay(item['end'] ?? item['start']), today)}',
-        if (event && time.isNotEmpty) time,
+        if (clock != null)
+          clock[3]!.trim()
+        else if (event && time.isNotEmpty)
+          time,
+        if (!event && !done) 'Срок задачи',
         if (event &&
             time.isEmpty &&
             (item['localInterval'] != null || item['icsImport'] != null))
@@ -638,34 +722,77 @@ class EventsPageState extends State<EventsPage> {
         if (done) 'Выполнено',
         source(item, event),
       ].where((v) => v.isNotEmpty).join(' · ');
-      return Semantics(
+      final row = Semantics(
         button: true,
         child: Material(
-          color: Colors.transparent,
+          color: overlap
+              ? color(VectorColor.warn).withValues(alpha: .065)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
           child: InkWell(
+            focusNode: focus,
+            key: ValueKey(
+              'calendar-entry:${event ? "event" : "task"}:${item["id"]}',
+            ),
             onTap: () => event ? edit(item) : widget.openTask(item),
             borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 5),
               child: Row(
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: tint.withValues(alpha: .11),
-                      borderRadius: BorderRadius.circular(8),
+                  if (clock != null)
+                    Container(
+                      width: 56,
+                      padding: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          right: BorderSide(
+                            width: 2,
+                            color: color(
+                              overlap ? VectorColor.warn : VectorColor.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            clock[1]!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: color(VectorColor.text1),
+                            ),
+                          ),
+                          Text(
+                            clock[2]!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: color(VectorColor.text2),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: tint.withValues(alpha: .11),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: VectorIcon(
+                        event
+                            ? Icons.calendar_month_outlined
+                            : done
+                            ? Icons.check_circle_outline
+                            : Icons.radio_button_unchecked,
+                        size: 15,
+                        color: tint,
+                      ),
                     ),
-                    child: VectorIcon(
-                      event
-                          ? Icons.calendar_month_outlined
-                          : done
-                          ? Icons.check_circle_outline
-                          : Icons.radio_button_unchecked,
-                      size: 15,
-                      color: tint,
-                    ),
-                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -696,12 +823,36 @@ class EventsPageState extends State<EventsPage> {
                       ],
                     ),
                   ),
+                  if (overlap)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Tooltip(
+                        message: 'Время пересекается с другой записью',
+                        child:
+                            _fullDay && MediaQuery.sizeOf(context).width > 380
+                            ? Text(
+                                'Пересечение',
+                                key: ValueKey('calendar-overlap:${item["id"]}'),
+                                style: TextStyle(
+                                  color: color(VectorColor.warn),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              )
+                            : VectorIcon(
+                                Icons.warning_amber,
+                                size: 16,
+                                color: color(VectorColor.warn),
+                              ),
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
         ),
       );
+      return event || done ? row : _deadlineMenu(item, row, button: _fullDay);
     }
 
     Widget box(
@@ -805,15 +956,22 @@ class EventsPageState extends State<EventsPage> {
         label: const Text('Дневник'),
       ),
     );
-    if (_fullDay && picked != null && _reveal == null) {
+    if (expandedDay && picked != null) {
       return _DayAgenda(
+        key: _dayKey,
         date: picked,
         events: dayEvents,
         tasks: dayTasks,
         source: source,
-        entry: (row, event) => entry(row, event: event),
+        entry: (row, event, focus) => entry(row, event: event, focus: focus),
         choose: _viewDay,
-        close: () => setState(() => _fullDay = false),
+        view: _view,
+        remember: _rememberView,
+        add: () => edit(null, null, true),
+        close: () {
+          setState(_view.reset);
+          _rememberView();
+        },
         tools: [
           if (widget.openDiary != null && picked.compareTo(today) <= 0)
             IconButton(
@@ -821,10 +979,17 @@ class EventsPageState extends State<EventsPage> {
               onPressed: () => widget.openDiary!(picked),
               icon: const VectorIcon(Icons.menu_book_outlined, size: 17),
             ),
-          IconButton(
-            tooltip: 'Добавить событие',
-            onPressed: busy || _importing ? null : () => edit(),
-            icon: const VectorIcon(Icons.add, size: 18),
+          Tooltip(
+            message: 'Добавить событие · Ctrl+Enter',
+            child: TextButton.icon(
+              key: const ValueKey('agenda-create'),
+              style: vectorActionStyle(appearance: context.appearance),
+              icon: const VectorIcon(Icons.add, size: 16),
+              label: const Text('Событие'),
+              onPressed: busy || _importing
+                  ? null
+                  : () => edit(null, null, true),
+            ),
           ),
         ],
       );
@@ -849,16 +1014,14 @@ class EventsPageState extends State<EventsPage> {
                   child: Scrollbar(
                     controller: _selectedScroll,
                     thumbVisibility: true,
-                    child: SingleChildScrollView(
+                    child: ListView.builder(
                       controller: _selectedScroll,
                       primary: false,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final e in dayEvents) entry(e, event: true),
-                          for (final t in dayTasks) entry(t, event: false),
-                        ],
-                      ),
+                      shrinkWrap: true,
+                      itemCount: dayEvents.length + dayTasks.length,
+                      itemBuilder: (_, i) => i < dayEvents.length
+                          ? entry(dayEvents[i], event: true)
+                          : entry(dayTasks[i - dayEvents.length], event: false),
                     ),
                   ),
                 ),
@@ -1019,7 +1182,7 @@ class EventsPageState extends State<EventsPage> {
           _pickDay(shiftCalendarDay(anchor, delta * 7), reveal: true),
       switchRange: () => _changeRange(today),
     );
-    final weeks = calendarWeeks(visibleDays.map(isoDay).toList(), events);
+    final weeks = calendarWeeks(keys, events, maxLanes: 2);
     final projectColors = {
       for (final p in widget.store.document.data['projects'])
         p['id']: p['color'],
@@ -1031,8 +1194,21 @@ class EventsPageState extends State<EventsPage> {
         (s) => s.first <= index % 7 && s.last >= index % 7,
       ),
     );
-    // Reserve room for the shell, the calendar controls and the confirmation.
-    // Busy weeks still grow to fit all event lanes and the existing task rows.
+    // Cap the preview, not the day index. A spanning event can leave a
+    // gap in lane zero. Count visible events separately from reserved lanes.
+    int taskSlots(int i) => 3 - dayLanes(i);
+    int remaining(int i) {
+      final iso = isoDay(visibleDays[i]);
+      final shown = weeks[i ~/ 7]
+          .where((s) => s.first <= i % 7 && s.last >= i % 7)
+          .length;
+      final n = byDay[iso]?.length ?? 0;
+      return (eventsByDay[iso]?.length ?? 0) -
+          shown +
+          n -
+          n.clamp(0, taskSlots(i));
+    }
+
     final minWeekHeight = singleWeek
         ? 90.0
         : widget.tabMode
@@ -1052,30 +1228,30 @@ class EventsPageState extends State<EventsPage> {
         final h =
             (widget.projectMode ? 46.0 : 38.0) +
             dayLanes(i) * 27 +
-            tasks.clamp(0, 3) * 18 +
-            (tasks > 3 ? 16 : 0);
+            tasks.clamp(0, taskSlots(i)) * 18 +
+            (remaining(i) > 0 ? 23 : 0);
         if (h > height) height = h;
       }
       return height;
     }
 
-    bool canMove(JsonObject task) =>
-        task['id'] is String &&
-        task['hidden'] != true &&
-        TaskActionTarget(widget.store.document.data, task).writable;
+    bool canMove(JsonObject task) => _canMove(task);
     Widget taskLine(JsonObject task) {
-      final line = InkWell(
-        onTap: () => widget.openTask(task),
-        child: Text(
-          task['title'].toString(),
-          style: TextStyle(
-            fontSize: 11,
-            decoration: task['status'] == 'done' || task['done'] == true
-                ? TextDecoration.lineThrough
-                : null,
+      final line = _deadlineMenu(
+        task,
+        InkWell(
+          onTap: () => widget.openTask(task),
+          child: Text(
+            task['title'].toString(),
+            style: TextStyle(
+              fontSize: 11,
+              decoration: task['status'] == 'done' || task['done'] == true
+                  ? TextDecoration.lineThrough
+                  : null,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       );
       if (!widget.tabMode || !canMove(task)) {
@@ -1167,15 +1343,20 @@ class EventsPageState extends State<EventsPage> {
                   ),
                 ),
                 if (dayLanes(i) > 0) SizedBox(height: dayLanes(i) * 27.0),
-                for (final t in ts.take(3)) taskLine(t),
-                if (ts.length > 3)
+                for (final t in ts.take(taskSlots(i))) taskLine(t),
+                if (remaining(i) > 0)
                   InkWell(
                     key: ValueKey('calendar-overflow:$iso'),
-                    onTap: () => _pickDay(iso),
+                    onTap: () => _viewDay(iso),
                     child: Tooltip(
-                      message: 'Все задачи дня: ${ts.length}',
+                      message:
+                          'Открыть день · событий ${eventsByDay[iso]?.length ?? 0}, сроков ${ts.length}',
                       child: Text(
-                        '+${ts.length - 3} ещё',
+                        '+${remaining(i)}',
+                        strutStyle: const StrutStyle(
+                          fontSize: 13,
+                          height: 1.55,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1197,26 +1378,9 @@ class EventsPageState extends State<EventsPage> {
             !busy &&
             tasks.contains(d.data) &&
             canMove(d.data),
-        onAcceptWithDetails: (d) async {
-          if (!widget.tabMode ||
-              busy ||
-              !tasks.contains(d.data) ||
-              !canMove(d.data) ||
-              !TaskActionTarget(widget.store.document.data, d.data).current) {
-            return;
-          }
-          final t = d.data, old = t['due'];
-          setState(() => t['due'] = iso);
-          try {
-            await widget.store.save();
-          } catch (e) {
-            t['due'] = old;
-            if (mounted) {
-              setState(() {});
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                SnackBar(content: Text('Не удалось изменить срок: $e')),
-              );
-            }
+        onAcceptWithDetails: (d) {
+          if (widget.tabMode && tasks.contains(d.data) && canMove(d.data)) {
+            _moveDue(TaskActionTarget(widget.store.document.data, d.data), iso);
           }
         },
         builder: (_, _, _) => tile,
@@ -1388,12 +1552,7 @@ class EventsPageState extends State<EventsPage> {
                     child: LayoutBuilder(
                       builder: (context, bounds) {
                         final column = (bounds.maxWidth + 6) / 7;
-                        final lanes =
-                            weeks[w].fold(
-                              0,
-                              (n, s) => n > s.lane ? n : s.lane,
-                            ) +
-                            1;
+                        final lanes = laneCount(weeks[w]);
                         return SizedBox(
                           height: lanes * 27,
                           child: Stack(
@@ -1620,8 +1779,8 @@ class EventsPageState extends State<EventsPage> {
                       ),
                     if (widget.tabMode &&
                         (!widget.projectMode ||
-                            month.month != DateTime.now().month ||
-                            month.year != DateTime.now().year))
+                            month.month != widget.clock().month ||
+                            month.year != widget.clock().year))
                       TextButton(
                         onPressed: () => _pickDay(today, goToday: true),
                         child: const Text('Сегодня'),

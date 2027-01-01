@@ -188,7 +188,7 @@ Future<({String end, String finish})> calculateEventEnd(
   }
 }
 
-Future<JsonObject> _calculate(EventHours h) =>
+Future<JsonObject> resolveEventHours(EventHours h) =>
     WorkspaceStore.runIsolated(() => resolveHours(h));
 
 /// One dialog, one operation. Keep its draft out of the workspace until
@@ -271,7 +271,7 @@ class EventEdit {
           next.remove('localTranspReviewed');
         }
         if (hours != null) {
-          next.addAll(await _calculate(hours));
+          next.addAll(await resolveEventHours(hours));
           check();
         }
       }

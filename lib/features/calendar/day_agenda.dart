@@ -4,7 +4,11 @@ part of 'events_page.dart';
 /// owns both the active date and the lists already filtered for this workspace.
 class _DayAgenda extends StatefulWidget {
   const _DayAgenda({
+    super.key,
     required this.date,
+    required this.view,
+    required this.remember,
+    required this.add,
     required this.events,
     required this.tasks,
     required this.source,
@@ -14,9 +18,11 @@ class _DayAgenda extends StatefulWidget {
     required this.tools,
   });
   final String date;
+  final CalendarDayView view;
+  final VoidCallback remember, add;
   final List<JsonObject> events, tasks;
   final String Function(JsonObject, bool) source;
-  final Widget Function(JsonObject, bool) entry;
+  final Widget Function(JsonObject, bool, FocusNode?) entry;
   final ValueChanged<String> choose;
   final VoidCallback close;
   final List<Widget> tools;
@@ -25,19 +31,47 @@ class _DayAgenda extends StatefulWidget {
 }
 
 class _DayAgendaState extends State<_DayAgenda> {
-  final search = TextEditingController();
+  late final search = TextEditingController(text: widget.view.query);
   final input = FocusNode();
-  final scroll = ScrollController();
-  int filter = 0;
+  final firstResult = FocusNode(debugLabel: 'First day result');
+
+  void focusResult() {
+    if (!scroll.hasClients) return;
+    scroll.jumpTo(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && firstResult.context != null) firstResult.requestFocus();
+    });
+  }
+
+  late final ScrollController scroll =
+      ScrollController(
+        initialScrollOffset: widget.view.offset,
+        keepScrollOffset: false,
+      )..addListener(() {
+        if (scroll.hasClients && widget.view.expanded) {
+          widget.view.offset = scroll.offset;
+        }
+      });
+  int get filter => widget.view.filter;
+
+  void showCreated() {
+    search.clear();
+    refresh(0);
+  }
+
   @override
   void didUpdateWidget(_DayAgenda oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.date != widget.date && scroll.hasClients) scroll.jumpTo(0);
+    if (oldWidget.date != widget.date) {
+      widget.view.offset = 0;
+      if (scroll.hasClients) scroll.jumpTo(0);
+    }
   }
 
   @override
   void dispose() {
     input.dispose();
+    firstResult.dispose();
     search.dispose();
     scroll.dispose();
     super.dispose();
@@ -45,7 +79,14 @@ class _DayAgendaState extends State<_DayAgenda> {
 
   void refresh([int? next]) {
     if (scroll.hasClients) scroll.jumpTo(0);
-    setState(() => filter = next ?? filter);
+    final changed = next != null && next != filter;
+    setState(() {
+      widget.view
+        ..query = search.text
+        ..offset = 0
+        ..filter = next ?? filter;
+    });
+    if (changed) widget.remember();
   }
 
   void escape() {
@@ -85,13 +126,25 @@ class _DayAgendaState extends State<_DayAgenda> {
     for (final e in widget.events) {
       collect(e, true);
     }
+    // Completed tasks can interleave by priority. Keep one section per kind.
+    bool done(JsonObject task) =>
+        task['done'] == true || task['status'] == 'done';
     for (final t in widget.tasks) {
-      collect(t, false);
+      if (!done(t)) collect(t, false);
     }
-    const labels = ['Все', 'События', 'Задачи', 'Готово'];
+    for (final t in widget.tasks) {
+      if (done(t)) collect(t, false);
+    }
+    const labels = ['Все', 'События', 'Сроки', 'Готово'];
+    const headers = ['', 'События', 'Сроки задач', 'Выполнено'];
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): escape,
+        const SingleActivator(
+          LogicalKeyboardKey.enter,
+          control: true,
+          includeRepeats: false,
+        ): widget.add,
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             input.requestFocus,
       },
@@ -156,14 +209,20 @@ class _DayAgendaState extends State<_DayAgenda> {
                               focusNode: input,
                               controller: search,
                               onChanged: (_) => refresh(),
+                              textInputAction: TextInputAction.search,
+                              onEditingComplete: focusResult,
                               decoration: InputDecoration(
                                 isDense: true,
                                 hintText: slim
                                     ? 'Поиск за день'
                                     : 'Название, проект или время',
-                                prefixIcon: const VectorIcon(
-                                  Icons.search,
-                                  size: 17,
+                                prefixIconConstraints:
+                                    const BoxConstraints.tightFor(
+                                      width: 30,
+                                      height: 20,
+                                    ),
+                                prefixIcon: const Center(
+                                  child: VectorIcon(Icons.search, size: 17),
                                 ),
                                 suffixIcon: search.text.isEmpty
                                     ? null
@@ -244,7 +303,7 @@ class _DayAgendaState extends State<_DayAgenda> {
                                               4,
                                             ),
                                             child: Text(
-                                              labels[x.section],
+                                              headers[x.section],
                                               style: TextStyle(
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w600,
@@ -252,7 +311,11 @@ class _DayAgendaState extends State<_DayAgenda> {
                                               ),
                                             ),
                                           ),
-                                        widget.entry(x.row, x.event),
+                                        widget.entry(
+                                          x.row,
+                                          x.event,
+                                          i == 0 ? firstResult : null,
+                                        ),
                                       ],
                                     );
                                   },

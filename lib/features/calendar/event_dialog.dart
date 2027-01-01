@@ -12,6 +12,7 @@ import '../../shared/vector_icon.dart';
 import '../../data/vector_document.dart';
 import '../../data/workspace_store.dart';
 import '../../domain/event_time.dart';
+import '../../domain/calendar_conflicts.dart';
 import '../../domain/ics_import.dart';
 import '../../shared/vector_dialog.dart';
 import '../../shared/vector_palette.dart';
@@ -26,11 +27,13 @@ class EventDialog extends StatefulWidget {
     required this.edit,
     required this.day,
     this.resume,
+    this.timed = false,
   });
   final WorkspaceStore store;
   final EventEdit edit;
   final String day;
   final LocalDraft? resume;
+  final bool timed;
   @override
   State<EventDialog> createState() => _EventDialogState();
 }
@@ -51,7 +54,10 @@ class _EventDialogState extends State<EventDialog> {
   late final finish = TextEditingController(text: local?['finish']);
   late String start = eventDay(event?['start'] ?? widget.day);
   late String end = eventDay(local?['endDay'] ?? event?['end'] ?? start);
-  late bool allDay = local?['allDay'] ?? source?['allDay'] ?? oldTime.isEmpty;
+  late bool allDay =
+      local?['allDay'] ??
+      source?['allDay'] ??
+      (event == null ? !widget.timed : oldTime.isEmpty);
   late String? zone = local?['zone'] ?? source?['zone'];
   late String? project = event == null
       ? widget.edit.originProject as String?
@@ -62,6 +68,8 @@ class _EventDialogState extends State<EventDialog> {
   String? error;
 
   final _beginFocus = FocusNode();
+  EventHours? _previewHours;
+  Future<JsonObject>? _preview;
   bool calculating = false, leaving = false;
   DraftBook? get book => widget.store.recovery;
   EventHours get hours => (

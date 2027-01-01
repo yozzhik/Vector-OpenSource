@@ -924,6 +924,7 @@ class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
           key: _route.id == null ? _live.events : ValueKey(_route),
           initialEventId: _route.id,
           initialDay: _session.active.calendarDay,
+          dayView: _route.id == null ? _session.active.dayView : null,
           initialAgenda: _session.active.agenda,
           initialWeekReturn: _session.active.calendarReturn,
           onViewChanged: _route.id != null

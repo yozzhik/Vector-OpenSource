@@ -12,8 +12,9 @@ typedef EventSpan = ({
 
 List<List<EventSpan>> calendarWeeks(
   List<String> days,
-  List<JsonObject> events,
-) {
+  List<JsonObject> events, {
+  int? maxLanes,
+}) {
   final weeks = List.generate(days.length ~/ 7, (_) => <EventSpan>[]);
   final ordered =
       events
@@ -31,6 +32,8 @@ List<List<EventSpan>> calendarWeeks(
         end = eventDay(event['end'] ?? event['start']);
     var lane = ends.indexWhere((d) => d.compareTo(start) < 0);
     if (lane < 0) {
+      // Hidden events remain in the day index, never inflate the grid.
+      if (maxLanes != null && ends.length >= maxLanes) continue;
       lane = ends.length;
       ends.add(end);
     } else {

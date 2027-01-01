@@ -27,6 +27,28 @@ void main() {
     'customTabs': [],
   });
 
+  test('Calendar keeps only the civil date and valid expanded filter in its own tab', () {
+    const calendar = (page: AppPage.events, id: null);
+    final tab = WorkingTab(calendar)..calendarDay = '2026-12-31';
+    tab.dayView
+      ..expanded = true
+      ..filter = 2
+      ..query = 'Synthetic private query'
+      ..offset = 533;
+    final saved = tab.encode();
+    expect(jsonEncode(saved), isNot(contains('Synthetic private query')));
+    final restored = WorkingTab.read(saved, index)!;
+    expect(restored.calendarDay, '2026-12-31');
+    expect(restored.dayView.expanded, isTrue);
+    expect(restored.dayView.filter, 2);
+    expect(restored.dayView.offset, 0);
+    expect(restored.dayView.query, isEmpty);
+    expect(WorkingTab(calendar).dayView.expanded, isFalse);
+    saved['dayFilter'] = 42;
+    expect(WorkingTab.read(saved, index)!.dayView.expanded, isFalse);
+    tab.dayView.reset();
+    expect(tab.encode().containsKey('dayFilter'), isFalse);
+  });
   test(
     'Project entry resumes the last valid stage up to the history cursor',
     () {
